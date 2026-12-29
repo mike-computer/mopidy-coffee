@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for the motivation and the split into `add-templates` and `add-covers`. `CLAUDE.md` ("Templates") and `.claude/rules/*.md` are binding. The interfaces of `add-app-foundation` are taken as given: `core/store.ts` (`useAppState`, `useAppStatus`), `core/position.ts` (`usePosition`, `formatTime`), page navigation in the URL hash, relative URLs, and `absolute_rule` in `web.py`.
+See proposal.md for the motivation and the split into `add-templates` and `add-covers`. `CLAUDE.md` ("Templates") and `.claude/rules/*.md` are binding. The code of `add-app-foundation` (PR #6) was read and is taken as given: `core/store.ts` (`useAppState`, `useAppStatus`, `commands`), `core/commands.ts` (`runCommand`, `dismissCommand`), `core/position.ts` (`usePosition`, `formatTime`), page navigation in the URL hash, relative URLs, and `absolute_rule` in `web.py`.
 
 `design/concepts/1-pour` and `design/concepts/2-line` are the visual reference: colours, type, shapes, icons and wording. Take exact values from their `style.css` unless this document says otherwise. Rebuild them in React; do not port their scripts, except the geometry named below.
 
@@ -12,7 +12,7 @@ Checked with throwaway builds of `web/` and Chromium 159 at the locked versions 
 
 | # | Finding | Consequence |
 | --- | --- | --- |
-| E1 | A list of 1,000 entries: first paint 229 ms plain, 78 ms with `content-visibility: auto` on each row, 20 ms with `@tanstack/react-virtual`. With memoised rows and `content-visibility`, a new track took 3 ms and removing an entry 20 ms. 10,000 entries: 1.4 s once, then at most 101 ms per change | `content-visibility` is enough (decision 7) |
+| E1 | A list of 1,000 entries: first paint 229 ms plain, 78 ms with `content-visibility: auto` on each row, 20 ms with `@tanstack/react-virtual`. With memoised rows, a new track took 3 ms. | `content-visibility` is enough (decision 7) |
 | E2 | With `content-visibility`, 33 of 1,000 rows were laid out on a 844 px high screen, and scrolling to the end was exact because rows have a fixed height | Rows have fixed heights; the count is testable with `checkVisibility({ contentVisibilityAuto: true })` |
 | E3 | A failed dynamic import rejects, and Chromium requests the file again on the next attempt | Choosing a look again retries it |
 | E4 | CSS of both templates in one file: 3.6 kB gzipped. No font was requested until text used it; Latin text loaded one font file, Vietnamese text one more | One stylesheet, lazy code (decision 3) |
@@ -21,12 +21,10 @@ Checked with throwaway builds of `web/` and Chromium 159 at the locked versions 
 | E7 | jsdom 31.3 has no `showModal`, `ResizeObserver`, `matchMedia` or WebGL, and `history.state` is `undefined` instead of `null` after a hash change | Layout, dialogs and focus are tested in a real browser. No code asks for the screen size; CSS does |
 | E8 | A history entry made by a hash link can be marked in `hashchange`. The mark survives back and forward, and a page opened directly at `#/queue` has none | Closing knows whether it can go back (decision 6) |
 | E9 | The draft layout checks of decision 8 ran on the concept pages in 2 ms per screen and found real faults: artist names without spaces ran out of both, scrolled Line to 2,396 px, and long titles moved the controls of both on desktop | The checks work, and the concepts' CSS must not be copied blindly |
-| E10 | A title box with `overflow: hidden` cuts Vietnamese accents: up to 0.19 em in Commissioner at line height 1.12 and 0.30 em in Geologica at line height 1.0 | Shortened titles get padding (decision 9) |
+| E10 | A title box with `overflow: hidden` cuts Vietnamese accents: up to 0.19 em in Commissioner at line height 1.12, 0.30 em in Geologica at 1.0. Without bottom padding, a `line-clamp` box still shows the hidden line's accents up to a line height of about 1.5 and 1.6 | Three text classes, checked by pixels (decision 9) |
 | E11 | axe's `color-contrast` rule in Chromium judged `color-mix()` colours and text on a plate above a picture correctly | The contrast check needs no own code |
 | E12 | All eight colour schemes of the Pour concept pass: lowest text contrast 5.3, lowest control contrast 4.1. The Line colours below: lowest text contrast 5.3 | Decision 10 |
 | E13 | With 72 instead of 150 points per outline, a Pour drawing is 56 kB of SVG and looks the same; at 48 points details are lost. As blob URLs, 1,000 rows painted in 86 ms, as `data:` URLs in 183 ms | Drawings are computed once per scheme and shared |
-| E14 | A trial wheel with `license-files = ["LICENSE", "licenses/*.txt"]` contained both font licences in `dist-info/licenses/` | Decision 11 |
-| E15 | `playwright install --with-deps` installs Chinese, Japanese, Korean and emoji fonts on Ubuntu. This sandbox has none for Chinese | CI measures odd titles with real glyphs |
 
 ## Goals / Non-Goals
 
@@ -43,23 +41,25 @@ Later changes MUST use these instead of writing their own.
 | `templates.ts` | `loaders: Record<TemplateId, () => Promise<TemplateModule>>`, the only file that imports templates |
 | `core/template.ts` | `templates` (id, name, one-line description), `TemplateId`, `TemplateModule`, `startTemplates(loaders)`, `chooseTemplate(id)`, `useTemplates()` |
 | `core/page.ts` | `usePage(): string` (`""` or `"queue"`), `closePage()` |
-| `core/dialog.ts` | `openDialog(dialog)`, `closeDialog()`, `useDialog()` with `type Dialog = { kind: "templates" } \| { kind: "song"; entry: Entry }` |
-| `core/queue.ts` | `splitQueue(queue, current)`: `{ played, current, next }`; `current` is `null` if the track is not in the queue |
-| `shared/Dialogs.tsx` | The one `<dialog>` of the page with the look list and the song details. Uses only the shared tokens |
+| `core/dialog.ts` | `openDialog(dialog)`, `closeDialog()`, `useDialog()` with `type Dialog = { kind: "templates" } \| { kind: "song"; entry: Entry; streamTitle: string \| null } \| { kind: "search" }` |
+| `core/queue.ts` | `splitQueue(queue, current, random)` (decision 7) and `sameEntry(a, b)`, which compares every field of `Entry` |
+| `core/notice.ts` | `useNotice(): string \| null`, the text of the newest failed command; `dismissNotice()` forgets all failed ones |
+| `shared/Dialogs.tsx` | The `<dialog>` with the look list and the song details; ignores `search`. Uses only the shared tokens |
+| `shared/Messages.tsx` | The only content of the place `notice`: connection status or failed command (decision 5) |
 | `shared/MusicText.tsx` | The only way to show a title, artist, album or playlist name (decision 9) |
-| `shared/StatusText.tsx` | The `role="status"` region with the wording of the spec |
-| `shared/music.ts` | `artistsText(entry)`, `drawingIndex(entry, count)`, `titleSize(title)` |
+| `shared/music.ts` | `artistsText(entry)`, `byLine(entry, streamTitle)`, `drawingIndex(entry, count)`, `titleSize(title)` |
 | `shared/use-root-colours.ts` | Sets a template's colour variables and `<meta name="theme-color">` on `<html>`, removes them on unmount |
 | `test/odd-music.ts` | `oddTracks` and `oddQueues`, records from a readable name to entries |
 | `test/contract.tsx` | `describeTemplates(name, body)`: runs `body` for every registered template |
+| `test/contrast.ts` | `contrast(a, b)`: the WCAG ratio of two hex colours |
 
-`Entry` and `Player` are types of `api/messages.ts`; `core/store.ts` re-exports them, because templates may not import `api/`. Python: `TEMPLATES` in `__init__.py`, `PageHandler` in `web.py`.
+`core/store.ts` re-exports the type `Entry` (`export type { Entry } from "../api/messages"`), because templates may not import `api/`. Its private type `Player` stays private: use `useAppState(({ player }) => player?.queue)`. Python: `TEMPLATES` in `__init__.py`, `PageHandler` in `web.py`.
 
 ## Decisions
 
 ### 1. The template contract
 
-A template is a folder `src/templates/<id>/` whose `index.tsx` has a component without props as its default export. It fills the screen and gets everything from `core/` and `shared/`. Adding a template takes the folder, one row in `core/template.ts`, one line each in `templates.ts` and `index.css`, and its name in `TEMPLATES`. TypeScript and a Python test fail if one is forgotten. No other template changes.
+A template is a folder `src/templates/<id>/` whose `index.tsx` has a component without props as its default export. It fills the screen and gets everything from `core/` and `shared/`. Adding one takes the folder, one row in `core/template.ts`, one line each in `templates.ts` and `index.css`, and its name in `TEMPLATES`. TypeScript and a Python test fail if one is forgotten.
 
 **Places.** Each control of a later change has its own file with a fixed name in every template. The layout already renders it.
 
@@ -68,22 +68,25 @@ A template is a folder `src/templates/<id>/` whose `index.tsx` has a component w
 | `Progress.tsx` | `progress` | Elapsed time and length as text | `add-playback` |
 | `Transport.tsx` | `transport` | Empty | `add-playback` |
 | `Volume.tsx` | `volume` | Empty | `add-mixer` |
-| `QueueTools.tsx` | `queue-tools` | Empty | `add-queue` |
-| `SearchButton.tsx` | `search` | Empty | `add-search-ui` |
+| `QueueTools.tsx` | `queue-tools` | Empty | `add-queue` (shuffle, clear) |
+| `Modes.tsx` | `modes` | Empty | `add-queue` (repeat, random, single, consume) |
+| `SearchButton.tsx` | `search` | Empty | `add-search-ui`: a button that only calls `openDialog({ kind: "search" })` |
+| `Search.tsx` | none | Returns `null` | `add-search-ui`: the popup |
+| `Cover.tsx` | none | The drawing, props `entry` and `size` | `add-covers` |
 | `QueueRow.tsx` | none | Drawing and text | `add-queue` adds its buttons |
 
-- The root element of a place has `data-slot` and a **fixed size**. The size is part of the frame: a later change fills the place and does not resize it. If it must, that is a design change of the template.
-- `add-playback` and `add-mixer` can therefore run in parallel: they edit different files in each template, and none of them edits a layout or a shared list.
-- The search popup is a modal dialog in the browser's top layer, so `SearchButton.tsx` can render it itself.
-- An empty place stays visible as empty room until Wave 2. Nothing is released before that.
-- A place may be in the document twice when it sits elsewhere on desktop (search). Exactly one of them is visible.
-- **Shared tokens** for the dialogs and the pages of Wave 3: `--surface`, `--on-surface`, `--muted`, `--wash`, `--accent`, `--on-accent`, `--danger`, `--focus`, `--font-body`, `--radius`. Each template sets them under `[data-template="<id>"]` in its CSS file; `@theme inline` in `index.css` makes them Tailwind classes. A template's own colours are named `--pour-*` and `--line-*`, declared the same way in its file.
+`index.tsx` itself has three more places: `name` (name plate or bar), `song` (title and by-line) and `notice` (`<Messages />`).
 
-*Alternatives:* a slot registry (`registerControl("volume", ...)`) or a list of controls in the contract means one file that every change edits, and the template can no longer decide where things go. A typed object of all slots (`{ Transport, Volume, ... }`) gives compile-time completeness, but the shell would import its own parts through an object; the contract test checks the same thing.
+- The root element of a place has `data-slot` and a **fixed size**, which is part of the frame. A later change fills the place and does not resize it. An empty place is empty room; nothing is released before Wave 2.
+- Two Wave 2 changes therefore edit different files in each template, and none edits a layout or a shared list.
+- The search button may be in the document twice, because it sits elsewhere on desktop; exactly one is visible. `index.tsx` renders `Search.tsx` **once**, so there is never a second popup.
+- **Shared tokens** for the dialogs and the pages of Wave 3: `--surface`, `--on-surface`, `--muted`, `--wash`, `--accent`, `--on-accent`, `--danger`, `--focus`, `--font-body`, `--radius`. Each template sets them under `[data-template="<id>"]` in its CSS file; `@theme inline` in `index.css` makes them Tailwind classes. A template's own colours are named `--pour-*` and `--line-*`.
+
+*Alternatives:* a slot registry (`registerControl("volume", ...)`) means one file that every change edits, and the template no longer decides where things go. A typed object of all slots checks completeness at compile time; the contract test does the same without the detour.
 
 ### 2. Choosing a look
 
-**Control.** Every template has an icon button "Change look" that calls `openDialog({ kind: "templates" })`. In Pour it is on the name plate, in Line in the bar at the top (decision 5 has the places). It carries `data-opens="templates"`.
+**Control.** Every template has an icon button "Change look" that calls `openDialog({ kind: "templates" })`. In Pour it is on the name plate, in Line in the bar at the top (decision 5). It carries `data-opens="templates"`.
 
 **Dialog.** Heading "Choose a look"; one button per template, at least 56 px high, with name and description, `aria-current="true"` and "In use" on the current one; below, "Only this device changes. Everyone shares the same queue." and "Close". It is part of the app and not of a template, so it stays open while the page behind it changes, and the focus stays on the chosen button.
 
@@ -102,9 +105,11 @@ A template is a folder `src/templates/<id>/` whose `index.tsx` has a component w
 
 Code is one lazy chunk per template. All CSS is in `index.css`, which imports each template's CSS file; fonts are loaded by the browser only when used (E4). This also satisfies the ESLint rule that must know every class.
 
-At start, `startTemplates` takes the remembered id, else the default from the page, else the first template, and loads it. Until then `App` renders nothing, so the only thing that can appear before the look is an empty page. If the load fails, `App` shows a plain page: "Mopidy Coffee could not load completely." and "Reload the page". There is no automatic reload: the page itself is never cached without a check, so a reload always gets matching files, and a loop is impossible.
+At start, `startTemplates` takes the remembered id, else the default from the page, else the first template, and loads it. Until then `App` renders nothing, so the only thing that can appear before the look is an empty page. If the load fails, `App` shows a plain page: "Mopidy Coffee could not load completely." and "Reload the page". There is no automatic reload: the page itself is never cached without a check, so a reload always gets matching files.
 
-*Alternative:* one lazy CSS file per template saves about 1 kB per page, and adds a second file that can fail and an exception to the lint rule.
+**A template that crashes** while drawing would leave a blank page, and the remembered choice would bring it back at every visit. `App` therefore wraps the template, but not `Dialogs`, in an error boundary (a class component in `App.tsx`, `key={id}`, so another look starts fresh). It shows a plain page: "This look stopped working.", "Choose another look" (opens the look dialog; carries `data-opens="templates"`) and "Reload the page".
+
+*Alternative:* one lazy CSS file per template saves about 1 kB and adds a second file that can fail.
 
 **An upgrade removes the files of an open page.**
 
@@ -113,8 +118,6 @@ At start, `startTemplates` takes the remembered id, else the default from the pa
 | Mopidy restarts with a new version while the page is visible | The push connection is lost and reconnects; the new version in the snapshot reloads the page (`add-app-foundation`). The new page has the new file names |
 | The user chooses a look between the restart and that reload | The file is missing: the current look stays, the dialog says so. The reload follows by itself |
 | Same version, other files (development) | The same message with "Reload the page" |
-
-*Alternative:* keeping the files of older versions in the wheel, which grows with every release.
 
 ### 4. The default from `mopidy.conf`
 
@@ -138,52 +141,67 @@ It reads one local file of about 1 kB per page load on the IOLoop, as `StaticFil
 
 ### 5. Layouts
 
-Sizes are CSS px. "Phone" is the default; landscape and desktop are media queries. **Every box that contains music has a fixed height**, so the frame never moves. Free room goes below the text in Pour and above it in Line.
+Sizes are CSS px. "Phone" is the default; the others are media queries. **Every box that contains music has a fixed height**, so the frame never moves. Free room goes below the text in Pour and above it in Line.
 
-#### Pour (desktop from 1200 px)
+| Layout | Pour | Line |
+| --- | --- | --- |
+| Landscape | `(min-width: 620px) and (max-height: 559px)` | Same |
+| Desktop | `(min-width: 1200px) and (min-height: 560px)` | `(min-width: 900px) and (min-height: 560px)` |
+| Phone | Everything else, in Pour as a centred column of at most 600 px | Everything else |
 
-| Part | Phone | Landscape phone (from 620 px wide, at most 520 px high) | Desktop |
+Both desktops need the minimum height: a phone of 915 x 412 is wide enough for Line's desktop layout, whose sign would leave 22 px for the queue.
+
+**Rule: every queue view shows at least two whole entries.** Room for rows, from the sizes below: Pour 196 px at 740 x 360 and 244 px at 320 x 568; Line 225 px (169 px under a message) and 260 px; Line's desktop 170 px at 560 px height for cells of 164 px.
+
+#### Pour
+
+| Part | Phone | Landscape | Desktop |
 | --- | --- | --- | --- |
-| Background | The drawing of the current track, fixed, fills the page behind the slab | Same | Same, left of the queue |
-| Name plate | Top left, 48 px high: "Mopidy Coffee" (`h1`) and the "Change look" button | Top right | Top left, 60 px high |
-| Status | A plate at the right edge below the name plate, at most `100% - 160px` wide, 44 px high, two lines | Left of the name plate | Right of the search place |
-| Search | In the slab's last row, right half, 54 px | Same | 480 x 60 px beside the name plate |
-| Slab (ink) | At the bottom, with the concept's contour, round drawing of 112 px on its edge | Two columns: song and volume left, the rest right | 184 px high: song left, progress above transport and volume right; drawing 180 px |
-| Song box | 106 px: title in 78 px, then one line "Artists · Album" of 17 px. Up to 700 px high: 92 px, title in 64 px | 92 px, as on low screens | 128 px: title in 100 px, then one 19 px line |
-| `progress` / `transport` / `volume` | Full width x 62 / 82 / 48 px. At most 700 px high screens: transport 68 px | 332 x 62 / 68, volume 48 | 460 x 54, 214 x 72, 210 x 48 |
-| Queue button | Last row, left half: "Queue" and, if known, "6 next". It is a link to `#/queue` | Same | Not shown |
-| Queue | A sheet over the player from 60 px below the top, with a close button | Same | Always open at the right, `clamp(380px, 31vw, 480px)` wide |
-| `queue-tools` | Below the heading, 104 px high (one row of buttons, one of modes) | Same | Same |
+| Background | The drawing of the current track, fixed, behind everything | Same | Same, left of the queue |
+| `name` | Top 12, left 12, 48 px high, at most 200 px wide: "Mopidy Coffee" (`h1`) and "Change look" | Top 12, right 12 | Top 24, left 28, 60 px high, at most 200 px wide |
+| `notice` | Top 64, left and right 12, 48 px high | Top 12, left 12, up to 8 px before the name plate | Top 96, left 28, 420 px wide, **below** the name plate |
+| `search` | Last row of the slab, right half, 54 px high | Same | Top 24, left 244, 60 px high, `min(480px, 100vw - queue - 292px)` wide |
+| Slab (ink) | At the bottom, 415 px high; up to 700 px of screen height 379 px | 224 px. Two columns `1fr 1fr`, gap 28, padding 24: song and volume left; progress, transport and last row right | 200 px, ends at the queue. Padding 26 40 24 36, columns `minmax(0, 1fr) 400px` (460 px from 1440 px on), gap 36 |
+| Drawing on the slab's edge | 112 px, 100 px of it above. Up to 700 px high: 72 px, 60 px above | 72 px, 60 px above | 180 px, 160 px above |
+| `song` | Title box 82 px (68 px up to 700 px high), then a by-line of 17/23 px | 68 px and by-line | Title box 110 px, by-line 19/26 px |
+| `progress`, `transport`, `volume` | Full width x 62, 82, 48. Up to 700 px high: transport 68 | Column x 62, 68, 48 | 400 (460) x 54; 214 x 72; 170 (210) x 48 beside it |
+| Queue button | Last row, left half: "Queue" and "6 next" (or "12 songs"). A link to `#/queue` | Same | None |
+| Queue | A sheet from 60 px below the top | A sheet from 56 px below the top | Always open at the right, `clamp(380px, 31vw, 480px)` wide, full height |
+| Queue heading | "Queue" and close button 52 px; `queue-tools` full width x 44; `modes` full width x 52 | **One row of 48 px:** "Queue", `queue-tools` 148 x 44, `modes` 188 x 44, close button 44 | Heading 80 px, tools as on the phone |
 
-From 620 to 1199 px in portrait it is the phone layout with a 600 px column, and the drawing is aligned with that column (the concept leaves it at the page's edge). With the sheet open, the slab shrinks as in the concept: drawing 48 px, title and artists one line each, `transport` 104 x 52 px, `volume` 48 px high, no progress, no queue button. The status plate stays above the sheet.
+With the sheet open, on phone and landscape:
 
-Queue: groups "Played", "Playing now" (or "Paused", "Stopped") and "Next" with "6 songs". Rows are 64 px, the current one 76 px on ink: round drawing 48 px, title in at most two lines, below it one line "Artists · 3:48". Entries without a current track have the heading "In the queue".
+- The name plate is hidden, and `notice` takes its room: top 6, left and right 12 (landscape: top 4).
+- The slab shrinks. Phone, 108 px: drawing 48, title and artists in one line each, `transport` 104 x 52, below it `volume` 48 high. Landscape, **one row of 60 px:** drawing 48, texts, `transport` 104 x 52, `volume` 160 x 48.
+- Progress, queue button and search button are hidden.
 
-Empty queue: "The queue is empty". On a track change the four plate colours fade over 0.9 s and the background cross-fades over 0.6 s.
+The contour of the slab's edge is a mask made for a drawing of 112 px (`2400px 140px`). Scale it with the drawing: 72 px needs `1543px 90px`, 180 px needs `3857px 225px`.
 
-#### Line (desktop from 900 px)
+Rows are 68 px, the current one 80 px on ink: drawing 48 px, title 16/23 px in at most two lines, below it one line "Artists · 3:48" of 14/18 px. Group headings are 36 px. On a track change the four plate colours fade over 0.9 s and the background over 0.6 s.
 
-| Part | Phone | Landscape phone (same limits, below 900 px wide) | Desktop |
+#### Line
+
+| Part | Phone | Landscape | Desktop |
 | --- | --- | --- | --- |
-| Sign | At the top in the colour of the track's source; scrolls away with the page | Same, one row: drawing, title and artist beside each other | Fixed at the top, 324 px, two columns: song and 340 px of controls |
-| Bar | 44 px: logo, "Mopidy Coffee" (`h1`), "Change look" at the right | Same | Same, with the status next to the name and the search place, 440 x 48 px, at the right |
-| Title box | 92 px, text at the bottom | 84 px | 142 px |
-| By-line | Drawing 76 px, artists 20 px in two lines, source badge and album in one | Same, artists in one line | Drawing 180 px, artists 26 px and badge with album 18 px, one line each |
-| Dock | Fixed at the bottom, 169 px: `progress` 44, `transport` 176 x 60 beside `search` 119 x 52, `volume` 44 | **One row, 72 px:** transport, progress, volume 160 px wide, search. The concept's dock covers half of this screen | Not a dock: the controls are in the sign's right column, `progress` across its full width |
-| Status | A black strip, 36 px, on top of the dock | Same | A black plate in the bar |
-| Queue | Below the sign in the page, one line going down | Same | Below the sign, scrolls by itself, the line going across |
-| `queue-tools` | Below "Queue" and "6 to come", 104 px | 52 px, one row | Beside the heading, 44 px |
+| Sign | At the top in the colour of the source; scrolls away with the page | Same, 150 px high | Fixed at the top, 324 px: columns `minmax(0, 1fr) 340px`, gap 40, padding 32 |
+| `name` (bar) | 44 px: logo, "Mopidy Coffee" (`h1`), "Change look" at the right | Same | 48 px, with `notice` and `search` at the right |
+| `song` | Title box 106 px. Below it drawing 76 px beside the artists (20/27 px, two lines) and one line with badge and album (15/21 px) | One row of 76 px: drawing 76, title box `1.4fr`, by-line `1fr` (artists in one line) | Drawing 180 px; right of it title box 136 px and one row with artists 26/36 px, badge and album 18/25 px |
+| Dock | Fixed at the bottom, 172 px: `progress` 44, `transport` 176 x 60 beside `search` 119 x 52, `volume` 44 | **One row, 75 px:** `transport` 176 x 60, `progress`, `volume` 160 x 44, `search` 52 x 52 with an icon only | None. In the sign's right column `transport` 340 x 92 and `volume` 340 x 44; `progress` below both columns, 44 high |
+| `notice` | A black strip 8 px above the dock, left and right 12, 48 px high | Same | In the bar, 48 px high, between name and search (`minmax(0, 420px)`) |
+| `search` on desktop | | | At the right of the bar, 48 px high, 440 px wide, below 1200 px wide 280 px |
+| Queue heading | "Queue" with "6 to come" (or "12 songs") below it, `queue-tools` 148 x 44 at the right; then `modes` full width x 52. 136 px together | One row of 60 px, `modes` 188 x 44 | One row of 66 px, `queue-tools` 148 x 44; from 1200 px on 220 x 44 and `modes` 400 x 44 |
+| Queue | Below the sign in the page, the route going down. Free room at the end: dock + 64 px | Same | Below the sign, scrolls by itself, the route going across |
 
-`#/queue` scrolls to the queue's heading and focuses it.
+`#/queue` scrolls to the queue's heading and focuses it, in every layout.
 
-**The route.** Each entry draws its own piece of the line as an SVG in its row, from the previous entry's lane to its own, past the station, towards the next lane. A lane change is a 45° jog of which each row draws its half, and the colour changes at the row's edge. A row therefore needs only the previous, own and next source. Nothing is measured, no code runs on resize, and rows outside the screen cost nothing.
+**The route.** Each entry draws its own piece of the line as an SVG in its row, from the previous entry's lane to its own, past the station, towards the next lane. A lane change is a 45° jog of which each row draws its half; the colour changes at the row's edge. A row needs only the previous, own and next source. Nothing is measured, and no code runs on resize.
 
-- **Phone:** rows of 80 px (played 56 px, current 100 px) with 72 px for up to four lanes, 11 px apart. Title in two lines; below it one line with badge, artists and length. This also makes the concept's tall rows shorter.
-- **Desktop:** a CSS grid with columns of at least 244 px, cells 164 px high: line and station above, drawing and text below. **Every row reads from left to right.** The line leaves at the right edge and comes back at the left edge of the next row, like text. The concept turned back at the edge, so every second row read backwards, which its README names as a weak spot.
-- Played track is pale. After the last entry the line ends in a buffer with "End of the queue". The small train stands on the current entry's piece and moves along it with `usePosition` in a component of its own; without a known length it stands at the station.
-- When the source changes, the old colour is wiped off the sign in 0.42 s, as in the concept.
+- **Phone and landscape:** rows of 80 px (played 56 px; current 100 px, in landscape 80 px, or a message would hide the second entry) with 72 px for up to four lanes, 11 px apart. Title 16/23 px in two lines (played: one); below it one line with badge, artists and length.
+- **Desktop:** a CSS grid with columns of at least 244 px, cells 164 px high: line and station in the upper 48 px, drawing, title 17/25 px in up to three lines and one more line below. **Every row reads from left to right.** The line leaves at the right edge and comes back at the left edge of the next row, like text. The concept turned back at the edge, so every second row read backwards.
+- Played tracks are pale. After the last entry the line ends in a buffer with "End of the queue". The small train stands on the current entry's piece and moves with `usePosition` in a component of its own; without a known length it stands at the station.
+- When the source changes, the old colour is wiped off the sign in 0.42 s.
 
-**Colours for any number of sources.** Eight line colours exist. A few well-known URI schemes prefer the concept's colour, all others are spread over the remaining four by a hash of the scheme. The colour is thus the same for everybody and never changes while the queue does. Two sources may share a colour; the badge (first two letters, or the concept's code) with the source's name for screen readers tells them apart. The lane is the colour's number modulo 4. This is a colour preference and not a list of supported backends.
+**Colours for any number of sources.** Eight line colours exist. A few well-known URI schemes prefer the concept's colour, all others are spread over the remaining four by a hash of the scheme. The colour is the same for everybody and never changes while the queue does. Two sources may share one; the badge (first two letters, or the concept's code) with the source's name for screen readers tells them apart. The lane is the colour's number modulo 4. This is a colour preference and not a list of supported backends.
 
 | Colour | Text on it | Pale | Schemes |
 | --- | --- | --- | --- |
@@ -195,86 +213,125 @@ Empty queue: "The queue is empty". On a track change the four plate colours fade
 
 Without a current track the sign is `#12151d`.
 
+#### Messages
+
+The place `notice` holds one plate of up to two lines, 14/19 px, in `--on-surface` with text in `--surface`. Empty, it draws nothing and lets taps through. `<Messages />` shows the first that applies:
+
+1. **Connection status**, when it is not `live`: "Connecting…" (visible after 0.4 s, so that a normal start does not flash), "Waiting for Mopidy…", "Mopidy is busy", "Reconnecting…".
+2. **The newest failed command:** `failed` "That did not work. Try again.", `not-done` "Mopidy could not do that.", `uncertain` "No answer from Mopidy. It may still happen." With a 44 px "Dismiss" button.
+
+"Newest" is the last failed key of `commands`. A failure stays until it is dismissed or its command is sent again; while the connection has a problem it waits, because that problem explains it. The text is in one permanent `role="status"` element, the buttons beside it. An optional prop `action` (`{ label, run }`) adds a button for `add-queue`'s Undo.
+
+*Alternative:* a second place for failures. At 320 x 568 there is no room for it beside the drawing without covering a control.
+
 #### States in both templates
 
 | State | Shown |
 | --- | --- |
 | Look loading | Empty page (decision 3) |
-| No player state yet | The frame with an empty title box, no queue groups, and the status |
-| `connecting` | "Connecting…", visible after 0.4 s so that a normal start does not flash |
-| `waiting`, `busy`, `reconnecting` | The message; the last state stays as it is |
-| Empty | "Nothing is playing" in the title box, "The queue is empty" in the queue |
-| Pending and failed commands | None yet; this change sends no commands |
+| No player state yet | The frame with an empty title box, no queue groups and no "empty" text, and the status |
+| Nothing playing | "Nothing is playing" as plain text in the title box, without button and by-line; Pour's neutral recipe 0 or Line's black sign; `progress` empty. All places keep their size |
+| Empty queue | "The queue is empty" |
+| Live stream | `playback.streamTitle` takes the place of artists and album. Without a length only the elapsed time. The title stays the station's name, as in the queue |
+| Random mode, or no current entry in the queue | One group "In the queue" without "Played" and "Next", nothing pale; the current entry is still marked. Counts say "12 songs" |
+| Title missing at the source | The server already sends the end of the URI as title |
+| Template crashed while drawing | Decision 3 |
 
-**Keyboard and screen readers:** order in the document is name, status, song, places, queue. The title is an `h2` with a button inside, "Queue" an `h2`. The queue is an `ol`; the current entry has `aria-current="true"`, played ones the hidden word "Played". The position is no live region. Focus rings are drawn inside the rows, because `content-visibility` cuts everything outside.
+*Alternative for streams:* the stream title as the big title. It answers "what is this song?" faster, but it is often an advert or a slogan, and the player and the queue would name different things.
+
+**Keyboard and screen readers:** order in the document is name, notice, song, places, queue. The title is an `h2` with a button inside that **fills the title box**, so its size does not depend on the title. "Queue" is an `h2` with `tabindex="-1"`. The queue is an `ol`; the current entry has `aria-current="true"`, played ones the hidden word "Played". The position is no live region. Focus rings are drawn inside the rows, because `content-visibility` cuts everything outside.
 
 ### 6. The queue's address
 
-`usePage()` reads `location.hash` with `useSyncExternalStore`. Its `hashchange` listener marks a new history entry with `history.replaceState({ inApp: true }, "")` when the page is not empty and `history.state` has no mark (test for a missing value, not for `null`; see E7). `closePage()` calls `history.back()` if the mark is there, otherwise `location.replace("#/")`. Opening is a plain link, so no router is needed. The closed sheet is `inert`, as is the player's hidden part while the sheet is open.
+`usePage()` reads `location.hash` with `useSyncExternalStore`. Its `hashchange` listener marks a new history entry with `history.replaceState({ inApp: true }, "")` when the page is not empty and `history.state` has no mark (test for a missing value, not for `null`; see E7). `closePage()` calls `history.back()` if the mark is there, otherwise `location.replace("#/")`. Opening is a plain link, so no router is needed.
+
+The closed sheet, and the parts of the player hidden by the open one, get `visibility: hidden` **inside the phone and landscape media queries**. That takes them out of the tab order and the accessibility tree. Never use the `inert` attribute for it: it comes from JavaScript, which does not know the layout, and would also kill the desktop's queue that is always open.
 
 *Alternative:* the sheet as component state. Then the phone's back button leaves the page, which guests do all the time.
 
-### 7. Long queues
+### 7. The queue's entries
 
-`content-visibility: auto` with `contain-intrinsic-size` equal to the fixed row height, and `memo` on `QueueRow` that compares `tlid`, played/current state and, in Line, the neighbours' colours. An entry with the same `tlid` never changes, but every push message creates new objects, so comparing objects would render everything again. The rows get no callbacks as props.
+`splitQueue(queue, current, random)` returns `{ ordered: true, played, current, next }`, or `{ ordered: false, entries }` when random is on, nothing is current, or the current track is not in the queue. Entries are matched by `tlid`.
 
-*Alternative:* a virtual list renders faster (E1), but takes entries out of the document: search in the page, screen readers and the drag and drop of `add-queue` would each need extra work, for a gain below 60 ms on a slow phone. Browsers without `content-visibility` lay out everything, which E1 shows is still usable.
+`content-visibility: auto` with `contain-intrinsic-size` equal to the fixed row height, and `memo` on `QueueRow` with a comparator: `sameEntry(a.entry, b.entry)`, the row's state (`played`, `current`, `next`, `plain`) and, in Line, the neighbours' colours. Two traps:
+
+- Every push message creates new objects, so the default comparison renders everything again.
+- Comparing only `tlid` is wrong: Mopidy counts from 1 again after a restart, and the row would keep the old title.
+
+*Alternative:* a virtual list renders faster (E1), but takes entries out of the document: search in the page, screen readers and the drag and drop of `add-queue` would each need extra work, for a gain below 60 ms on a slow phone.
 
 ### 8. Contract tests and layout checks
 
 | Where | What | Why there |
 | --- | --- | --- |
-| Vitest with jsdom, in `make check` | Content, wording, states, choosing a look, storage, history, axe without contrast, which rows change (`MutationObserver`) | Fast, no browser needed |
-| Playwright, `make layout`, own CI job | Everything with geometry, colours, focus, dialogs, fonts and network | jsdom has no layout (E7) |
+| Vitest with jsdom, in `make check` | Content, wording, states, choosing a look, storage, history, axe without contrast, contrast of the scheme tables, which rows change (`MutationObserver`) | Fast, no browser needed |
+| Playwright, `make layout`, own CI job | Everything with geometry, painted colours, focus, dialogs, fonts and network | jsdom has no layout (E7) |
 
-`make layout` builds the frontend and runs `web/layout/` against `vite preview`, with `playwright.layout.config.ts` (used by a `package.json` script, otherwise knip reports it). The port comes from `LAYOUT_PORT`, 6730 by default, with `strictPort`. **No Mopidy is needed:** an init script replaces `EventSource` with a fake to which the test hands snapshots and updates. It is the same message format the server sends, made from the fixtures by `web/layout/player.ts`. `web/e2e/` stays the suite against the real Mopidy.
+`make layout` builds the frontend and runs `web/layout/` against `vite preview`, with `playwright.layout.config.ts` (used by a `package.json` script, otherwise knip reports it). The port comes from `LAYOUT_PORT`, 6730 by default, with `strictPort`. **No Mopidy is needed:** an init script replaces `EventSource` with a fake. The app sets `onmessage` and `onerror` as properties, so the fake must call those; `dispatchEvent` alone does nothing.
 
-Four Playwright projects with reduced motion: `small` 320 x 568, `phone` 360 x 740, `landscape` 740 x 360 (all with `hasTouch`) and `desktop` 1280 x 800. They do not set `isMobile`, because then the browser widens its layout to fit content that is too wide and hides the fault. Chromium only. *Alternative:* also WebKit, closer to iPhones; it doubles the job's time and cannot be reproduced in the agents' sandbox. The dev smoke test and Wave 4 can add it.
+| Playwright project | Viewport | Runs |
+| --- | --- | --- |
+| `small`, `phone`, `landscape`, `desktop` | 320 x 568, 360 x 740, 740 x 360, 1280 x 800 | Everything |
+| `wide-landscape`, `narrow-landscape`, `tablet`, `small-desktop` | 915 x 412, 620 x 360, 900 x 700, 1200 x 800 | Only tests tagged `@edge`: "No odd track breaks a layout" and "At least two queue entries are visible" |
+
+All use reduced motion, and all but `desktop` and `small-desktop` use `hasTouch`. Do not set `isMobile`: the browser then widens its layout to fit content that is too wide and hides the fault. Chromium only. *Alternative:* also WebKit; it doubles the job's time and cannot be reproduced in the agents' sandbox. Wave 4 can add it.
 
 Each screen (template, size, view) is loaded once; the test then pushes one odd track or queue after another.
 
 | Check | Exact definition |
 | --- | --- |
-| Visible | `checkVisibility()` with visibility and opacity, not inside `[inert]`, not `.sr-only` |
-| Control | Visible `button`, `a[href]`, `input`, or `[data-slot]` |
-| Text | For each visible text node, the rectangles of its lines from `Range.getClientRects()`, cut off at the nearest ancestor that shortens deliberately (`text-overflow: ellipsis` or `line-clamp`), and shrunk by 15% of their height above and below, because font boxes are taller than letters |
+| Visible | `checkVisibility({ visibilityProperty: true, opacityProperty: true })`, not `.sr-only` |
+| Control | Visible `button`, `a[href]`, `input` |
+| Box | Visible `[data-slot]`, control, or `[data-tlid]` |
+| Text | For each visible text node, the rectangles of its lines from `Range.getClientRects()`, cut off at the nearest ancestor that shortens deliberately, and shrunk by 15% of their height above and below, because font boxes are taller than letters |
 | No sideways scroll | `scrollWidth <= clientWidth` for the page and for each element that scrolls vertically |
-| Inside | Each text and control lies between 0 and the viewport's width, and inside its nearest ancestor that is a control, a place, a row or a dialog, with 1 px tolerance |
-| No overlap | In the same layer (nearest ancestor that is fixed, sticky, a dialog, or the page), no two texts of different elements, and no text and a control that does not contain it, share more than 2 px in both directions. For text in a fixed layer, `elementFromPoint` at the centre of each line is in that layer |
+| Inside | Each text and box lies between 0 and the viewport's width, and inside its nearest ancestor that is a box or a dialog, with 1 px tolerance. This covers the song box, both plates and the status |
+| No overlap | In the same layer (nearest ancestor that is fixed, sticky, a dialog, or the page), no two texts of different elements, no text and a box that does not contain it, and **no two boxes of which neither contains the other** share more than 2 px in both directions. In Pour's player and Line's sign, boxes of different fixed layers are compared too. For text in a fixed layer, `elementFromPoint` at the centre of each line is in that layer |
 | Tappable | After `scrollIntoView({ block: "center" })`, a control is at least 43.5 px in both directions, and `elementFromPoint` at its centre is the control or inside it |
-| Stays | The rectangles of all controls and places outside `[data-tlid]` equal those of the first track within 0.5 px |
-| Shortened | `scrollWidth > clientWidth + 1` or `scrollHeight > clientHeight + 1` on an element with ellipsis or `line-clamp`. Any other element with cut-off text fails "Inside" |
-| Contrast | axe with only `color-contrast`: no violations and nothing `incomplete`, once per colour scheme. The test pushes 40 tracks with different albums and schemes, runs axe whenever `theme-color` changes, and requires 8 schemes per template |
+| Stays | The rectangles of all boxes outside `[data-tlid]` equal those of the first track within 0.5 px. The title's button and "Dismiss" may be missing, but may not move anything |
+| Two entries | At `#/queue`, with 20 entries and the first one current, at least two `[data-tlid]` lie completely between the queue's heading and the next fixed part, and their centres are not covered. Once `live` and once `reconnecting` |
+| Shortened | `scrollWidth > clientWidth + 1` or `scrollHeight > clientHeight + 1` on an element with ellipsis or `line-clamp`. Any other element with cut-off text fails "Inside". A title of size `xl`, `l` or `m` made of real words is never shortened |
+| Clean edges | Decision 9 |
+| Contrast | axe with only `color-contrast`: no violations and nothing `incomplete`. The test pushes 40 tracks with different albums and schemes, runs axe whenever `theme-color` changes, and requires 8 schemes per template |
 | Laid out | Queue entries whose content passes `checkVisibility({ contentVisibilityAuto: true })` |
 | Vietnamese font | After `document.fonts.load(font, letters)`, each letter is in the `unicodeRange` of a loaded face of the template's font |
 | Reduced motion | No entry of `document.getAnimations()` runs longer than 10 ms after a track change and after opening the queue |
 
-Screenshots of ten chosen odd tracks per screen are saved as a CI artifact for review and are not compared.
-
-**Later changes** add their own contract test file with `describeTemplates` and their own spec file in `web/layout/` that uses `web/layout/checks.ts`. Existing tests cover their new controls without changes, because the checks look at all controls.
-
-`odd-music.ts` holds playable-looking entries with invented names. `add-covers` adds the odd covers of the roadmap, `add-playlists` the playlist names, and `add-search-ui` odd results.
+Screenshots of ten chosen odd tracks per screen are saved as a CI artifact for review and are not compared. Later changes add their own contract test file with `describeTemplates` and their own spec file in `web/layout/`; existing checks look at all boxes and so cover new controls. `add-covers` adds the odd covers to `odd-music.ts`, `add-playlists` the playlist names, and `add-search-ui` odd results.
 
 ### 9. Text of music
 
-`<MusicText text lines className />` renders the text with `dir="auto"`, `text-left`, `wrap-anywhere` and `truncate` or `line-clamp-<lines>`. `dir="auto"` puts the ellipsis at the reading end of Arabic text, while the block stays aligned with the layout. Titles above 20 px get `0.3em` of padding at the top and `0.12em` at the bottom, taken back with negative margins, so that Vietnamese accents are not cut (E10). Line breaks in a title become spaces.
+`<MusicText text lines className />` renders `dir="auto"`, `text-left`, `wrap-anywhere` and `truncate` (one line) or `line-clamp-<lines>`. `dir="auto"` puts the ellipsis at the reading end of Arabic text, while the block stays aligned with the layout. Line breaks in a title become spaces.
 
-`titleSize(title)` returns a size from the text's width in characters, wide East Asian characters and emoji counting twice: `xl` up to 10, `l` up to 18 with no word above 10, `m` up to 34 with no word above 16, otherwise `s`. Sizes are font size / line height in px and the number of lines:
+**Accents.** A box that shortens also cuts: capital Vietnamese letters stand up to 0.30 em above their line (E10), and in a `line-clamp` box the accents of the first *hidden* line show at the bottom edge. These styles, each an `@utility` in `index.css` so that the class lint knows them, were checked by comparing pixels with the uncut text, in both fonts, at all sizes used here:
+
+| Class | For | Style |
+| --- | --- | --- |
+| `music-line` | One line with ellipsis | Line height at least 1.35; `padding-top: .15em; margin-top: -.15em` |
+| `music-clamp` | Several lines that may be shortened: size `s` and queue rows | Line height at least 1.43; `padding-top: .25em; margin-top: -.25em`; **no bottom padding**; `clip-path: inset(0 0 .08em)`, which removes the hidden line's accents and stays below the dots of "ạ" |
+| `music-fit` | Sizes `xl`, `l`, `m`, which are chosen so that nothing is hidden | Line height 1.2; `padding: .25em 0 .06em; margin: -.25em 0 -.06em` |
+
+*Alternative:* one line height of 1.45 for everything. It needs no second class, but tears the big two-line titles apart, which are the character of both concepts.
+
+**Check "Clean edges"** (`web/layout/`, both fonts, each class at its sizes): a box with the lines "ỖẴỂỮ" and "ỤỰẠỢgyj" is painted black on white twice, shortened and with `overflow: visible; clip-path: none`; at most 3 pixels darker than half may differ. For `music-clamp`, a second title "ỖẴỂỮ / H / ỖẴỂỮ / ỖẴỂỮ" cut to two lines may have at most one dark pixel row below the "H".
+
+**Sizes.** `titleSize(title)` returns a step from the title's width in units: capitals count 1.3, wide East Asian characters and emoji 2, all others 1. `xl` up to 10; `l` up to 18 with no word above 10; `m` up to 34 with no word above 16; otherwise `s`. Font size / line height in px x lines:
 
 | Where | `xl` | `l` | `m` | `s` |
 | --- | --- | --- | --- | --- |
-| Pour, phone | 34/39 x 2 | 34/39 x 2 | 24/29 x 2 | 24/29 x 2 |
-| Pour, up to 700 px high and landscape | 28/32 x 2 | 28/32 x 2 | 22/27 x 2 | 22/27 x 2 |
-| Pour, desktop | 46/50 x 2 | 46/50 x 2 | 28/33 x 3 | 28/33 x 3 |
-| Line, phone | 44/46 x 2 | 44/46 x 2 | 27/30 x 3 | 24/27 x 3 |
-| Line, landscape | 32/35 x 2 | 32/35 x 2 | 24/27 x 3 | 24/27 x 3 |
-| Line, desktop, title column from 560 px | 92/92 x 1 | 64/70 x 2 | 42/47 x 3 | 42/47 x 3 |
-| Line, desktop, 420 to 559 px | 64/70 x 2 | 64/70 x 2 | 42/47 x 3 | 42/47 x 3 |
-| Line, desktop, below 420 px | 42/47 x 3 | 42/47 x 3 | 42/47 x 3 | 42/47 x 3 |
+| Pour, phone | 34/41 x 2 | 34/41 x 2 | 23/28 x 2 | 24/35 x 2 |
+| Pour, up to 700 px high and landscape | 28/34 x 2 | 28/34 x 2 | 22/27 x 2 | 22/32 x 2 |
+| Pour, desktop, title column from 420 px | 46/55 x 2 | 46/55 x 2 | 28/34 x 3 | 28/41 x 2 |
+| Pour, desktop, below 420 px | 34/41 x 2 | 34/41 x 2 | 26/31 x 3 | 24/35 x 3 |
+| Line, phone | 42/51 x 2 | 38/46 x 2 | 27/32 x 3 | 24/35 x 3 |
+| Line, landscape | 32/38 x 2 | 30/36 x 2 | 22/27 x 2 | 22/32 x 2 |
+| Line, desktop, title column from 560 px | 84/101 x 1 | 56/67 x 2 | 36/43 x 3 | 28/41 x 3 |
+| Line, desktop, 420 to 559 px | 56/67 x 2 | 56/67 x 2 | 36/43 x 3 | 28/41 x 3 |
+| Line, desktop, below 420 px | 34/41 x 2 | 32/38 x 2 | 24/29 x 3 | 24/35 x 3 |
 
-Measured with both real fonts, sample titles at the limits of `xl`, `l` and `m` fit without being shortened and without a break inside a word, at 320, 360, 420 and 1280 px. Landscape and columns below 420 px were not measured; there a title may be shortened. The column width is a container query.
+Measured with both fonts and 150 made-up titles per step at its limit, a third of them in capitals, at the narrowest column of each row (280, 272, 308, 422, 288, 282, 560, 420 and 248 px): none was too long and no word was broken. The column width is a container query on `song`.
 
-**Reading in full.** The title in the player and the text part of a queue row are buttons that call `openDialog({ kind: "song", entry })`. The dialog shows title, artists, album, length and address without shortening, scrolls inside, and its text can be selected. The dialog gets the entry itself, so it does not change with the track. The player's artists and album line needs no button of its own: the title next to it opens the same details.
+**Reading in full.** The title in the player and the text part of a queue row are buttons that call `openDialog({ kind: "song", entry, streamTitle })`. The dialog shows title, stream title, artists, album, length and address without shortening, scrolls inside, and its text can be selected. It gets the entry itself, so it does not change with the track. The by-line needs no button: the title next to it opens the same details.
 
 *Alternatives:* `title` tooltips do not exist on touch. Moving text cannot be read at one's own pace and must be stoppable (WCAG 2.2.2). Expanding in place moves the controls.
 
@@ -284,6 +341,8 @@ Measured with both real fonts, sample titles at the limits of `xl`, `l` and `m` 
 
 - **Pour:** the eight recipes of the concept's `pool.js`, each with its inks and the four plate colours (ink, paper, tint, accent). `pour/marbling.ts` rebuilds `steps`, `coverMarkup` and `outline` as pure functions with 72 points per outline, computes a drawing when it is first needed (about 8 ms on a desktop), and keeps one blob URL per recipe. It is used for the round drawings and for the background. The recipe of the current track sets the page's colours.
 - **Line:** the concept's eight pictograms as SVG components. The colours come from the source, not from the drawing.
+
+**Contrast.** Each template exports its colour table from `schemes.ts`: `{ name, pairs: [foreground, background, minimum][] }[]`, with every pair that `index.css` or a component uses: 4.5 for text, 3 for icons, control surfaces against their background and focus rings. A Vitest test computes each ratio with `test/contrast.ts`. The browser check of decision 8 then only has to find pairs missing from the table. Line's half-tone slider track reaches only 2.2 to 3.0, so `add-playback` must not rely on it alone.
 
 *Alternatives:* drawings as WebP files are about 45 kB each and cannot be edited; `add-covers` needs the marbling maths anyway. One neutral placeholder for all tracks would make every queue without covers look the same.
 
@@ -315,14 +374,16 @@ Nowhere. This change sends no command and reads nothing from Mopidy; it shows th
 | Failure | Expected outcome |
 | --- | --- |
 | Backend slow, failing or missing | No effect on the frame; entries show what the state has |
-| Operation not supported (no mixer) | Nothing to show yet; `add-mixer` |
+| Operation not supported (no mixer) | `add-mixer` |
 | Core busy | "Mopidy is busy", last state visible |
 | Client disconnects while a look loads | The load fails: current look, or the plain page at start |
 | Push connection lost | "Reconnecting…", last state visible |
 | Concurrent sessions | Each has its own look; the player is shared |
 | Empty results | Empty queue and no track are designed states |
 | Partial results | Missing artist, album, length and cover each have a defined replacement |
-| Look not loadable, chosen or first | Decisions 2 and 3 |
+| Look not loadable, or crashes while drawing | Decisions 2 and 3 |
+| Mopidy restarted, queue ids start again | Rows compare all fields (decision 7) |
+| A command failed | `Messages` (decision 5) |
 | Files removed by an upgrade | Decision 3 |
 | Remembered look unknown, storage blocked | The configured default |
 | `coffee/template` unknown | Mopidy logs the valid names and disables the extension |
@@ -332,7 +393,7 @@ Nowhere. This change sends no command and reads nothing from Mopidy; it shows th
 
 ## Risks / Trade-offs
 
-- [Fixed boxes leave empty room next to short titles] → Accepted for controls that never move. The concepts look the same with short titles.
+- [Fixed boxes leave empty room next to short titles] → Accepted for controls that never move.
 - [Two sources can share a colour in Line] → The badge names the source.
 - [Pour's background does not move yet] → `add-covers` brings the moving ink. The still drawing is needed anyway, for reduced motion and for browsers without WebGL.
 - [Layout checks run only in Chromium] → Fixed sizes and few modern features; a look on real phones is part of the last task.

@@ -7,7 +7,7 @@ Makes unusual music and unusual screens unable to break a layout. Every template
 ## ADDED Requirements
 
 ### Requirement: No music breaks the layout
-With every track and queue of the odd-music fixtures, on a small phone (320 px), a phone (360 px), a phone in landscape and a desktop, a template SHALL NOT scroll sideways, and texts and controls SHALL stay inside the page and their containers without covering each other.
+With every track and queue of the odd-music fixtures, on a small phone (320 px), a phone (360 px), phones in landscape, a tablet and desktops, a template SHALL NOT scroll sideways, and texts, controls and reserved places SHALL stay inside the page and their containers without covering each other.
 
 #### Scenario: No odd track breaks a layout
 - **WHEN** each odd track is current, at each screen size and in each view
@@ -20,18 +20,26 @@ With every track and queue of the odd-music fixtures, on a small phone (320 px),
 #### Scenario: The fixtures cover every kind of odd music
 - **WHEN** the fixtures are checked
 - **THEN** they contain titles, artists and albums of one character, of 200 characters and more, without spaces, in Vietnamese, Chinese, Japanese, Korean and Arabic, with emoji, line breaks and HTML-like text
-- **AND** tracks without artist, album or length, with many artists, and with lengths of 3 seconds, over one hour and over ten hours
+- **AND** tracks without a title (only the end of the URI), artist, album or length, live streams with a stream title, tracks with many artists, and with lengths of 3 seconds, over one hour and over ten hours
 - **AND** queues that are empty, have one track, repeat a track, and have 1,000 tracks
 
+### Requirement: The queue is never squeezed out
+In every layout, the queue's view SHALL show at least two whole entries at the same time, also on phones in landscape.
+
+#### Scenario: At least two queue entries are visible
+- **GIVEN** a queue of 20 songs of which the first is current
+- **WHEN** the queue is opened at each screen size, also while the page is reconnecting
+- **THEN** at least two entries are completely visible and not covered
+
 ### Requirement: Controls stay where they are
-The place of every control outside the queue's entries SHALL NOT depend on the music or on the connection status, so that a tap never hits something else because the track has just changed.
+The place of every control outside the queue's entries SHALL NOT depend on the music, the connection status or a message, so that a tap never hits something else because the track has just changed.
 
 #### Scenario: Changing the track does not move the controls
 - **WHEN** the current track changes through all odd tracks and to no track
 - **THEN** every control and every reserved place outside the queue's entries keeps its position and size
 
-#### Scenario: A connection message does not move the controls
-- **WHEN** the connection status goes through all its values
+#### Scenario: A message does not move the controls
+- **WHEN** the connection status goes through all its values, and a command fails
 - **THEN** every control and every reserved place keeps its position and size
 
 ### Requirement: Controls can be used with a thumb
@@ -42,12 +50,17 @@ On touch screens every control SHALL be at least 44 by 44 px, inside the page or
 - **THEN** it is at least 44 px wide and high, and a tap on its centre reaches it
 
 ### Requirement: Shortening is deliberate
-Text that does not fit SHALL be shortened with an ellipsis at its reading end, also in right-to-left scripts. It SHALL NOT be cut off in any other way. Each shortened text SHALL be readable in full in the song details, which SHALL NOT shorten anything.
+Text that does not fit SHALL be shortened with an ellipsis at its reading end, also in right-to-left scripts. It SHALL NOT be cut off in any other way: no accent is cut, and nothing of a hidden line shows. Each shortened text SHALL be readable in full in the song details, which SHALL NOT shorten anything.
 
 #### Scenario: Every shortened text is readable in full
 - **WHEN** each odd track is current or queued
 - **THEN** each text that is shortened has the full text in the song details
 - **AND** in the song details nothing is shortened
+
+#### Scenario: Accents are neither cut nor left over
+- **WHEN** titles in Vietnamese capitals with stacked accents are shown at every text size, whole and shortened
+- **THEN** the top and bottom edges look the same as those of the uncut text
+- **AND** nothing of the first hidden line is visible
 
 ### Requirement: Colours are readable
 Every text and control of a template SHALL meet the contrast of WCAG 2.2 AA in each of the template's colour schemes. Text SHALL never stand directly on a drawing.
@@ -56,8 +69,12 @@ Every text and control of a template SHALL meet the contrast of WCAG 2.2 AA in e
 - **WHEN** each template is shown in each of its colour schemes, with player, queue and both dialogs
 - **THEN** the automated contrast check finds no violation and leaves no text undecided
 
+#### Scenario: Every colour pair in the tables has enough contrast
+- **WHEN** the colour table of each template is checked
+- **THEN** every text pair has a ratio of at least 4.5, and every pair for icons and controls at least 3
+
 ### Requirement: Long queues stay fast
-The page SHALL stay responsive with 1,000 queue entries and usable with 10,000. It SHALL lay out only the entries near the visible part, and a change of track SHALL only update the entries whose state changes.
+The page SHALL stay responsive with 1,000 queue entries. It SHALL lay out only the entries near the visible part, and a change of track SHALL only update the entries whose state changes.
 
 #### Scenario: Only visible entries are laid out
 - **GIVEN** a queue of 1,000 entries

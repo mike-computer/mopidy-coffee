@@ -23,7 +23,17 @@ Every template SHALL show the title, artists, album, position and length of the 
 #### Scenario: Nothing is playing
 - **GIVEN** there is no current track
 - **WHEN** the page is live
-- **THEN** it says "Nothing is playing", without a position
+- **THEN** it says "Nothing is playing", without a position and without a control that opens details
+
+#### Scenario: A live stream shows what is on air
+- **GIVEN** the current track is a stream without a length, and the player reports the stream title "Artist - Song"
+- **WHEN** it is shown
+- **THEN** the page shows the name of the stream, "Artist - Song" in place of artists and album, and only the elapsed time
+
+#### Scenario: A track without a title is named by its address
+- **GIVEN** a current track for which the state has the end of its URI as title
+- **WHEN** it is shown
+- **THEN** the page shows that text as the title, and the details show the whole URI
 
 #### Scenario: Text from a source is never treated as markup
 - **GIVEN** a title that contains HTML tags and line breaks
@@ -31,7 +41,7 @@ Every template SHALL show the title, artists, album, position and length of the 
 - **THEN** the tags appear as text, and no element is created from them
 
 ### Requirement: The queue is shown in order
-Every template SHALL show all queue entries in their order with title, artists and known length. The current entry SHALL be marked for eyes and for screen readers, and entries before it SHALL be recognisable as played.
+Every template SHALL show all queue entries in their order with title, artists and known length. The current entry SHALL be marked for eyes and for screen readers, and entries before it SHALL be recognisable as played. In random mode no entry SHALL be called played or next, because the order does not tell. A changed entry SHALL be shown with its new data, whatever its id is.
 
 #### Scenario: The queue shows what was played and what comes next
 - **GIVEN** a queue of four songs of which the second is current
@@ -48,13 +58,23 @@ Every template SHALL show all queue entries in their order with title, artists a
 - **WHEN** the queue is shown
 - **THEN** no entry is marked as current or played, and the current track is still shown
 
+#### Scenario: Random mode claims no order
+- **GIVEN** random mode is on, and the second of four songs is current
+- **WHEN** the queue is shown
+- **THEN** all four are in one group "In the queue", only the second is marked as current, and none is shown as played
+
+#### Scenario: A restarted Mopidy reuses queue ids
+- **GIVEN** the queue shows an entry with id 1
+- **WHEN** Mopidy restarts and a new state has another song with id 1
+- **THEN** the title, artists and length of the new song are shown
+
 #### Scenario: An empty queue is explained
 - **GIVEN** an empty queue
 - **WHEN** the queue is shown
 - **THEN** it says "The queue is empty"
 
 ### Requirement: On a small screen the queue has its own address
-A template that hides its queue on small screens SHALL show it at the address `#/queue`. The browser's back button and the close control SHALL both lead back to the player. A template that always shows its queue SHALL move to it at that address.
+A template that hides its queue on small screens SHALL show it at the address `#/queue`. The browser's back button and the close control SHALL both lead back to the player. Where the queue is always shown, it SHALL be usable at both addresses, and `#/queue` SHALL move to it.
 
 #### Scenario: The back button closes the queue
 - **GIVEN** a phone that shows the player
@@ -76,6 +96,11 @@ A template that hides its queue on small screens SHALL show it at the address `#
 - **THEN** the focus moves to the queue's heading, and then back to the control that opened it
 - **AND** hidden parts of the page cannot be reached with Tab
 
+#### Scenario: A queue that is always open works at every address
+- **GIVEN** a desktop
+- **WHEN** the page is at `#/` and then at `#/queue`
+- **THEN** a queue entry can be focused with Tab and clicked at both
+
 ### Requirement: The connection status is always visible
 Every template SHALL say in words when it is connecting, waiting for Mopidy, busy or reconnecting, in every view, and announce it to screen readers. While live it SHALL show no message. The last known state SHALL stay visible, and the message SHALL NOT move other parts of the page.
 
@@ -94,8 +119,22 @@ Every template SHALL say in words when it is connecting, waiting for Mopidy, bus
 - **WHEN** the page is shown
 - **THEN** it shows the template's frame and the status, and claims neither an empty queue nor that nothing is playing
 
+### Requirement: Failed commands are explained
+Every template SHALL show the newest failed command in words, in every view, without covering a control or moving other parts, and announce it to screen readers. It SHALL stay until the user dismisses it or sends the command again. While the connection status is not live, the status SHALL be shown instead, and the failure afterwards.
+
+#### Scenario: A failed command is explained until it is dismissed
+- **GIVEN** the page is live
+- **WHEN** a command fails, was not done, or stays without an answer
+- **THEN** a message in words says which of the three happened
+- **AND** it is gone after the user activates "Dismiss"
+
+#### Scenario: A connection problem is shown before a failed command
+- **GIVEN** a failed command is shown
+- **WHEN** the connection is lost and comes back
+- **THEN** "Reconnecting…" is shown in its place, and then the failed command again
+
 ### Requirement: Shortened text can be read in full
-Wherever a title, artist or album may be shortened, activating it SHALL open a dialog with the full title, all artists, the album, the length and the address of the track. It SHALL work by touch, mouse and keyboard.
+Wherever a title, artist or album may be shortened, activating it SHALL open a dialog with the full title, the stream title, all artists, the album, the length and the address of the track. It SHALL work by touch, mouse and keyboard.
 
 #### Scenario: Tapping a shortened title shows it in full
 - **GIVEN** a current track whose title, artists and album are too long to fit

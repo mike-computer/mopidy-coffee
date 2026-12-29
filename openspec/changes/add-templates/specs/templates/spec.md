@@ -80,7 +80,7 @@ The page SHALL decide on the look before it draws anything. Until that look is l
 - **THEN** Pour is never drawn and its code and fonts are never requested
 
 ### Requirement: A look that cannot be loaded leaves a usable page
-When a chosen look cannot be loaded, the page SHALL keep the current one and its remembered choice, say in the dialog what failed, and allow another attempt. When the first look cannot be loaded, the page SHALL say so and offer to reload.
+When a chosen look cannot be loaded, the page SHALL keep the current one and its remembered choice, say in the dialog what failed, and allow another attempt. When the first look cannot be loaded, the page SHALL say so and offer to reload. When a look fails while it is drawn, the page SHALL say so and offer to choose another one.
 
 #### Scenario: A failed change keeps the current look
 - **GIVEN** the look is Pour
@@ -93,13 +93,19 @@ When a chosen look cannot be loaded, the page SHALL keep the current one and its
 - **WHEN** its files are available again and the user chooses Line again
 - **THEN** the page shows Line and the message is gone
 
+#### Scenario: A look that crashes can be replaced
+- **GIVEN** the chosen look fails while it is drawn
+- **WHEN** the page is shown
+- **THEN** it says "This look stopped working." and offers "Choose another look" and "Reload the page"
+- **AND** choosing another look shows that look with the current track and queue
+
 #### Scenario: A first look that cannot be loaded is explained
 - **WHEN** the page is opened and the files of its look cannot be loaded
 - **THEN** the page says that it could not load completely and offers to reload
 
 ### Requirement: A template is self-contained
-Adding a template SHALL NOT require changing another template or the shared core's behaviour. Every template SHALL provide a place for the progress, transport, volume, queue tools and search controls.
+Adding a template SHALL NOT require changing another template or the shared core's behaviour. Every template SHALL provide a place for the progress, transport, volume, queue tools, playback modes and search controls, and one for messages.
 
 #### Scenario: Every template has a place for each shared control
 - **WHEN** each registered template is rendered
-- **THEN** it contains the places `progress`, `transport`, `volume`, `queue-tools` and `search`
+- **THEN** it contains the places `song`, `progress`, `transport`, `volume`, `queue-tools`, `modes`, `search` and `notice`
