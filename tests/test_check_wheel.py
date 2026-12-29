@@ -9,8 +9,7 @@ SCRIPT = Path(__file__).parent.parent / "scripts" / "check_wheel.py"
 COMPLETE = {
     "mopidy_coffee/ext.conf": "[coffee]",
     "mopidy_coffee/static/index.html": (
-        '<script src="/coffee/assets/a.js"></script>'
-        '<link href="/coffee/assets/a.css" />'
+        '<script src="./assets/a.js"></script><link href="./assets/a.css" />'
     ),
     "mopidy_coffee/static/assets/a.js": "",
     "mopidy_coffee/static/assets/a.css": "",
@@ -48,3 +47,24 @@ def test_an_index_without_assets_fails(tmp_path: Path) -> None:
     files = {**COMPLETE, "mopidy_coffee/static/index.html": "<html></html>"}
 
     assert check(tmp_path, files).returncode == 1
+
+
+def test_the_built_page_refers_to_its_files_relatively(tmp_path: Path) -> None:
+    page = "mopidy_coffee/static/index.html"
+    for prefix in ("/", "/coffee/", "https://example.com/"):
+        html = COMPLETE[page].replace("./", prefix)
+
+        result = check(tmp_path, {**COMPLETE, page: html})
+
+        assert result.returncode == 1
+        assert f"index.html refers to {prefix}assets/a.js" in result.stdout
+
+
+def test_one_absolute_file_beside_relative_ones_fails(tmp_path: Path) -> None:
+    page = "mopidy_coffee/static/index.html"
+    html = COMPLETE[page] + '<link rel="modulepreload" href="/assets/b.js" />'
+
+    result = check(tmp_path, {**COMPLETE, page: html})
+
+    assert result.returncode == 1
+    assert "/assets/b.js" in result.stdout

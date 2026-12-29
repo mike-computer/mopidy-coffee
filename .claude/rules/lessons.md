@@ -21,3 +21,5 @@ Mistakes already made in this repo. Loaded in every session and by every subagen
 
 ## Code
 
+- **Remove the code a test is for once, and see the test fail.** A test that passes without it proves nothing: in the hub, pending first-client reads picked up the change under test.
+

@@ -35,7 +35,8 @@ COPY --from=web /app/src/mopidy_coffee/static/ /app/src/mopidy_coffee/static/
 RUN /opt/mopidy/bin/pip install --no-cache-dir --no-deps /app
 
 COPY dev/mopidy/mopidy.conf /etc/mopidy/mopidy.conf
-RUN useradd --create-home mopidy
+# Readable for the mopidy user, whatever the mode in the checkout.
+RUN chmod 644 /etc/mopidy/mopidy.conf && useradd --create-home mopidy
 USER mopidy
 EXPOSE 6680
 CMD ["/opt/mopidy/bin/mopidy", "--verbose", "--config", "/etc/mopidy/mopidy.conf"]

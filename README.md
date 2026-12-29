@@ -8,11 +8,46 @@ Everyone who can open the page has full control. There are no accounts, so run i
 
 ## Configuration
 
-The extension is served at `/coffee/` on Mopidy's HTTP server and is enabled by default:
+The extension is enabled by default, and its page is at the root of Mopidy's web server: `http://<your Mopidy>:6680/`. These are the defaults:
 
 ```ini
 [coffee]
 enabled = true
+path = /
+```
+
+`path` moves the page. Each part of it may contain letters, digits and `. _ ~ -`, and it must not be `/mopidy` or below it:
+
+| `coffee/path` | The page is at |
+| --- | --- |
+| `/` | `/` |
+| `/coffee` | `/coffee/` |
+| `/party/box` | `/party/box/` |
+
+`/coffee/`, the address in Mopidy's list of web clients, always leads to the page.
+
+### Other web clients
+
+- Other web clients, such as `/iris/`, stay reachable at their own addresses, and so does `/mopidy/`.
+- While the path is `/`, Mopidy's `http/default_app` setting has no effect. Set `path = /coffee` to let it decide about `/` again.
+- Do not choose the name of another web client as the path. At `/`, an extension named `assets` or `api` would be hidden.
+
+### Behind a reverse proxy
+
+The page works below any prefix. Commands are accepted only from the page's own address, so the proxy must pass the original `Host` header on, port included. For nginx:
+
+```nginx
+location /music/ {
+    proxy_pass http://127.0.0.1:6680/;
+    proxy_set_header Host $http_host;
+}
+```
+
+If the proxy cannot do that, list the public address in Mopidy's configuration instead:
+
+```ini
+[http]
+allowed_origins = music.example.com
 ```
 
 ## Development
@@ -29,7 +64,7 @@ To try it in a real Mopidy with test tones and YouTube:
 
 ```bash
 docker compose -f dev/mopidy/compose.yaml up -d --build --wait
-# then open http://localhost:6690/coffee/
+# then open http://localhost:6690/
 ```
 
 `pnpm -C web dev` serves the frontend with hot reload against that Mopidy.

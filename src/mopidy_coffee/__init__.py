@@ -3,6 +3,8 @@ from importlib.metadata import version
 
 from mopidy import config, ext
 
+from .webpath import normalize_web_path
+
 __version__ = version("mopidy-coffee")
 
 
@@ -14,11 +16,18 @@ class Extension(ext.Extension):
     def get_default_config(self) -> str:
         return config.read(pathlib.Path(__file__).parent / "ext.conf")
 
+    def get_config_schema(self) -> config.ConfigSchema:
+        schema = super().get_config_schema()
+        schema["path"] = config.String(transformer=normalize_web_path)
+        return schema
+
     def setup(self, registry: ext.Registry) -> None:
         # Imported here so the module loads without the HTTP dependencies.
+        from .frontend import CoffeeFrontend
         from .web import make_routes
 
         registry.add(
             "http:app",
             {"name": self.ext_name, "factory": make_routes},
         )
+        registry.add("frontend", CoffeeFrontend)
