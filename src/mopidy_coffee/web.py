@@ -13,7 +13,7 @@ from .api import EventsHandler, VersionHandler
 from .bridge import ActorLane
 from .frontend import CoffeeFrontend
 from .hub import StateHub
-from .search_api import SearchHandler
+from .search_api import OpenHandler, SearchHandler
 from .sources import Sources
 
 # Built from web/ by `make build-web`; gitignored, but shipped in the wheel.
@@ -68,6 +68,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
             SearchHandler,
             search,
         ),
+        (absolute_rule(base + r"/api/open"), OpenHandler, search),
     ]
     if path == "/coffee":
         return routes  # Mopidy itself redirects "/coffee" to "/coffee/".

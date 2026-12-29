@@ -1,4 +1,4 @@
-"""`<path>/api/search`: one request asks every source, and answers as a stream.
+"""`<path>/api/search` and `<path>/api/open`: each answers as a stream of lines.
 
 The first line lists the sources, then each source has one line as soon as it has
 answered, and the last line says that nothing more will come.
@@ -17,7 +17,7 @@ from tornado.iostream import StreamClosedError
 from .api import ApiError, StreamHandler
 from .links import is_web_address, to_uri
 from .results import Answer, fold, make_rows, make_search_rows
-from .search import Question, can_open_uri, clean
+from .search import Question, can_open_artist, can_open_uri, clean
 from .sources import Source, Sources, find_owner
 from .state import Json, encode
 
@@ -207,3 +207,34 @@ class SearchHandler(SourceStreamHandler):
             ask = partial(Question.search, text=cleaned)
             render = partial(make_search_rows, text=cleaned)
             await self.stream(key, Request(cleaned), False, listed, ask, render)
+
+
+class OpenHandler(SourceStreamHandler):
+    """The songs of an album, or the songs and albums of an artist."""
+
+    async def post(self) -> None:
+        body = self.read_body()
+        key = (read_text(body, "session", MAX_SESSION), "open")
+        source_id = read_text(body, "source")
+        kind = body.get("type")
+        if kind not in ("artist", "album"):
+            raise invalid('type must be "artist" or "album".')
+        # Without a URI, an artist is opened by name.
+        uri = None
+        if kind == "album" or body.get("uri") is not None:
+            uri = read_text(body, "uri")
+        name = read_text(body, "name") if kind == "artist" else ""
+        sources = await self._sources.ready()
+        source = next((s for s in sources if s.id == source_id), None)
+        if not source:
+            raise invalid("There is no such source.")
+        if uri and not find_owner([source], uri):
+            raise invalid("The URI belongs to another source.")
+        if uri and kind == "album":
+            supported = can_open_uri(source, uri)
+            ask = partial(Question.open_uri, uri=uri)
+        else:
+            supported = can_open_artist(source, uri)
+            ask = partial(Question.open_artist, name=name, uri=uri)
+        request = Request((source.id, kind, uri, name))
+        await self.stream(key, request, False, [(source, supported)], ask, make_rows)

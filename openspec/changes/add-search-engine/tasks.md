@@ -54,7 +54,7 @@ Rules that are easy to break:
   - Pitfall: keep a **set** of requests per key. With one slot, a retry hides the first search, which is then never replaced.
   - Pitfall: check `request.stopped` after each wait and before each `task.result()`, which raises for a cancelled task.
   - Pitfall: results are small and vanish into the socket buffers. For the client that does not read, let the fake return 100 titles of 50,000 characters, use a small receive buffer as `EventStream` does, and patch `api.SEND_LIMIT`.
-- [ ] 3.4 Add `OpenHandler` and its route `/api/open`. Verify in `tests/test_search_api.py`: "An invalid open request is rejected", "A source that cannot open albums is reported as not supported", "Opening an album leaves the search running".
+- [x] 3.4 Add `OpenHandler` and its route `/api/open`. Verify in `tests/test_search_api.py`: "An invalid open request is rejected", "A source that cannot open albums is reported as not supported", "Opening an album leaves the search running".
 - [ ] 3.5 The proof of isolation, in `tests/test_search_api.py` over HTTP with a real `Core`: "A slow source delays neither other sources nor core nor the web server" and "A track of another source starts while a source is stuck". Add `other:1` to the queue first. Close the search gate, send the slow searches with `"sources": ["fake"]`, wait until the gate is reached, check everything, and only then open it.
 
 ## 4. Integration

@@ -46,6 +46,16 @@ def can_open_uri(source: Source, uri: str) -> bool:
     return source.can("lookup", "lookup_many")
 
 
+def can_open_artist(source: Source, uri: str | None) -> bool:
+    return source.can("search") or _browses_artist(source, uri)
+
+
+def _browses_artist(source: Source, uri: str | None) -> bool:
+    if not uri or uri.startswith(SEARCH_ONLY_ARTISTS):
+        return False
+    return source.can("browse")
+
+
 def _kind(uri: str) -> str:
     """The second part of a URI such as `local:album:1`."""
     return uri.split(":")[1] if ":" in uri else ""
@@ -81,7 +91,7 @@ class Question:
     async def open_artist(self, name: str, uri: str | None) -> None:
         """What the artist's page lists, and what a search for the name adds."""
         source = self._source
-        if uri and source.can("browse") and not uri.startswith(SEARCH_ONLY_ARTISTS):
+        if uri and _browses_artist(source, uri):
             await self._browse(uri, name)
         text = clean(name)
         if text and source.can("search"):

@@ -19,6 +19,7 @@ from .fakes import LIMIT, FakeMopidy, Gate, running_mopidy
 from .mopidy_http import Server, running_server
 
 SEARCH = "/api/search"
+OPEN = "/api/open"
 
 
 class Hits(backend.LibraryProvider):
@@ -448,3 +449,96 @@ def test_a_client_that_does_not_read_its_results_is_disconnected(
         ask(server, "after", session="b", sources=["fake"])
 
     assert mopidy.controls.searches == ["slow busy", "after"]
+
+
+def open_item(server: Server, **fields: Any) -> list[dict[str, Any]]:
+    """All messages of an opened album or artist."""
+    with server.stream(OPEN, {"session": "a", **fields}) as stream:
+        assert stream.response.status == 200
+        return stream.rest()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"source": "hits", "type": "album", "uri": "hits:album:1"},
+        {"session": "a", "type": "album", "uri": "hits:album:1"},
+        {"session": "a", "source": "nowhere", "type": "album", "uri": "hits:album:1"},
+        {"session": "a", "source": "hits", "type": "playlist", "uri": "hits:1"},
+        {"session": "a", "source": "hits", "uri": "hits:album:1"},
+        {"session": "a", "source": "hits", "type": "album", "uri": None},
+        {"session": "a", "source": "hits", "type": "album"},
+        {"session": "a", "source": "hits", "type": "album", "uri": ""},
+        {"session": "a", "source": "hits", "type": "album", "uri": 1},
+        {"session": "a", "source": "hits", "type": "album", "uri": "fake:album:1"},
+        {"session": "a", "source": "hits", "type": "artist", "uri": "hits:artist:1"},
+        {"session": "a", "source": "hits", "type": "artist", "name": ""},
+        {"session": "a", "source": "hits", "type": "artist", "name": ["Q"]},
+        {"session": "a", "source": "hits", "type": "artist", "name": "Q" * 2001},
+    ],
+)
+def test_an_invalid_open_request_is_rejected(
+    tmp_path: Path, body: dict[str, Any]
+) -> None:
+    library = hits()
+    with serving(tmp_path, hits=library) as (_, server):
+        response = server.post(OPEN, body)
+
+    assert response.status == 400
+    assert response.json()["code"] == "invalid_request"
+    assert library.calls == []
+
+
+def test_an_album_and_an_artist_are_opened(tmp_path: Path) -> None:
+    library = hits()
+    with serving(tmp_path, hits=library) as (_, server):
+        start, album, end = open_item(
+            server, source="hits", type="album", uri="hits:album:1"
+        )
+        artist = open_item(server, source="hits", type="artist", name="Queen")
+
+    assert start == {
+        "type": "start",
+        "link": False,
+        "sources": [{"id": "hits", "name": "hits", "status": "searching"}],
+    }
+    assert [track["title"] for track in album["tracks"]] == ["Looked up"]
+    assert end == {"type": "end", "reason": "complete"}
+    assert artist[1]["status"] == "done"
+    assert library.calls == ["lookup hits:album:1", "search queen"]
+
+
+def test_a_source_that_cannot_open_albums_is_reported_as_not_supported(
+    tmp_path: Path,
+) -> None:
+    # The library "raising" has a search of its own, but no lookup.
+    with serving(tmp_path, raising=Raising) as (_, server):
+        messages = open_item(
+            server, source="raising", type="album", uri="raising:album:1"
+        )
+
+    assert messages == [
+        {
+            "type": "start",
+            "link": False,
+            "sources": [
+                {"id": "raising", "name": "raising", "status": "not_supported"}
+            ],
+        },
+        {"type": "end", "reason": "complete"},
+    ]
+
+
+def test_opening_an_album_leaves_the_search_running(tmp_path: Path) -> None:
+    with serving(tmp_path, hits=hits()) as (mopidy, server):
+        mopidy.controls.search_gate.close()
+        body = {"session": "a", "text": "slow one", "sources": ["fake"]}
+        with server.stream(SEARCH, body) as search:
+            search.next()
+            opened = open_item(server, source="hits", type="album", uri="hits:album:1")
+            mopidy.controls.search_gate.open()
+            rest = search.rest()
+
+    assert opened[-1]["reason"] == "complete"
+    assert [m.get("status") for m in rest] == ["done", None]
+    assert rest[-1]["reason"] == "complete"
