@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from mopidy.core import CoreProxy
 
-from mopidy_coffee import Extension
+from mopidy_coffee import TEMPLATES, Extension
 
 from .fakes import running_mopidy
 from .mopidy_http import Server, running_server, static_files
@@ -104,3 +104,9 @@ def test_a_changed_default_is_not_hidden_by_the_browser_cache(
         missing = server.get("/")
         assert missing.status == 404
         assert missing.headers["Cache-Control"] == "no-cache"
+
+
+def test_the_configuration_knows_every_shipped_template() -> None:
+    folders = Path(__file__).parent.parent / "web" / "src" / "templates"
+
+    assert sorted(path.name for path in folders.iterdir()) == sorted(TEMPLATES)

@@ -3,6 +3,8 @@ import { createStore } from "zustand/vanilla";
 
 import type { Message, State } from "../api/messages";
 
+export type { Entry } from "../api/messages";
+
 type Player = State & {
   /** When the playback section arrived, by `performance.now()`. */
   playbackReceivedAt: number;

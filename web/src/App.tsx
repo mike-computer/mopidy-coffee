@@ -1,54 +1,74 @@
-import { formatTime, usePosition } from "./core/position";
-import { type AppStatus, useAppState, useAppStatus } from "./core/store";
+import { Component, type ReactNode } from "react";
 
-const statusTexts: Record<AppStatus, string> = {
-  connecting: "Connecting to Mopidy…",
-  waiting: "Waiting for Mopidy to answer…",
-  live: "Connected",
-  busy: "Mopidy is busy. Changes may take a while.",
-  reconnecting: "Connection lost. Reconnecting…",
-};
+import { openDialog } from "./core/dialog";
+import { useTemplates } from "./core/template";
+import { Dialogs } from "./shared/Dialogs";
 
-/** Shows that the core works, until the templates replace it. */
 export function App() {
-  const status = useAppStatus();
-  const hasState = useAppState(({ player }) => player !== null);
+  const { current, failed } = useTemplates();
+  if (current) {
+    return (
+      <>
+        {/* The key lets another look start fresh after a crash. */}
+        <TemplateBoundary key={current.id}>
+          <current.Template />
+        </TemplateBoundary>
+        <Dialogs />
+      </>
+    );
+  }
+  if (failed) {
+    return <Problem title="Mopidy Coffee could not load completely." />;
+  }
+  // Nothing, so that the wrong look never appears first.
+  return null;
+}
+
+/** Keeps a look that fails while drawing from leaving a blank page. */
+class TemplateBoundary extends Component<
+  { children: ReactNode },
+  { crashed: boolean }
+> {
+  override state = { crashed: false };
+
+  static getDerivedStateFromError() {
+    return { crashed: true };
+  }
+
+  override render() {
+    if (!this.state.crashed) return this.props.children;
+    return (
+      <Problem title="This look stopped working.">
+        <button
+          type="button"
+          data-opens="templates"
+          className="min-h-11 rounded border px-4"
+          onClick={() => {
+            openDialog({ kind: "templates" });
+          }}
+        >
+          Choose another look
+        </button>
+      </Problem>
+    );
+  }
+}
+
+/** A plain page that needs nothing from a template. */
+function Problem({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <main className="p-4 wrap-anywhere">
-      <h1 className="text-xl">Mopidy Coffee</h1>
-      <p role="status">{statusTexts[status]}</p>
-      {hasState && (
-        <>
-          <CurrentTrack />
-          <QueueLength />
-        </>
-      )}
+    <main className="flex flex-col items-start gap-4 p-4">
+      <h1 className="text-xl">{title}</h1>
+      {children}
+      <button
+        type="button"
+        className="min-h-11 rounded border px-4"
+        onClick={() => {
+          window.location.reload();
+        }}
+      >
+        Reload the page
+      </button>
     </main>
-  );
-}
-
-function CurrentTrack() {
-  const track = useAppState(({ player }) => player?.playback.current);
-  if (!track) return <p>Nothing is playing</p>;
-  return (
-    <>
-      <p>{track.title}</p>
-      {track.artists.length > 0 && <p>{track.artists.join(", ")}</p>}
-      <Position lengthMs={track.lengthMs} />
-    </>
-  );
-}
-
-function Position({ lengthMs }: { lengthMs: number | null }) {
-  const position = usePosition() ?? 0;
-  const length = lengthMs === null ? "" : ` / ${formatTime(lengthMs)}`;
-  return <p>{formatTime(position) + length}</p>;
-}
-
-function QueueLength() {
-  const count = useAppState(({ player }) => player?.queue.length ?? 0);
-  if (count === 0) return <p>The queue is empty</p>;
-  return (
-    <p>{count === 1 ? "1 song" : `${String(count)} songs`} in the queue</p>
   );
 }
