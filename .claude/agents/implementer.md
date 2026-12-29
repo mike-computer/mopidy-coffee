@@ -29,6 +29,7 @@ You implement one approved OpenSpec change on branch `change/<id>`. The change's
 
 - No scope beyond the artifacts. If the spec or design is wrong or incomplete, fix the artifact in the same branch with a short note in design.md, and mention it in your report. If the fix changes user-visible behaviour beyond the spec's intent, stop and report `BLOCKED:`.
 - Other changes may be in progress in parallel. Keep edits to shared files (route table, app shell, design tokens) minimal and additive.
+- For UI work, read `.claude/skills/impeccable/SKILL.md` and `reference/craft-floor.md` first, and stay true to the template's concept in `design/concepts/`. Before the PR, run its `detect` on the changed UI files and fix real findings. Do not add detector ignores without saying why in the PR.
 - Never weaken a test, lint rule, threshold or hook. Never `--no-verify`.
 - If a task fails twice after honest attempts, stop and report `BLOCKED:` with what you tried.
 

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mopidy Coffee</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="crate">
+<svg id="sprite" width="0" height="0" aria-hidden="true" focusable="false"></svg>
+
+<div class="app">
+  <header class="head">
+    <p class="room"><strong id="room"></strong> <span id="listeners"></span></p>
+    <form class="find" id="find" role="search">
+      <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="q" type="search" aria-label="Search songs, artists and albums" placeholder="Songs, artists, albums" autocomplete="off" enterkeyhint="search">
+    </form>
+  </header>
+
+  <main class="stage">
+    <section class="crate" id="crate" aria-label="Crate">
+      <div class="stack" id="stack" aria-hidden="true"></div>
+    </section>
+
+    <section class="now" id="now" aria-label="Song">
+      <div class="fit" id="fit"><h1 id="title"></h1></div>
+      <p class="credit"><span id="artist"></span><span id="album"></span></p>
+      <div class="flick">
+        <p id="where"></p>
+        <button class="btn solid" id="peekPlay" hidden>Play now</button>
+        <button class="btn" id="peekBack" aria-label="Back to playing" hidden>Back<span class="long">&nbsp;to playing</span></button>
+        <button class="icon" id="nearer" aria-label="Previous sleeve"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></button>
+        <button class="icon" id="deeper" aria-label="Next sleeve"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg></button>
+      </div>
+    </section>
+
+    <section class="search" id="results" aria-label="Search results">
+      <div class="sources" id="sources" role="group" aria-label="Filter by source"></div>
+      <div class="status" id="status"></div>
+      <p class="sr" id="news" role="status"></p>
+      <div class="bin" id="bin" role="group" aria-label="Artists and albums"></div>
+      <div class="tracks">
+        <div class="bar"><h2 id="tracksHead">Tracks</h2><button class="btn" id="unfilter" hidden>Show all</button></div>
+        <ol id="tracks"></ol>
+      </div>
+    </section>
+  </main>
+
+  <section class="panel" id="list" aria-label="Queue" tabindex="-1">
+    <div class="bar">
+      <h2>Queue</h2>
+      <button class="btn" id="shuffle"><svg class="i" aria-hidden="true"><use href="#i-random"/></svg>Shuffle</button>
+      <button class="btn" id="clear"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg>Clear</button>
+      <button class="icon wide" id="expand"><svg class="i" aria-hidden="true"><use href="#i-expand"/></svg></button>
+    </div>
+    <div class="modes" id="modes" role="group" aria-label="Playback modes"></div>
+    <ol class="rows" id="rows"></ol>
+  </section>
+
+  <section class="dock" aria-label="Player">
+    <button class="mini" id="mini" aria-label="Show the playing sleeve"></button>
+    <div class="seek">
+      <input type="range" id="seek" min="0" step="1000" aria-label="Seek">
+      <span id="elapsed"></span><span id="length"></span>
+    </div>
+    <div class="controls">
+      <button class="icon" id="prev" aria-label="Previous"><svg class="i" aria-hidden="true"><use href="#i-prev"/></svg></button>
+      <button class="play" id="play"></button>
+      <button class="icon" id="next" aria-label="Next"><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button>
+      <button class="icon mute" id="mute"></button>
+      <div class="vol" id="vol">
+        <input type="range" id="volume" min="0" max="100" aria-label="Volume">
+        <b class="under" aria-hidden="true"></b><b class="over" aria-hidden="true"></b>
+      </div>
+    </div>
+  </section>
+
+  <nav class="nav" aria-label="Views">
+    <a href="#crate" data-go="crate"><svg class="i" aria-hidden="true"><use href="#i-crate"/></svg>Crate</a>
+    <a href="#queue" data-go="queue"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg>Queue</a>
+    <a href="#search" data-go="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Search</a>
+  </nav>
+
+  <div class="toast" id="toast" hidden><span id="toastText" role="status"></span><button class="btn" id="undo">Undo</button></div>
+  <p class="sr" id="live" role="status"></p>
+</div>
+
+<script src="../shared/data.js"></script>
+<script src="covers.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

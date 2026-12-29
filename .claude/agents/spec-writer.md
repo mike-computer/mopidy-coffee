@@ -32,7 +32,7 @@ You write exactly one OpenSpec change for mopidy-coffee. The implementer follows
 
 - **Features are fixed, design is yours.** The scope is the change's row in `openspec/ROADMAP.md`. Decide API shape, internals and UI yourself; do not add or drop features.
 - **Per endpoint or pushed message:** method and path, request and response shape, limits, and every expected failure with its status code.
-- **Per screen or component:** layout on a phone (360 px) and on desktop, loading, empty, error, pending and reconnecting states, keyboard and screen-reader behaviour. Reuse the shared design tokens and components.
+- **Per screen or component:** layout on a phone (360 px) and on desktop, loading, empty, error, pending and reconnecting states, keyboard and screen-reader behaviour. Cover every shipped template. Before designing UI, read `.claude/skills/impeccable/SKILL.md` and its `reference/shape.md` and `reference/operate.md`; follow the template's concept in `design/concepts/`. The visual direction is the user's choice: do not replace it.
 - **Blocking.** Say where every wait on Mopidy happens and why it cannot stall the IOLoop or core.
 - **Failure-mode table** as `openspec/config.yaml` requires.
 - **Scenario names are test names.** Every scenario must be testable without a running Mopidy.

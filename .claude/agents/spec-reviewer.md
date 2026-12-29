@@ -17,7 +17,7 @@ Check, with evidence:
 2. **Blocking.** Can anything in the design wait on the IOLoop, go through `core.library`, or let one session delay another? Check it against the rules in `CLAUDE.md`.
 3. **Fit.** Does it match its roadmap row exactly, with nothing added or missing? Does it duplicate existing code or a library, invent needless abstractions, or overlap another change?
 4. **Failure modes.** Backend slow, failing, missing or without support; core busy; client disconnect; push connection lost; empty, partial or huge results; stale tracklist ids; concurrent changes from other clients. Is each one specified and testable?
-5. **UI.** Are phone and desktop layouts and the loading, empty, error, pending and reconnecting states defined, accessible, and consistent with the shared components?
+5. **UI.** Are phone and desktop layouts and the loading, empty, error, pending and reconnecting states defined, accessible, and defined for every shipped template? Does shared logic stay out of the templates?
 6. **Testability.** Every scenario can be a named test with fake backends; tasks are test-first and sized for one session; the smoke task is present.
 
 Output: a findings list, most severe first. Each finding is tagged `MUST-FIX` or `SHOULD-FIX`, cites `file:line`, and gives a concrete fix. End with `VERDICT: APPROVE` (no MUST-FIX) or `VERDICT: REVISE`. Do not report style or wording nits.

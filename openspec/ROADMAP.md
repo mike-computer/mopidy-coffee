@@ -11,9 +11,12 @@ Status values: `todo`, `spec`, `approved`, `impl`, `review`, `merged`, `blocked`
 | Change | Scope | Status |
 | --- | --- | --- |
 | `bootstrap` | Extension and `web/` scaffolding, `make check`, git hooks, CI, wheel content check, Claude format and Stop hooks. Dev Mopidy with test tones and YouTube, runnable per git worktree on its own port so parallel agents do not collide | todo |
-| `add-app-foundation` | Worker-thread bridge to Mopidy, server push of state with reconnect, responsive app shell, design tokens and shared components, dark and light theme | todo |
+| `add-app-foundation` | Worker-thread bridge to Mopidy, server push of state with reconnect, and the shared frontend core: state, actions and hooks with no visual design | todo |
+| `add-templates` | Template registry, lazy loading, switcher, choice remembered per device, default from `mopidy.conf` (`pour`). Shells for the first two templates, **Pour** and **Line**. Contract test suite that every template must pass. Covers served through the extension so the browser can read their pixels, with contrast-checked palettes derived from them and a design for missing covers | todo |
 
 ## Wave 2: core features (parallel)
+
+Each change delivers the shared logic once and its UI in both Pour and Line.
 
 | Change | Scope | Status |
 | --- | --- | --- |
@@ -23,6 +26,8 @@ Status values: `todo`, `spec`, `approved`, `impl`, `review`, `merged`, `blocked`
 | `add-search` | Search tracks, artists and albums; results per backend as they arrive; cancel; filter by source; add to the end, play next or play now | todo |
 
 ## Wave 3: library (after search)
+
+These pages use one shared layout that takes each template's colours and type.
 
 | Change | Scope | Status |
 | --- | --- | --- |
@@ -36,9 +41,17 @@ Status values: `todo`, `spec`, `approved`, `impl`, `review`, `merged`, `blocked`
 | End-to-end suite | Playwright against the dev Mopidy, including several sessions searching at once | todo |
 | Release | README with screenshots, changelog, PyPI publishing from CI | todo |
 
+## Wave 5: more templates (after 0.1.0, one change each)
+
+| Change | Scope | Status |
+| --- | --- | --- |
+| `add-template-sleeves` | Sleeves | todo |
+| `add-template-order-rail` | Order rail | todo |
+| `add-template-deck` | Deck, including dithered covers | todo |
+
 ## Not planned
 
-Voting, accounts and roles, per-user limits, Mopidy 3, controlling several Mopidy servers, UI translations (English only).
+Voting, accounts and roles, per-user limits, Mopidy 3, controlling several Mopidy servers, UI translations (English only), a global dark/light mode (each template has its own colours).
 
 ## Open questions for the user
 

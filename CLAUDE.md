@@ -68,6 +68,16 @@ Calling backends directly and waiting in a worker thread left core and the loop 
 
 Other clients (Iris, MPD, MCP servers) can still block core or the IOLoop. This extension cannot prevent that, so the UI needs pending, timeout and reconnecting states.
 
+### Templates
+
+Each user picks a UI template on their own device; everyone still controls the same queue. Templates differ in composition, not just colour. The reference for each is `design/concepts/<n>-<name>/`. Pour (the default) and Line ship in 0.1.0; Sleeves, Order rail and Deck follow.
+
+- The shared core owns state, actions, requests, search and error handling. A template only renders it and never talks to the API itself.
+- Templates own the player, queue and search screens. Other pages use one shared layout that takes the template's design tokens.
+- A template never imports from another template, and is loaded only when chosen.
+- One contract test suite runs against every template. A feature is done only when every shipped template passes it.
+- There is no global dark/light mode.
+
 ### Artist and album search differs per backend
 
 Discover backends at runtime by URI scheme, never hardcode a list, and expect these differences:
@@ -107,4 +117,5 @@ Pipeline per change: spec-writer, spec-reviewer (at most 2 rounds), lead approva
 - Never push to `main`, and never force-push a branch someone else may hold.
 - Agents decide naming, internal design, UI design, dependencies, test structure and review fixes themselves.
 - They escalate to the lead with a `BLOCKED:` line, the question and a recommended answer: any change to the feature list, a spec that conflicts with real Mopidy behaviour in a user-visible way, anything needing accounts, secrets or publishing, and a task that still fails after two honest attempts. The lead batches these for the user.
+- UI work follows the Impeccable skill (`.claude/skills/impeccable/`). The user has picked the visual directions in `design/concepts/`: extend them, never replace them.
 - OpenSpec skills live in `.agents/skills/`, symlinked into `.claude/skills/`.

@@ -24,6 +24,8 @@ Look for real bugs, with a concrete failure scenario for each:
 - races with other clients, such as stale tracklist ids
 - React: stale closures, missing effect cleanup, unaborted requests, state lost on reconnect
 - mutating routes without the content-type and `Origin` checks; untrusted metadata or URLs rendered unsafely
+- shared logic duplicated inside a template, or a template missing a feature the others have
+- UI that departs from the template's concept in `design/concepts/` or fails the checks in Impeccable's `reference/audit.md` (see `.claude/skills/impeccable/SKILL.md`)
 - unusable at phone width, by keyboard or with a screen reader
 - input edge cases such as empty strings, huge limits or unknown URIs
 

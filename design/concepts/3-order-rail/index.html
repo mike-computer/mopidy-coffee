@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ff9cc4">
+<title>Coffee</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="home">
+<div id="defs" aria-hidden="true"></div>
+
+<div class="app">
+  <header class="brand">
+    <h1>Coffee</h1>
+    <p id="room"></p>
+  </header>
+
+  <form class="find" role="search">
+    <button type="button" class="find-back" data-do="home" aria-label="Close search"></button>
+    <span class="find-icon" aria-hidden="true"></span>
+    <label class="sr" for="q">Search songs, artists and albums</label>
+    <input id="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Song, artist or album">
+    <button type="button" class="find-clear" data-do="clear-query" aria-label="Clear search text"></button>
+  </form>
+
+  <div class="rail" aria-hidden="true"></div>
+  <div class="bench" aria-hidden="true"></div>
+
+  <section class="now" aria-label="Now playing"></section>
+
+  <section class="modes" aria-label="Playback modes"></section>
+
+  <section class="queue" aria-labelledby="up-next">
+    <div class="queue-head">
+      <h2 id="up-next" tabindex="-1">Up next</h2>
+      <button type="button" class="btn" data-do="shuffle"></button>
+      <button type="button" class="btn" data-do="clear"></button>
+    </div>
+    <ol class="tickets" id="tickets"></ol>
+  </section>
+
+  <section class="played" aria-labelledby="played-h">
+    <h2 id="played-h">Played</h2>
+    <ol class="spike" id="spike"></ol>
+  </section>
+
+  <section class="search" aria-label="Search results" hidden></section>
+
+  <section class="volume" aria-label="Volume"></section>
+</div>
+
+<div class="slot" role="status"></div>
+
+<div class="dock" role="group" aria-label="Player controls"></div>
+
+<script src="../shared/data.js"></script>
+<script src="covers.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

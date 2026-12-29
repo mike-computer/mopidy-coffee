@@ -8,6 +8,7 @@ context: |
   One OpenSpec change per capability; do not bundle capabilities.
   Everyone who can open the page has full control. No accounts, roles, voting or per-user limits.
   The blocking facts and rules under "Architecture" in CLAUDE.md are binding.
+  The UI has switchable templates over one shared core; see "Templates" in CLAUDE.md.
   Specs stay backend-agnostic: backends are discovered at runtime by URI scheme; note per-backend quirks as scenarios.
   Confirm APIs in the installed source or types, never from memory; most Mopidy examples online are for Mopidy 3.
   When only the user can answer, write [NEEDS CLARIFICATION: question] instead of guessing.
@@ -21,7 +22,7 @@ rules:
   design:
     - Include a failure-mode table covering at least backend slow, failing, missing or not supporting the operation, core busy, client disconnect mid-request, push connection lost, concurrent sessions, and empty or partial results; give each row its expected outcome.
     - State where every wait on Mopidy happens and why it cannot stall the IOLoop or core.
-    - For UI, define phone and desktop layouts and the loading, empty, error, pending and reconnecting states.
+    - For UI, define for every shipped template the phone and desktop layouts and the loading, empty, error, pending and reconnecting states.
     - Justify every new abstraction, module or dependency against using an existing library directly.
   tasks:
     - Unit tests use fake backends; none may require a live Mopidy server.
