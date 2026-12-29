@@ -1,5 +1,7 @@
 """Search over HTTP, with Mopidy's web server, a real Core and fake backends."""
 
+import http.client
+import threading
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -11,9 +13,9 @@ from mopidy import backend
 from mopidy.models import SearchResult, Track
 from mopidy.types import Uri
 
-from mopidy_coffee import search_api
+from mopidy_coffee import api, search_api
 
-from .fakes import FakeMopidy, Gate, running_mopidy
+from .fakes import LIMIT, FakeMopidy, Gate, running_mopidy
 from .mopidy_http import Server, running_server
 
 SEARCH = "/api/search"
@@ -321,3 +323,128 @@ def test_words_with_a_colon_are_searched_in_every_source(tmp_path: Path) -> None
 
     assert messages[0]["link"] is False
     assert mopidy.controls.searches == ["ac:dc", "ac:dc"]
+
+
+@contextmanager
+def busy_source(mopidy: FakeMopidy, server: Server) -> Generator[None]:
+    """Keep "fake" busy with another session's search until the block ends."""
+    mopidy.controls.search_gate.close()
+    body = {"session": "other", "text": "slow busy", "sources": ["fake"]}
+    with server.stream(SEARCH, body) as stream:
+        stream.next()
+        mopidy.controls.search_gate.wait_until_reached()
+        yield
+        mopidy.controls.search_gate.open()
+        assert stream.rest()[-1]["reason"] == "complete"
+
+
+def test_a_newer_search_replaces_the_older_one_and_its_retries(
+    tmp_path: Path,
+) -> None:
+    old = {"session": "a", "text": "old", "sources": ["fake"]}
+    with (
+        serving(tmp_path) as (mopidy, server),
+        busy_source(mopidy, server),
+        server.stream(SEARCH, old) as first,
+        server.stream(SEARCH, old) as retry,
+    ):
+        first.next()
+        retry.next()
+        with server.stream(SEARCH, {**old, "text": "new"}) as newer:
+            newer.next()
+            ends = [first.rest(), retry.rest()]
+            mopidy.controls.search_gate.open()
+            results = newer.rest()
+
+    assert ends == [[{"type": "end", "reason": "replaced"}]] * 2
+    assert results[-1]["reason"] == "complete"
+    assert mopidy.controls.searches == ["slow busy", "new"]
+
+
+def test_searches_of_other_sessions_are_not_replaced(tmp_path: Path) -> None:
+    with (
+        serving(tmp_path) as (mopidy, server),
+        busy_source(mopidy, server),
+        server.stream(SEARCH, {"session": "a", "text": "one"}) as first,
+        server.stream(SEARCH, {"session": "b", "text": "two"}) as second,
+    ):
+        first.next()
+        second.next()
+        mopidy.controls.search_gate.open()
+        answers = [first.rest(), second.rest()]
+
+    for messages in answers:
+        assert [m["status"] for m in messages[:-1]] == ["done", "done"]
+        assert messages[-1]["reason"] == "complete"
+
+
+def test_retrying_one_source_leaves_the_search_running(tmp_path: Path) -> None:
+    with serving(tmp_path, raising=Raising) as (mopidy, server):
+        mopidy.controls.search_gate.close()
+        body = {"session": "a", "text": "slow one", "sources": ["fake", "raising"]}
+        with server.stream(SEARCH, body) as first:
+            first.next()
+            assert first.next()["status"] == "failed"
+            retry = ask(server, "  SLOW   One ", sources=["raising"])
+            mopidy.controls.search_gate.open()
+            rest = first.rest()
+
+    assert [source["id"] for source in retry[0]["sources"]] == ["raising"]
+    assert retry[-1]["reason"] == "complete"
+    assert [m.get("status") for m in rest] == ["done", None]
+    assert rest[-1]["reason"] == "complete"
+
+
+def test_a_search_whose_client_has_left_is_not_sent(tmp_path: Path) -> None:
+    with serving(tmp_path) as (mopidy, server), busy_source(mopidy, server):
+        body = {"session": "a", "text": "dropped", "sources": ["fake"]}
+        with server.stream(SEARCH, body) as leaving:
+            leaving.next()
+        body = {"session": "b", "text": "after", "sources": ["fake"]}
+        with server.stream(SEARCH, body) as later:
+            later.next()
+            mopidy.controls.search_gate.open()
+            later.rest()
+
+    assert mopidy.controls.searches == ["slow busy", "after"]
+
+
+class Huge(backend.LibraryProvider):
+    """More than the buffers between server and client can hold."""
+
+    def search(self, query: Any, uris: Any = None, exact: bool = False) -> SearchResult:
+        return SearchResult(
+            tracks=tuple(
+                Track(uri=Uri(f"huge:{n}"), name="x" * 50_000) for n in range(100)
+            )
+        )
+
+
+def test_a_client_that_does_not_read_its_results_is_disconnected(
+    tmp_path: Path,
+) -> None:
+    stopped = threading.Event()
+    stop = search_api.Request.stop
+
+    def noting(request: search_api.Request) -> None:
+        stopped.set()
+        stop(request)
+
+    body = {"session": "a", "text": "dropped", "sources": ["fake", "huge"]}
+    with (
+        mock.patch.object(api, "SEND_LIMIT", 0.3),
+        serving(tmp_path, huge=Huge) as (mopidy, server),
+        busy_source(mopidy, server),
+    ):
+        with (
+            mock.patch.object(search_api.Request, "stop", noting),
+            server.stream(SEARCH, body, receive_buffer=4096) as stream,
+        ):
+            stream.next()
+            assert stopped.wait(LIMIT), "the client was not disconnected"
+            with pytest.raises((http.client.IncompleteRead, ConnectionError)):
+                stream.response.read()
+        mopidy.controls.search_gate.open()
+        ask(server, "after", session="b", sources=["fake"])
+
+    assert mopidy.controls.searches == ["slow busy", "after"]

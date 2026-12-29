@@ -6,7 +6,8 @@ answered, and the last line says that nothing more will come.
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections import defaultdict
+from collections.abc import Awaitable, Callable, Hashable
 from functools import partial
 from http import HTTPStatus
 from typing import Any
@@ -51,7 +52,9 @@ async def answer(
 class Request:
     """A stream that is being answered."""
 
-    def __init__(self) -> None:
+    def __init__(self, subject: Hashable) -> None:
+        self.subject = subject  # What it asks for.
+        self.replaced = False  # Its session now asks for something else.
         self.tasks: list[asyncio.Task[Json]] = []
         self.stopped: asyncio.Future[None] = asyncio.Future()
 
@@ -61,6 +64,10 @@ class Request:
             self.stopped.set_result(None)
         for task in self.tasks:
             task.cancel()
+
+
+# The running requests of each session and kind, "search" or "open".
+type Requests = defaultdict[tuple[str, str], set[Request]]
 
 
 def invalid(message: str) -> ApiError:
@@ -77,19 +84,43 @@ def read_text(body: dict[str, Any], field: str, max_length: int = MAX_TEXT) -> s
 class SourceStreamHandler(StreamHandler):
     """Base class of the requests that ask sources."""
 
-    def initialize(self, *, sources: Sources, allowed_origins: frozenset[str]) -> None:
+    def initialize(
+        self,
+        *,
+        sources: Sources,
+        requests: Requests,
+        allowed_origins: frozenset[str],
+    ) -> None:
         self._allowed_origins = allowed_origins
         self._sources = sources
+        self._requests = requests
+        self._request: Request | None = None
+
+    def on_connection_close(self) -> None:
+        if self._request:
+            self._request.stop()
 
     async def stream(
         self,
+        key: tuple[str, str],
         request: Request,
         link: bool,
         listed: list[tuple[Source, bool]],
         ask: Callable[[Question], Awaitable[None]],
         render: Callable[[Answer], Json],
     ) -> None:
-        """Answer for each listed source that supports the question."""
+        """Answer for each listed source that supports the question.
+
+        A request replaces those of the same session and kind that ask for
+        something else; the rest run alongside and share the calls.
+        """
+        self._request = request
+        running = self._requests[key]
+        for other in running:
+            if other.subject != request.subject:
+                other.replaced = True
+                other.stop()
+        running.add(request)
         self.set_header("Content-Type", "application/x-ndjson")
         # Otherwise nginx holds lines back until it has more of them.
         self.set_header("X-Accel-Buffering", "no")
@@ -105,10 +136,17 @@ class SourceStreamHandler(StreamHandler):
             await self._send_line({"type": "start", "link": link, "sources": described})
             if not request.stopped.done():
                 await self._send_answers(request, listed, ask, render)
+            if request.replaced or not request.stopped.done():
+                reason = "replaced" if request.replaced else "complete"
+                await self._send_line({"type": "end", "reason": reason})
         except StreamClosedError:
             pass  # The client has left, or was too slow.
         finally:
             request.stop()
+            running.discard(request)
+            # By identity: the key may already hold the set of later requests.
+            if not running and self._requests.get(key) is running:
+                del self._requests[key]
 
     async def _send_answers(
         self,
@@ -132,8 +170,6 @@ class SourceStreamHandler(StreamHandler):
                 # Stopping cancels the tasks, also while a line is being sent.
                 if not request.stopped.done():
                     await self._send_line(task.result())
-        if not request.stopped.done():
-            await self._send_line({"type": "end", "reason": "complete"})
 
     async def _send_line(self, message: Json) -> None:
         await self.send(encode(message) + "\n")
@@ -142,7 +178,7 @@ class SourceStreamHandler(StreamHandler):
 class SearchHandler(SourceStreamHandler):
     async def post(self) -> None:
         body = self.read_body()
-        read_text(body, "session", MAX_SESSION)
+        key = (read_text(body, "session", MAX_SESSION), "search")
         text = read_text(body, "text")
         cleaned = clean(text)
         if not fold(cleaned):
@@ -165,9 +201,9 @@ class SearchHandler(SourceStreamHandler):
         if link:
             listed = [(owner, can_open_uri(owner, uri or ""))] if owner else []
             ask = partial(Question.open_uri, uri=uri or "")
-            await self.stream(Request(), True, listed, ask, make_rows)
+            await self.stream(key, Request(uri), True, listed, ask, make_rows)
         else:
             listed = [(source, source.can("search")) for source in sources]
             ask = partial(Question.search, text=cleaned)
             render = partial(make_search_rows, text=cleaned)
-            await self.stream(Request(), False, listed, ask, render)
+            await self.stream(key, Request(cleaned), False, listed, ask, render)

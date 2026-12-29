@@ -1,4 +1,5 @@
 import re
+from collections import defaultdict
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -55,6 +56,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     sources = Sources()
     io_loop.add_callback(sources.start)
     checks = {"allowed_origins": frozenset(config["http"]["allowed_origins"])}
+    search = {"sources": sources, "requests": defaultdict(set), **checks}
     static = {"path": str(STATIC_DIR), "default_filename": "index.html"}
     # Never a catch-all: at "/" it would hide Mopidy and every other web client.
     routes: list[Route] = [
@@ -64,7 +66,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
         (
             absolute_rule(base + r"/api/search"),
             SearchHandler,
-            {"sources": sources, **checks},
+            search,
         ),
     ]
     if path == "/coffee":
