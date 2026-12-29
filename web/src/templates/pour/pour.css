@@ -31,6 +31,11 @@
   inherits: true;
   initial-value: #3d5836;
 }
+@property --pour-rail {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #7a8b7f;
+}
 
 /* The shared tokens of the dialogs and messages. */
 [data-template="pour"] {
@@ -50,7 +55,8 @@
     --pour-tint 0.9s ease 0.15s,
     --pour-accent 0.9s ease 0.15s,
     --pour-ink-soft 0.9s ease 0.15s,
-    --pour-ink-lift 0.9s ease 0.15s;
+    --pour-ink-lift 0.9s ease 0.15s,
+    --pour-rail 0.9s ease 0.15s;
 }
 [data-template="pour"] body {
   background: var(--pour-ink);
@@ -282,23 +288,204 @@
   .pour-progress {
     grid-area: progress;
     display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
+    flex-direction: column;
+    justify-content: flex-end;
     height: 62px;
-    padding-bottom: 6px;
     color: var(--pour-tint);
     font-size: 14px;
     font-variant-numeric: tabular-nums;
   }
 
+  /* The fill ends under the middle of the thumb. */
+  .pour-range {
+    --thumb: 24px;
+    --fill: calc(var(--f) * (100% - var(--thumb)) + var(--thumb) / 2);
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    margin: 0;
+    border-radius: 12px;
+    appearance: none;
+    background: none;
+    cursor: pointer;
+    touch-action: pan-y;
+
+    /* One rule per engine: an unknown selector drops the whole rule. */
+    &::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 4px;
+      background: linear-gradient(
+        90deg,
+        var(--pour-accent) var(--fill),
+        var(--pour-ink-lift) 0
+      );
+      /* Not an outline, which would be drawn over the thumb. */
+      box-shadow: inset 0 0 0 1.5px var(--pour-rail);
+    }
+    &::-moz-range-track {
+      height: 8px;
+      border-radius: 4px;
+      background: var(--pour-ink-lift);
+      box-shadow: inset 0 0 0 1.5px var(--pour-rail);
+    }
+    &::-moz-range-progress {
+      height: 8px;
+      border-radius: 4px;
+      background: var(--pour-accent);
+    }
+    &::-webkit-slider-thumb {
+      box-sizing: border-box;
+      width: var(--thumb);
+      height: var(--thumb);
+      margin-top: -8px;
+      border: 4px solid var(--pour-ink);
+      border-radius: 50%;
+      appearance: none;
+      background: var(--pour-accent);
+    }
+    &::-moz-range-thumb {
+      box-sizing: border-box;
+      width: var(--thumb);
+      height: var(--thumb);
+      border: 4px solid var(--pour-ink);
+      border-radius: 50%;
+      background: var(--pour-accent);
+    }
+    &:disabled {
+      cursor: default;
+    }
+    /* Muted: the thumb keeps its place, and nothing is filled. */
+    &:disabled,
+    &[data-muted] {
+      --fill: 0px;
+    }
+    &:disabled::-moz-range-progress {
+      background: none;
+    }
+    &[data-muted]::-moz-range-progress {
+      background: none;
+    }
+  }
+
+  /* Outwards, the ring would cover the times. */
+  .pour-seek:focus-visible {
+    outline-offset: -3px;
+  }
+
+  /* Without a length or a song there is nothing to take hold of. */
+  .pour-seek:disabled {
+    &::-webkit-slider-thumb {
+      visibility: hidden;
+    }
+    &::-moz-range-thumb {
+      visibility: hidden;
+    }
+  }
+
+  .pour-times {
+    display: flex;
+    justify-content: space-between;
+    height: 18px;
+    line-height: 18px;
+  }
+
   .pour-transport {
     grid-area: transport;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
     height: 82px;
+  }
+
+  .pour-tap,
+  .pour-play {
+    display: grid;
+    flex: none;
+    place-items: center;
+    cursor: pointer;
+    transition:
+      transform 0.2s var(--pour-ease),
+      background-color 0.15s;
+
+    &:active:not([aria-disabled="true"]) {
+      transform: scale(0.94);
+    }
+    &[aria-disabled="true"] {
+      opacity: 0.45;
+      cursor: default;
+    }
+    /* Late, so that a quick answer shows nothing. */
+    @media (prefers-reduced-motion: no-preference) {
+      &[aria-busy="true"] .pour-icon {
+        animation: pour-pulse 0.9s ease-in-out 0.4s infinite;
+      }
+    }
+  }
+
+  .pour-tap {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+
+    & .pour-icon {
+      width: 32px;
+      height: 32px;
+    }
+  }
+
+  .pour-play {
+    width: 80px;
+    height: 80px;
+    /* A drop of ink, not quite round. */
+    border-radius: 47% 53% 51% 49% / 53% 48% 52% 47%;
+    background: var(--pour-accent);
+    color: var(--pour-ink);
+
+    & .pour-icon {
+      width: 38px;
+      height: 38px;
+    }
   }
 
   .pour-volume {
     grid-area: volume;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     height: 48px;
+    /* The speaker's drawing lines up with the title. */
+    margin-left: -12px;
+  }
+
+  .pour-mute {
+    width: 48px;
+    height: 48px;
+
+    & .pour-icon {
+      width: 24px;
+      height: 24px;
+    }
+  }
+
+  @media (hover: hover) {
+    .pour-tap:hover:not([aria-disabled="true"]) {
+      background: var(--pour-ink-lift);
+    }
+  }
+
+  .pour-volume .pour-range:disabled {
+    opacity: 0.45;
+  }
+
+  .pour-level {
+    flex: none;
+    width: 28px;
+    color: var(--pour-tint);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
   }
 
   .pour-queue-link {
@@ -550,6 +737,10 @@
     .pour-transport {
       height: 68px;
     }
+    .pour-play {
+      width: 68px;
+      height: 68px;
+    }
   }
 
   /* Phones on their side: two columns. */
@@ -578,6 +769,10 @@
     }
     .pour-volume {
       align-self: center;
+    }
+    /* The column is narrow on the smallest phones. */
+    .pour-transport {
+      gap: 24px;
     }
   }
 
@@ -610,7 +805,7 @@
     }
     .pour-slab {
       right: var(--pour-side);
-      grid-template-columns: minmax(0, 1fr) 20px 214px 178px;
+      grid-template-columns: minmax(0, 1fr) 20px 184px 208px;
       grid-template-areas:
         "song . progress progress"
         "song . transport volume";
@@ -682,14 +877,46 @@
     .pour-progress {
       height: 54px;
     }
+    .pour-seek {
+      height: 38px;
+    }
+    .pour-times {
+      height: 16px;
+      line-height: 16px;
+    }
     .pour-transport {
       align-self: center;
+      justify-content: flex-start;
+      gap: 6px;
+      height: 72px;
+      margin-left: -12px;
+    }
+    .pour-tap {
+      width: 52px;
+      height: 52px;
+
+      & .pour-icon {
+        width: 28px;
+        height: 28px;
+      }
+    }
+    .pour-mute {
+      width: 48px;
+      height: 48px;
+
+      & .pour-icon {
+        width: 24px;
+        height: 24px;
+      }
+    }
+    .pour-play {
+      width: 72px;
       height: 72px;
     }
     .pour-volume {
+      gap: 4px;
       align-self: center;
-      justify-self: end;
-      width: 170px;
+      margin: 0;
     }
 
     .pour-queue {
@@ -737,10 +964,7 @@
 
   @media (min-width: 1440px) and (min-height: 560px) {
     .pour-slab {
-      grid-template-columns: minmax(0, 1fr) 20px 242px 210px;
-    }
-    .pour-volume {
-      width: 210px;
+      grid-template-columns: minmax(0, 1fr) 20px 214px 238px;
     }
   }
 
@@ -900,8 +1124,27 @@
         line-height: 19px;
       }
     }
+    /* Play and next only. */
     .pour-transport {
+      gap: 8px;
       height: 52px;
+
+      & :is(.pour-tap, .pour-play) {
+        width: 48px;
+        height: 52px;
+
+        & .pour-icon {
+          width: 26px;
+          height: 26px;
+        }
+      }
+      /* Previous. */
+      & > :first-child {
+        display: none;
+      }
+    }
+    .pour-volume {
+      margin: 0;
     }
   }
 }
@@ -931,6 +1174,12 @@
     .pour-title[data-size="s"] .pour-title-text {
       -webkit-line-clamp: 2;
     }
+  }
+}
+
+@keyframes pour-pulse {
+  50% {
+    opacity: 0.3;
   }
 }
 

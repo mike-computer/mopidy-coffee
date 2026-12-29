@@ -1,3 +1,46 @@
+import type { ReactNode } from "react";
+
+/** A sign of the player: straight strokes, and solid shapes. */
+function Glyph({ children }: { children: ReactNode }) {
+  return (
+    <svg className="line-glyph" viewBox="0 0 24 24" aria-hidden="true">
+      {children}
+    </svg>
+  );
+}
+
+const solid = (d: string) => <path d={d} fill="currentColor" stroke="none" />;
+
+export const PlayIcon = () => <Glyph>{solid("M7 4v16l13-8z")}</Glyph>;
+
+export const PauseIcon = () => (
+  <Glyph>{solid("M6 4h4.500v16H6zM13.500 4H18v16h-4.500z")}</Glyph>
+);
+
+export const NextIcon = () => (
+  <Glyph>{solid("M4 5v14l11-7zM16.500 5H20v14h-3.500z")}</Glyph>
+);
+
+export const PreviousIcon = () => (
+  <Glyph>{solid("M20 5v14L9 12zM4 5h3.500v14H4z")}</Glyph>
+);
+
+const SPEAKER = "M1 8v8h5l7 6V2L6 8z";
+
+export const VolumeIcon = () => (
+  <Glyph>
+    {solid(SPEAKER)}
+    <path d="M15.500 8.500 19 12l-3.500 3.500M18 4l4 4.500v7L18 20" />
+  </Glyph>
+);
+
+export const MutedIcon = () => (
+  <Glyph>
+    {solid(SPEAKER)}
+    <path d="M16 8.500l7 7M23 8.500l-7 7" />
+  </Glyph>
+);
+
 /** The cup of Mopidy Coffee, drawn as a piece of track. */
 export const Logo = () => (
   <svg className="line-logo" viewBox="0 0 34 28" aria-hidden="true">

@@ -109,11 +109,14 @@ def follow_up(
         position = read.position_ms
 
     result = replace(read, position_ms=position)
+    # After an event any difference: a short seek that is not pushed would let
+    # the slider fall back.
+    tolerance = 0 if after_event else TOLERANCE_MS
     if (
         same_track
         and (same_track.state, same_track.stream_title)
         == (result.state, result.stream_title)
-        and abs(result.position_at(now) - expected) <= TOLERANCE_MS
+        and abs(result.position_at(now) - expected) <= tolerance
     ):
         return same_track
     return result

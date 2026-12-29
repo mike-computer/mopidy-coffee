@@ -28,3 +28,59 @@ export const QueueIcon = () => (
     <path d="m16.500 14.500 4 2.500-4 2.500z" fill="currentColor" />
   </Icon>
 );
+
+export const PlayIcon = () => (
+  <Icon>
+    <path
+      d="M7.5 4.6c0-1 1.1-1.6 2-1.1l10.6 7.2c.9.6.9 1.9 0 2.5L9.500 20.500c-.9.5-2-.1-2-1.100z"
+      fill="currentColor"
+      stroke="none"
+    />
+  </Icon>
+);
+
+export const PauseIcon = () => (
+  <Icon>
+    <path
+      d="M7.200 4h1.600c.9 0 1.700.7 1.700 1.700v12.600c0 1-.8 1.700-1.700 1.700H7.200c-1 0-1.700-.7-1.700-1.700V5.700C5.500 4.700 6.200 4 7.200 4zm8 0h1.600c1 0 1.700.7 1.700 1.700v12.600c0 1-.7 1.700-1.700 1.700h-1.600c-.9 0-1.700-.7-1.700-1.700V5.700c0-1 .8-1.700 1.700-1.700z"
+      fill="currentColor"
+      stroke="none"
+    />
+  </Icon>
+);
+
+export const NextIcon = () => (
+  <Icon>
+    <path
+      d="M5 5.800c0-1 1.100-1.500 1.900-1l8.600 6.100c.7.600.7 1.600 0 2.200L6.900 19.200c-.8.5-1.900 0-1.900-1z"
+      fill="currentColor"
+      stroke="none"
+    />
+    <path d="M19 5v14" />
+  </Icon>
+);
+
+export const PreviousIcon = () => (
+  <Icon>
+    <path
+      d="M19 5.800c0-1-1.100-1.500-1.900-1l-8.600 6.100c-.7.600-.7 1.600 0 2.200l8.600 6.100c.8.5 1.900 0 1.900-1z"
+      fill="currentColor"
+      stroke="none"
+    />
+    <path d="M5 5v14" />
+  </Icon>
+);
+
+export const VolumeIcon = () => (
+  <Icon>
+    <path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" fill="currentColor" />
+    <path d="M15.500 9.200a4 4 0 0 1 0 5.600M18 6.500a7.800 7.800 0 0 1 0 11" />
+  </Icon>
+);
+
+export const MutedIcon = () => (
+  <Icon>
+    <path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" fill="currentColor" />
+    <path d="m16 9.500 5 5m0-5-5 5" />
+  </Icon>
+);

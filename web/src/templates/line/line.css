@@ -147,6 +147,11 @@
     display: none;
   }
 
+  /* Without a song there is no cover to leave a column for. */
+  .line-song > .line-title:only-child {
+    grid-column: 1 / -1;
+  }
+
   .line-song {
     position: relative;
     display: grid;
@@ -293,19 +298,202 @@
 
   .line-progress {
     grid-area: progress;
-    display: flex;
+    display: grid;
+    /* Fixed, so that the slider does not move with the digits. */
+    grid-template-columns: 62px minmax(0, 1fr) 62px;
     align-items: center;
-    justify-content: space-between;
+    column-gap: 8px;
     height: 44px;
     font-size: 14px;
     font-weight: 600;
   }
 
+  .line-length {
+    text-align: right;
+  }
+
+  /* The fill ends under the middle of the thumb. */
+  .line-range {
+    --fill: calc(var(--f) * (100% - var(--thumb)) + var(--thumb) / 2);
+    --half: color-mix(in srgb, var(--line-on) 50%, var(--line-colour));
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    margin: 0;
+    border-radius: 8px;
+    appearance: none;
+    background: none;
+    cursor: pointer;
+    touch-action: pan-y;
+
+    /* One rule per engine: an unknown selector drops the whole rule. */
+    &::-webkit-slider-runnable-track {
+      height: 12px;
+      border-radius: 6px;
+      background: linear-gradient(
+        90deg,
+        var(--line-on) var(--fill),
+        var(--half) 0
+      );
+      /* Not an outline, which would be drawn over the thumb. */
+      box-shadow: inset 0 0 0 2px var(--line-on);
+    }
+    &::-moz-range-track {
+      height: 12px;
+      border-radius: 6px;
+      background: var(--half);
+      box-shadow: inset 0 0 0 2px var(--line-on);
+    }
+    &::-moz-range-progress {
+      height: 12px;
+      border-radius: 6px;
+      background: var(--line-on);
+    }
+    &::-webkit-slider-thumb {
+      box-sizing: border-box;
+      width: var(--thumb);
+      height: 28px;
+      margin-top: -8px;
+      appearance: none;
+    }
+    &::-moz-range-thumb {
+      box-sizing: border-box;
+      width: var(--thumb);
+      height: 28px;
+      border: 0;
+    }
+    &:disabled {
+      cursor: default;
+    }
+    /* Muted: the thumb keeps its place, and nothing is filled. */
+    &:disabled,
+    &[data-muted] {
+      --fill: 0px;
+    }
+    &:disabled::-moz-range-progress {
+      background: none;
+    }
+    &[data-muted]::-moz-range-progress {
+      background: none;
+    }
+  }
+
+  /* The position is a train. */
+  .line-seek {
+    --thumb: 52px;
+
+    /* Outwards, the ring would cover the times. */
+    &:focus-visible {
+      outline-offset: -3px;
+    }
+
+    &::-webkit-slider-thumb {
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 52 28'%3E%3Cpath d='M2 2h39l9 9v6l-9 9H2z' fill='%2312151D' stroke='white' stroke-width='3'/%3E%3Cpath d='M8 9h7v8H8zM19 9h7v8h-7zM30 9h7v8h-7z' fill='white'/%3E%3C/svg%3E")
+        center / 100% no-repeat;
+    }
+    &::-moz-range-thumb {
+      border-radius: 0;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 52 28'%3E%3Cpath d='M2 2h39l9 9v6l-9 9H2z' fill='%2312151D' stroke='white' stroke-width='3'/%3E%3Cpath d='M8 9h7v8H8zM19 9h7v8h-7zM30 9h7v8h-7z' fill='white'/%3E%3C/svg%3E")
+        center / 100% no-repeat;
+    }
+    /* Without a length or a song there is no train. */
+    &:disabled::-webkit-slider-thumb {
+      visibility: hidden;
+    }
+    &:disabled::-moz-range-thumb {
+      visibility: hidden;
+    }
+  }
+
+  .line-knob {
+    --thumb: 28px;
+
+    &::-webkit-slider-thumb {
+      border: 5px solid var(--line-ink);
+      border-radius: 50%;
+      background: #ffffff;
+    }
+    &::-moz-range-thumb {
+      border: 5px solid var(--line-ink);
+      border-radius: 50%;
+      background: #ffffff;
+    }
+    &:disabled {
+      opacity: 0.45;
+    }
+  }
+
   .line-transport {
     grid-area: transport;
+    display: flex;
+    align-items: center;
+    gap: 2px;
     width: 176px;
     height: 60px;
     margin-left: -12px;
+  }
+
+  .line-tb,
+  .line-mute {
+    transition:
+      transform 0.15s,
+      background-color 0.15s;
+
+    &:active:not([aria-disabled="true"]) {
+      transform: scale(0.95);
+    }
+    &[aria-disabled="true"] {
+      opacity: 0.45;
+      cursor: default;
+    }
+    /* Late, so that a quick answer shows nothing. */
+    @media (prefers-reduced-motion: no-preference) {
+      &[aria-busy="true"] .line-glyph {
+        animation: line-pulse 0.9s ease-in-out 0.4s infinite;
+      }
+    }
+  }
+
+  @media (hover: hover) {
+    .line-tb:not(.line-play):hover:not([aria-disabled="true"]),
+    .line-mute:hover:not([aria-disabled="true"]) {
+      background: color-mix(in srgb, currentColor 18%, transparent);
+    }
+  }
+
+  .line-tb {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    cursor: pointer;
+
+    & .line-glyph {
+      width: 30px;
+      height: 30px;
+    }
+  }
+
+  .line-play {
+    width: 60px;
+    height: 60px;
+    background: #ffffff;
+    color: var(--line-ink);
+
+    & .line-glyph {
+      width: 34px;
+      height: 34px;
+    }
+  }
+
+  .line-glyph {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.6;
   }
 
   .line-search-dock {
@@ -315,7 +503,27 @@
 
   .line-volume {
     grid-area: volume;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 34px;
+    align-items: center;
+    column-gap: 6px;
     height: 44px;
+    margin-left: -6px;
+  }
+
+  .line-mute {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .line-level {
+    font-size: 16px;
+    font-weight: 700;
+    text-align: right;
   }
 
   /* ---------- The queue, part of the page ---------- */
@@ -719,7 +927,8 @@
       line-height: 27px;
     }
     .line-dock {
-      grid-template-columns: 176px minmax(0, 1fr) 160px 52px;
+      /* The train gets at least 120 px, then the volume takes its share. */
+      grid-template-columns: 176px minmax(120px, 1fr) minmax(172px, 1fr) 52px;
       grid-template-areas: "transport progress volume search";
       grid-template-rows: 72px;
       column-gap: 8px;
@@ -728,6 +937,44 @@
     }
     .line-transport {
       margin-left: 0;
+    }
+    .line-volume {
+      column-gap: 4px;
+    }
+    /* A very narrow dock: smaller buttons leave room for the volume. */
+    @media (max-width: 639px) {
+      .line-dock {
+        grid-template-columns: 156px 120px minmax(0, 1fr) 52px;
+      }
+      .line-transport {
+        width: 156px;
+      }
+      .line-tb {
+        width: 48px;
+        height: 48px;
+      }
+      .line-play {
+        width: 56px;
+        height: 56px;
+      }
+    }
+    /* The times below: beside the slider, the train could hardly move. */
+    .line-progress {
+      grid-template-columns: 1fr 1fr;
+      grid-template-areas:
+        "slider slider"
+        "elapsed length";
+      grid-template-rows: 44px 18px;
+      height: 62px;
+    }
+    .line-elapsed {
+      grid-area: elapsed;
+    }
+    .line-seek {
+      grid-area: slider;
+    }
+    .line-length {
+      grid-area: length;
     }
     .line-notice {
       bottom: calc(83px + env(safe-area-inset-bottom));
@@ -894,15 +1141,36 @@
     }
     .line-transport {
       align-self: end;
+      justify-content: space-between;
       width: auto;
       height: 92px;
       margin: 0;
+      padding: 0 18px;
+    }
+    .line-tb {
+      width: 64px;
+      height: 64px;
+
+      & .line-glyph {
+        width: 38px;
+        height: 38px;
+      }
+    }
+    .line-play {
+      width: 92px;
+      height: 92px;
+
+      & .line-glyph {
+        width: 50px;
+        height: 50px;
+      }
     }
     .line-volume {
       align-self: center;
       height: 44px;
     }
     .line-progress {
+      grid-template-columns: 92px minmax(0, 1fr) 92px;
       font-size: 20px;
       font-weight: 700;
     }
@@ -1166,6 +1434,12 @@
   }
   .line-row:not([data-state="current"]) .line-row-title {
     -webkit-line-clamp: 1;
+  }
+}
+
+@keyframes line-pulse {
+  50% {
+    opacity: 0.3;
   }
 }
 
