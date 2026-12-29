@@ -1,0 +1,40 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  Product: Mopidy 4 web extension, a shared jukebox UI used by several people at once. Python + Tornado backend, React + Tailwind frontend.
+  Write every artifact, code comment and commit message in English, whatever language the conversation uses.
+  The user fixes the feature list in openspec/ROADMAP.md; technical and visual design is decided by the agents.
+  One OpenSpec change per capability; do not bundle capabilities.
+  Everyone who can open the page has full control. No accounts, roles, voting or per-user limits.
+  The blocking facts and rules under "Architecture" in CLAUDE.md are binding.
+  Specs stay backend-agnostic: backends are discovered at runtime by URI scheme; note per-backend quirks as scenarios.
+  Confirm APIs in the installed source or types, never from memory; most Mopidy examples online are for Mopidy 3.
+  When only the user can answer, write [NEEDS CLARIFICATION: question] instead of guessing.
+
+rules:
+  proposal:
+    - State what is out of scope.
+    - Name the existing APIs (package and installed version) the change relies on, and any new dependency with its current version.
+  specs:
+    - Name every scenario so it can be reused verbatim as a test name.
+  design:
+    - Include a failure-mode table covering at least backend slow, failing, missing or not supporting the operation, core busy, client disconnect mid-request, push connection lost, concurrent sessions, and empty or partial results; give each row its expected outcome.
+    - State where every wait on Mopidy happens and why it cannot stall the IOLoop or core.
+    - For UI, define phone and desktop layouts and the loading, empty, error, pending and reconnecting states.
+    - Justify every new abstraction, module or dependency against using an existing library directly.
+  tasks:
+    - Unit tests use fake backends; none may require a live Mopidy server.
+    - Each task names the spec scenarios it satisfies and the test that verifies it; the test is written first and must fail before the implementation.
+    - Keep each task small enough to finish and verify in one session.
+
+operations:
+  apply:
+    guidance:
+      - Work one task at a time; tick its checkbox only after its test passes and `make check` passes.
+      - Do not add features, options, abstractions or dependencies the specs and design do not ask for; propose a change update instead.
+      - If implementation reveals the design or specs are wrong, stop and update the artifacts before continuing.
+      - Report command output as evidence instead of claiming checks passed.
+  archive:
+    guidance:
+      - Archive only after `make check` and `openspec validate --strict` pass and the change has been verified and reviewed.

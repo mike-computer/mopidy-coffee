@@ -1,0 +1,110 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+`mopidy-coffee` is a [Mopidy](https://mopidy.com) web extension: a shared jukebox UI that several people use at once from their phones. It is a from-scratch replacement for [mopidy-party](https://github.com/Lesterpig/mopidy-party). Do not copy code from it. What must be better:
+
+- modern, good-looking, mobile-first UI (party is AngularJS 1 + Bootstrap)
+- volume control, a visible and editable queue, and other everyday player controls
+- **no voting**: skip is a plain action, never add vote-to-skip
+- search that is fast, cancellable, and never blocks other sessions
+- search by artist and by album, not only by free text
+
+Everyone who can open the page has full control. Keep it simple: no accounts, roles or per-user limits.
+
+The conventions here were distilled from the sibling `mopidy-mcp` repo. Do not read that repo again; this file is self-contained.
+
+## Status
+
+Nothing is scaffolded yet, so the layout and commands below are targets for the `bootstrap` change. The feature list in `openspec/ROADMAP.md` is a draft until the user confirms it; start no change before that. Once `bootstrap` lands, correct whatever differs and delete this section.
+
+## Language
+
+All repository content is in **English**: docs, specs, code comments, test names, commit messages. The UI is English only too, with no i18n layer. Chat with the user in the language they use.
+
+## Stack
+
+- **Extension**: Python >= 3.13, Mopidy >= 4 only. Start from the official template (`copier copy gh:mopidy/mopidy-ext-template`): setuptools-scm, `src/` layout, ruff with `select = ["ALL"]`, ty, pytest. Use uv. Names: dist `mopidy-coffee`, package `mopidy_coffee`, config section and URL prefix `coffee`.
+- **Frontend**: React 19, Vite, TypeScript (strict), Tailwind 4 in `web/`; vitest for units, Playwright for end-to-end; pnpm, Prettier, type-aware ESLint (`strictTypeChecked`). Keep TypeScript on 6.0.x: typescript-eslint 8.79 does not accept newer versions.
+- `web/` builds into `src/mopidy_coffee/static/`, which is gitignored but must ship in the wheel, because users install with pip and have no Node. The template's `package-data` covers only `*.conf`, so extend it and have CI check the contents of the built wheel.
+
+## Commands
+
+```bash
+make check        # THE gate: format, lint, types and unit tests for both halves
+uv run pytest tests/test_search.py::test_name           # one Python test
+pnpm -C web vitest run src/foo.test.ts -t "test name"   # one frontend test
+pnpm -C web dev   # Vite dev server, proxying /coffee/api to the dev Mopidy
+docker compose -f dev/mopidy/compose.yaml up -d --build # real Mopidy 4 with this extension
+```
+
+`import mopidy.core` (and `mopidy.backend` users that pull in audio) needs PyGObject and GStreamer, which pip alone does not provide. Mopidy's own CI runs in the `ghcr.io/mopidy/ci` container.
+
+## Architecture
+
+### Why search blocks in Mopidy (verified against 4.0.5)
+
+These facts drive the design. Measured with a fake backend whose search takes 2 s:
+
+1. `core.library.search` waits for every backend **inside the single-threaded core actor**. Until the slowest one answers, play, pause, volume and all other core calls wait (2 s). Three sessions searching queue up one after another (6 s). `browse`, `lookup` and `get_images` wait the same way.
+2. Mopidy's JSON-RPC handlers (`/mopidy/ws`, `/mopidy/rpc`) call `future.get()` **on the Tornado IOLoop**. One slow call from any client freezes HTTP for everybody, including this extension's routes.
+3. `await pykka_future` does not help: Pykka's `__await__` calls a blocking `get()`, which also freezes the loop.
+4. A backend is an actor too: it handles one message at a time and a running call cannot be interrupted. Playback on that backend waits behind its search.
+
+Calling backends directly and waiting in a worker thread left core and the loop free (0.02 s worst stall), and the fast backend answered in 0.06 s instead of waiting for the slow one.
+
+### Resulting rules
+
+- The browser talks only to `/coffee/api/*`. It never uses mopidy.js or `/mopidy/ws`, not even for playback or initial state.
+- Never call `.get()` on, or `await`, a Pykka future on the IOLoop. All waiting goes through one bridge helper that uses a worker thread and a timeout.
+- Library reads (search, browse, lookup, images) go to backend proxies from `pykka.ActorRegistry.get_by_class(mopidy.backend.Backend)`, not through `core.library`. Playback, tracklist and mixer go through `core`.
+- Search runs through a per-backend scheduler: at most one search in flight per backend, waiting ones held in **our** queue (messages in an actor's mailbox cannot be withdrawn), a newer search from a session replaces its older one, identical queries share one call, and results have a short TTL cache.
+- "Cancel" means dropping queued work and ignoring late results. After a timeout the backend is still busy, so keep its slot taken until the future really resolves.
+- Search results stream per backend as each one finishes. The client cancels by aborting the request, and the server reacts in `on_connection_close`.
+- State reaches clients by server push (a snapshot, then updates), fed by a `CoreListener` frontend actor. Cross from the actor thread to Tornado only with `io_loop.add_callback`.
+- Mopidy's CSRF protection covers only its own handlers. Mutating `/coffee/api` routes must require `application/json` and check `Origin`.
+
+Other clients (Iris, MPD, MCP servers) can still block core or the IOLoop. This extension cannot prevent that, so the UI needs pending, timeout and reconnecting states.
+
+### Artist and album search differs per backend
+
+Discover backends at runtime by URI scheme, never hardcode a list, and expect these differences:
+
+- **mopidy-local** supports `artist` and `album` query fields but returns only tracks, so artist and album results must be derived from the tracks.
+- **mopidy-spotify** supports the fields and returns tracks, artists and albums. It ignores `uris`.
+- **mopidy-youtube** returns nothing unless the query has `any` or `uri`, so field searches need an `any` fallback. Its "albums" are playlists.
+
+Mopidy 4 moved most modules to private paths (`mopidy/core/_library.py`, `mopidy/_exts/http/`). Import only from public packages (`mopidy.core`, `mopidy.backend`, `mopidy.models`, `mopidy.ext`), and check APIs in the installed source: most examples online are for Mopidy 3.
+
+## Workflow
+
+- Behaviour changes go through **OpenSpec** first: propose, `openspec validate <id> --strict`, implement task by task, verify, archive. One change per capability (search, playback, queue, mixer, ...). Refactors, tooling and dependency bumps skip it.
+- Each design includes a failure-mode table: backend slow, failing or missing; core busy; client disconnects mid-request; concurrent sessions; empty or partial results.
+- Tests come first, are seen to fail, and are named after the spec scenario they cover. Unit tests use fake backends and never need a running Mopidy. Changes to search or the bridge need a test showing that a slow backend delays neither core calls nor other sessions.
+- Done means `make check` passes, with the output shown. Never use `--no-verify`, and never skip or weaken a test, lint rule or threshold to get green.
+- If specs or design turn out wrong during implementation, stop and update them. Mark unknowns `[NEEDS CLARIFICATION: ...]` instead of guessing.
+- Before adding a dependency, look up its current version, maintenance and license, and justify it in the change's design.
+- Commits follow Conventional Commits with the capability as scope: `feat(search): stream results per backend`.
+
+## Multi-agent workflow
+
+The user fixes the features; the agent team decides technical and visual design. One **lead** session orchestrates the subagents in `.claude/agents/`, owns `openspec/ROADMAP.md`, and is the only one that merges.
+
+| Agent | Writes | Job |
+| --- | --- | --- |
+| `spec-writer` | `openspec/` only | Writes one OpenSpec change from real API evidence |
+| `spec-reviewer` | nothing | Challenges the change before any code |
+| `implementer` | code, tests, docs | Implements it test-first and opens the PR |
+| `code-reviewer` | nothing | Finds bugs in the PR diff against its specs |
+| `verifier` | nothing | Runs the OpenSpec verify checklist on the PR |
+| `scout` | nothing | Quick lookups |
+
+Pipeline per change: spec-writer, spec-reviewer (at most 2 rounds), lead approval, implementer, code-reviewer and verifier in parallel, fixes, archive, CI green, squash merge by the lead.
+
+- Each change lives on `change/<id>` in an isolated git worktree. Writers start from `origin/main` or `origin/change/<id>`, push, and finish with `git switch --detach` so the next agent can check the branch out. Read-only agents use `git switch --detach origin/change/<id>`.
+- Never push to `main`, and never force-push a branch someone else may hold.
+- Agents decide naming, internal design, UI design, dependencies, test structure and review fixes themselves.
+- They escalate to the lead with a `BLOCKED:` line, the question and a recommended answer: any change to the feature list, a spec that conflicts with real Mopidy behaviour in a user-visible way, anything needing accounts, secrets or publishing, and a task that still fails after two honest attempts. The lead batches these for the user.
+- OpenSpec skills live in `.agents/skills/`, symlinked into `.claude/skills/`.
