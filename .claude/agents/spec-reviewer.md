@@ -20,4 +20,4 @@ Check, with evidence:
 5. **UI.** Are phone and desktop layouts and the loading, empty, error, pending and reconnecting states defined, accessible, and defined for every shipped template? Does shared logic stay out of the templates?
 6. **Testability.** Every scenario can be a named test with fake backends; tasks are test-first and sized for one session; the smoke task is present.
 
-Output: a findings list, most severe first. Each finding is tagged `MUST-FIX` or `SHOULD-FIX`, cites `file:line`, and gives a concrete fix. End with `VERDICT: APPROVE` (no MUST-FIX) or `VERDICT: REVISE`. Do not report style or wording nits.
+Output: a findings list, most severe first. Each finding is tagged `MUST-FIX` or `SHOULD-FIX`, cites `file:line`, and gives a concrete fix. End with `VERDICT: APPROVE` (no MUST-FIX) or `VERDICT: REVISE`. Do not report style or wording nits. Rare cases are at most one `LATER:` line each, unless they lose data, open a security hole, block other sessions or leave the UI stuck.
