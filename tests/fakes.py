@@ -4,7 +4,7 @@ import asyncio
 import functools
 import threading
 import time
-from collections.abc import Awaitable, Callable, Generator, Iterable
+from collections.abc import Awaitable, Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -71,6 +71,9 @@ class Controls:
     mixer_gate: Gate = field(default_factory=Gate)
     tracks: dict[str, Track] = field(default_factory=dict)
     searches: list[str] = field(default_factory=list)
+    # What the backends were asked to do, in the order in which they did it.
+    backend_calls: list[str] = field(default_factory=list)
+    translate_delay: float = 0
     position_ms: int = 0
     volume: int | None = 50
     mixer_reads: int = 0
@@ -92,9 +95,27 @@ class FakeLibrary(backend.LibraryProvider):
         if text == "fail":
             raise LookupError(text)
         self._controls.searches.append(text)
+        self._controls.backend_calls.append(text)
         if text.startswith("slow"):
             self._controls.search_gate.pass_through()
         return SearchResult(uri=Uri(f"fake:search:{text}"))
+
+
+class FakePlayback(backend.PlaybackProvider):
+    def __init__(
+        self, audio: AudioProxy, backend: "FakeBackend", controls: Controls
+    ) -> None:
+        super().__init__(audio, backend)
+        self._controls = controls
+
+    def translate_uri(self, uri: Uri) -> Uri:
+        self._controls.backend_calls.append("translate")
+        time.sleep(self._controls.translate_delay)
+        return uri
+
+    def play(self) -> bool:
+        self._controls.backend_calls.append("play")
+        return super().play()
 
 
 class FakeBackend(backend.BackendActor):
@@ -106,11 +127,21 @@ class FakeBackend(backend.BackendActor):
         super().__init__()
         self.library = FakeLibrary(self, controls)
         if audio:
-            self.playback = backend.PlaybackProvider(audio, self)
+            self.playback = FakePlayback(audio, self, controls)
 
 
 class OtherBackend(FakeBackend):
     uri_schemes: ClassVar = [UriScheme("other")]
+
+
+class LibraryBackend(backend.BackendActor):
+    """A backend with a library of the test's choice, under its own scheme."""
+
+    def __init__(self, scheme: str, library: type[backend.LibraryProvider]) -> None:
+        super().__init__()
+        # As mopidy-tidal does; the type says that it belongs to the class.
+        vars(self)["uri_schemes"] = [UriScheme(scheme)]
+        self.library = library(self)
 
 
 class FakeAudio(pykka.ThreadingActor, Audio):
@@ -186,6 +217,7 @@ class FakeMopidy:
     controls: Controls
     backend: backend.BackendProxy
     other_backend: backend.BackendProxy
+    library_backends: dict[str, backend.BackendProxy] = field(default_factory=dict)
 
     def block_core(self) -> None:
         """Let another client's slow search block core, until it is unblocked."""
@@ -208,7 +240,13 @@ class FakeMopidy:
 
 
 @contextmanager
-def running_mopidy(*, audio: bool = True, mixer: bool = True) -> Generator[FakeMopidy]:
+def running_mopidy(
+    *,
+    audio: bool = True,
+    mixer: bool = True,
+    libraries: Mapping[str, type[backend.LibraryProvider]] | None = None,
+) -> Generator[FakeMopidy]:
+    """`libraries` maps a URI scheme to the library of one more backend for it."""
     controls = Controls()
     with TemporaryDirectory() as directory:
         config = Config(
@@ -225,10 +263,24 @@ def running_mopidy(*, audio: bool = True, mixer: bool = True) -> Generator[FakeM
                 cast(backend.BackendProxy, actor.start(controls, audio_proxy).proxy())
                 for actor in (FakeBackend, OtherBackend)
             ]
+            library_backends = {
+                scheme: cast(
+                    backend.BackendProxy, LibraryBackend.start(scheme, library).proxy()
+                )
+                for scheme, library in (libraries or {}).items()
+            }
             core = Core.start(
-                config, mixer=mixer_proxy, backends=backends, audio=audio_proxy
+                config,
+                mixer=mixer_proxy,
+                backends=[*backends, *library_backends.values()],
+                audio=audio_proxy,
             )
-            yield FakeMopidy(cast(CoreProxy, core.proxy()), controls, *backends)
+            yield FakeMopidy(
+                cast(CoreProxy, core.proxy()),
+                controls,
+                *backends,
+                library_backends=library_backends,
+            )
         finally:
             for gate in (
                 controls.search_gate,

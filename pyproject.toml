@@ -14,7 +14,12 @@ classifiers = [
     "Topic :: Multimedia :: Sound/Audio :: Players",
 ]
 dynamic = ["version"]
-dependencies = ["mopidy >= 4.0.0", "pykka >= 4.1", "tornado >= 6.4.2"]
+dependencies = [
+    "cachetools>=5.3.3",
+    "mopidy >= 4.0.0",
+    "pykka >= 4.1",
+    "tornado >= 6.4.2",
+]
 
 [project.urls]
 Homepage = "https://github.com/mike-computer/mopidy-coffee"
@@ -156,6 +161,7 @@ ignore_names = [
     "uri_schemes",
     "exact",
     "get_position",
+    "translate_uri",
     "set_position",
     "set_source_setup_callback",
     "callback",
