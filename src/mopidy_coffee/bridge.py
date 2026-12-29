@@ -5,14 +5,31 @@ happens in worker threads and never on the web server's event loop.
 """
 
 import asyncio
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import cast
+from dataclasses import dataclass
+from typing import Any, cast
 
 import pykka
 from mopidy.audio import Audio, AudioProxy
+from mopidy.backend import (
+    Backend,
+    BackendProxy,
+    LibraryProvider,
+    LibraryProviderProxy,
+)
+from pykka.messages import ProxyGetAttr
 
 type MopidyFuture[T] = pykka.Future[T]
+
+# The methods of a library that a backend may or may not have.
+METHODS = ("browse", "get_distinct", "lookup", "lookup_many", "search")
+
+# An answer that takes longer means that somebody else was using the backend.
+QUIET = 0.01
+# Long enough for core to send its next call.
+PAUSE = 0.05
 
 
 class MopidyTimeout(Exception):
@@ -37,10 +54,14 @@ class ActorLane:
     def __init__(self, name: str) -> None:
         self._thread = ThreadPoolExecutor(1, thread_name_prefix=f"coffee-{name}")
 
-    async def call[T](self, send: Callable[[], MopidyFuture[T]], max_wait: float) -> T:
+    async def call[T](
+        self, send: Callable[[], MopidyFuture[T]], max_wait: float | None
+    ) -> T:
         """Send a message and return the answer, or raise what the actor raised.
 
-        Raises MopidyTimeout after `max_wait` seconds, queueing included.
+        Raises MopidyTimeout after `max_wait` seconds, queueing included. Only a
+        caller whose own callers each have a limit may pass None, such as the
+        queue of a source, which keeps the backend's slot until it answers.
         """
         call = self._thread.submit(lambda: send().get())
         answer = asyncio.wrap_future(call)
@@ -63,3 +84,64 @@ def find_audio() -> AudioProxy | None:
     # Finds subclasses too; Audio itself is only the interface.
     refs = pykka.ActorRegistry.get_by_class(cast(type[pykka.Actor], Audio))
     return cast(AudioProxy, refs[0].proxy()) if refs else None
+
+
+@dataclass(frozen=True)
+class Library:
+    """A backend's library. Calls to `calls` must go through its own lane."""
+
+    schemes: tuple[str, ...]
+    name: str  # Of the root directory, else the first scheme.
+    methods: frozenset[str]  # Those that the backend overrides.
+    backend: BackendProxy
+
+    @property
+    def calls(self) -> LibraryProviderProxy:
+        return self.backend.library
+
+
+def find_backends() -> list[BackendProxy]:
+    # Finds subclasses too; Backend itself is only the interface.
+    refs = pykka.ActorRegistry.get_by_class(cast(type[pykka.Actor], Backend))
+    return [cast(BackendProxy, ref.proxy()) for ref in refs]
+
+
+def describe_library(backend: BackendProxy) -> MopidyFuture[Library | None]:
+    """What the backend's library can do, or None if it has none."""
+    # The proxy cannot return the provider itself, only call into it.
+    provider = backend.actor_ref.ask(ProxyGetAttr(attr_path=("library",)), block=False)
+
+    def describe(answers: Any) -> Library | None:
+        schemes, library = answers
+        if library is None or not schemes:
+            return None
+        root = library.root_directory
+        methods = frozenset(
+            name
+            for name in METHODS
+            if getattr(type(library), name) is not getattr(LibraryProvider, name)
+        )
+        name = (root and root.name) or schemes[0]
+        return Library(tuple(schemes), name, methods, backend)
+
+    return backend.uri_schemes.join(provider).map(describe)
+
+
+def let_others_finish(backend: BackendProxy) -> MopidyFuture[bool]:
+    """Pause once if the backend was busy, so that core can use it next."""
+    asked = time.monotonic()
+
+    def pause(answer: bool) -> bool:  # Runs in the lane's thread.
+        if time.monotonic() - asked > QUIET:
+            time.sleep(PAUSE)
+        return answer
+
+    return backend.ping().map(pause)
+
+
+def in_turn[T](
+    sends: Sequence[Callable[[], MopidyFuture[T]]],
+) -> MopidyFuture[list[T]]:
+    """Several messages in one lane call, each sent after the previous answer."""
+    first, *rest = sends
+    return first().map(lambda answer: [answer, *(send().get() for send in rest)])
