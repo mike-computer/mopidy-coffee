@@ -16,7 +16,7 @@ The system SHALL wait for Mopidy's core, audio and backends only outside the web
 - **THEN** it is answered while core is still blocked
 
 ### Requirement: Every wait ends within its timeout
-A caller SHALL get the result, the error raised by Mopidy, or a timeout. The timeout SHALL cover the whole wait, including the time before the call was sent, and SHALL say whether the call was already sent to Mopidy.
+A caller SHALL get the result, the error raised by Mopidy, or a timeout. The timeout SHALL cover the whole wait, including the time before the call was sent, and SHALL say whether the call was already sent to Mopidy. A call SHALL be allowed to have no timeout only when everyone who waits for its answer has a limit of their own.
 
 #### Scenario: A result arrives within the timeout
 - **WHEN** Mopidy answers in time
@@ -30,6 +30,11 @@ A caller SHALL get the result, the error raised by Mopidy, or a timeout. The tim
 - **GIVEN** an actor that does not answer
 - **WHEN** the timeout of the call it is working on expires
 - **THEN** the caller gets a timeout that says the call was sent and may still take effect
+
+#### Scenario: A call without a timeout waits until the actor answers
+- **GIVEN** an actor that is stuck in a call that has no timeout
+- **WHEN** the actor answers at last
+- **THEN** the caller gets the result
 
 ### Requirement: One call at a time per actor
 The system SHALL have at most one unanswered call per actor. The actor SHALL count as occupied until it really answers, also after the caller's timeout. Later calls SHALL wait in the extension, in order, and not in the actor's mailbox.
