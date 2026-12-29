@@ -12,7 +12,7 @@ All are `POST`, take a JSON object and answer 204. They share the checks of `api
 
 | `<path>/api/...` | Body | Calls |
 | --- | --- | --- |
-| `playback/play` | `{}` | `playback.play()`: resumes, or starts the first song when none is current |
+| `playback/play` | `{}` | `playback.play(tlid=None if current else first)`, see below |
 | `playback/pause` | `{}` | `playback.pause()` |
 | `playback/next` | `{"tlid": 7}` | see below |
 | `playback/previous` | `{"tlid": 7}` | see below |
@@ -55,9 +55,11 @@ class NextHandler(CommandHandler):
 - Both start to play, also from pause, as in the concepts.
 - **Limit:** a press after the page already shows the new song means the new song. The comparison covers presses that cross, not a slow finger. *Alternative:* a time window on the server; it would also swallow somebody who skips twice on purpose.
 
+**Play** reads `first` (`get_next_tlid`) and `current` like next does, with the same limits, and names the first song when none is current. A plain `play()` would leave the page stuck: a pause that arrives just after the last song leaves Mopidy "paused" without a song, and `play()` then does nothing, ever.
+
 **Pitfalls.** `true` is an `int` in Python: check `type(value) is int`. Wrap values as `DurationMs(...)` and `Percentage(...)` from `mopidy.types`, or ty complains. `invalid()` moves from `search_api.py` to `api.py`, where `run_command`'s 502 becomes a small `not_done()` for the three `False` answers.
 
-**Waiting.** Every wait is `run_command`, in the thread of the core lane, so never on the IOLoop. `make_routes` creates one `ActorLane("core")` and gives it to `StateHub` and to the commands; a second lane would queue behind the first inside core. The limits of one request add up to 15 s (5 + 10 for next and previous, 3 x 5 for the volume), below the browser's 20 s. `play`, `next` and `seek` make core wait for the song's backend, as in every Mopidy client. Only other core calls wait then, not the page.
+**Waiting.** Every wait is `run_command`, in the thread of the core lane, so never on the IOLoop. `make_routes` creates one `ActorLane("core")` and gives it to `StateHub` and to the commands; a second lane would queue behind the first inside core. The limits of one request add up to 15 s (5 + 10 for play, next and previous, 3 x 5 for the volume), below the browser's 20 s. `play`, `next` and `seek` make core wait for the song's backend, as in every Mopidy client. Only other core calls wait then, not the page.
 
 The answer only says that Mopidy has done it. What the page shows comes by push, as for everybody else (1 to 12 ms after the answer on the dev Mopidy).
 
@@ -146,4 +148,4 @@ They have behaviour and names, and take a `className`; all looks are in the temp
 
 ## Later
 
-Left out on purpose; each gets the generic message or Mopidy's own behaviour: backends that cannot seek (Mopidy may then start the next song at the wanted position), slow or refusing mixers, waiting until a slow song is heard, "previous" restarting a song after some seconds, a song that ends at the moment of a pause or seek, and special combinations of repeat, random, single and consume.
+Left out on purpose; each gets the generic message or Mopidy's own behaviour: backends that cannot seek (Mopidy may then start the next song at the wanted position), slow or refusing mixers, waiting until a slow song is heard, "previous" restarting a song after some seconds, a song that ends at the moment of a seek, and special combinations of repeat, random, single and consume.

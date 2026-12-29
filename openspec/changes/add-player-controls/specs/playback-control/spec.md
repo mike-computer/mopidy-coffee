@@ -10,6 +10,11 @@ The server SHALL accept `POST <path>/api/playback/play`, `pause`, `next`, `previ
 - **WHEN** play, pause and play are sent
 - **THEN** the first song plays, pauses, and goes on from where it was
 
+#### Scenario: Play works after a pause without a song
+- **GIVEN** the last song has ended, and a pause has arrived after it
+- **WHEN** play is sent
+- **THEN** the first song plays
+
 #### Scenario: Next and previous play the neighbouring song
 - **GIVEN** the second of three songs is paused
 - **WHEN** next is sent, and then previous twice
