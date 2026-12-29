@@ -1,0 +1,123 @@
+# Spec Delta
+
+## Purpose
+
+Defines what every template shows of the shared player, whatever its design: the current track, the position, the queue, the connection status, and the full text of anything it had to shorten.
+
+## ADDED Requirements
+
+### Requirement: The current track is shown
+Every template SHALL show the title, artists, album, position and length of the current track. Missing data SHALL be left out or replaced by words, never by an empty label, `null` or a wrong number. The browser's tab title SHALL name the current track.
+
+#### Scenario: The current track is shown with its position
+- **GIVEN** a track with title, artists and album is playing at 1:01 of 3:33
+- **WHEN** the page is live
+- **THEN** it shows the title, all artists, the album, "1:01" and "3:33"
+- **AND** the tab title contains the track's title
+
+#### Scenario: A track without metadata is still understandable
+- **GIVEN** the current track has no artist, no album and no length
+- **WHEN** it is shown
+- **THEN** the page shows its title, "Unknown artist" and the elapsed time, and nothing in place of the album and the length
+
+#### Scenario: Nothing is playing
+- **GIVEN** there is no current track
+- **WHEN** the page is live
+- **THEN** it says "Nothing is playing", without a position
+
+#### Scenario: Text from a source is never treated as markup
+- **GIVEN** a title that contains HTML tags and line breaks
+- **WHEN** it is shown
+- **THEN** the tags appear as text, and no element is created from them
+
+### Requirement: The queue is shown in order
+Every template SHALL show all queue entries in their order with title, artists and known length. The current entry SHALL be marked for eyes and for screen readers, and entries before it SHALL be recognisable as played.
+
+#### Scenario: The queue shows what was played and what comes next
+- **GIVEN** a queue of four songs of which the second is current
+- **WHEN** the queue is shown
+- **THEN** the first is shown as played, the second as current and the others as next, in this order
+
+#### Scenario: The same track can be queued several times
+- **GIVEN** the same track three times in the queue, and the second one is current
+- **WHEN** the queue is shown
+- **THEN** all three are listed and only the second is marked as current
+
+#### Scenario: A current track that has left the queue
+- **GIVEN** a current track that is not in the queue
+- **WHEN** the queue is shown
+- **THEN** no entry is marked as current or played, and the current track is still shown
+
+#### Scenario: An empty queue is explained
+- **GIVEN** an empty queue
+- **WHEN** the queue is shown
+- **THEN** it says "The queue is empty"
+
+### Requirement: On a small screen the queue has its own address
+A template that hides its queue on small screens SHALL show it at the address `#/queue`. The browser's back button and the close control SHALL both lead back to the player. A template that always shows its queue SHALL move to it at that address.
+
+#### Scenario: The back button closes the queue
+- **GIVEN** a phone that shows the player
+- **WHEN** the user opens the queue and presses the browser's back button
+- **THEN** the player is shown and the page was not left
+
+#### Scenario: Closing the queue leaves no extra history
+- **GIVEN** a phone on which the user opened the queue
+- **WHEN** they close it with its close control and press the back button
+- **THEN** the queue does not open again
+
+#### Scenario: The queue can be opened by its address
+- **WHEN** the page is opened at `#/queue` on a phone and the queue is closed with its close control
+- **THEN** the queue is shown first and the player afterwards
+
+#### Scenario: Opening and closing the queue moves the focus
+- **GIVEN** a phone and a keyboard
+- **WHEN** the queue is opened and closed
+- **THEN** the focus moves to the queue's heading, and then back to the control that opened it
+- **AND** hidden parts of the page cannot be reached with Tab
+
+### Requirement: The connection status is always visible
+Every template SHALL say in words when it is connecting, waiting for Mopidy, busy or reconnecting, in every view, and announce it to screen readers. While live it SHALL show no message. The last known state SHALL stay visible, and the message SHALL NOT move other parts of the page.
+
+#### Scenario: Each connection problem is said in words
+- **WHEN** the status is `connecting`, `waiting`, `busy` or `reconnecting`
+- **THEN** a status region contains "Connecting…", "Waiting for Mopidy…", "Mopidy is busy" or "Reconnecting…"
+- **AND** it is empty when the status is `live`
+
+#### Scenario: A lost connection keeps the last track and queue
+- **GIVEN** a track and a queue are shown
+- **WHEN** the status becomes `reconnecting`
+- **THEN** both are still shown, next to the message
+
+#### Scenario: The page is complete before any state is known
+- **GIVEN** no player state was received yet
+- **WHEN** the page is shown
+- **THEN** it shows the template's frame and the status, and claims neither an empty queue nor that nothing is playing
+
+### Requirement: Shortened text can be read in full
+Wherever a title, artist or album may be shortened, activating it SHALL open a dialog with the full title, all artists, the album, the length and the address of the track. It SHALL work by touch, mouse and keyboard.
+
+#### Scenario: Tapping a shortened title shows it in full
+- **GIVEN** a current track whose title, artists and album are too long to fit
+- **WHEN** the user taps the title
+- **THEN** a dialog shows all of them in full
+
+#### Scenario: Tapping a queue entry shows its details
+- **WHEN** the user taps the text of a queue entry
+- **THEN** a dialog shows the details of that entry
+
+#### Scenario: The details stay open when the track changes
+- **GIVEN** the details of the current track are open
+- **WHEN** the next track starts
+- **THEN** the dialog still shows the track it was opened for
+
+### Requirement: A track without a cover has a drawing
+Every template SHALL show a drawing in its own style wherever a cover belongs. The same album SHALL always get the same drawing, on every device, and tracks without an album SHALL be told apart by their address.
+
+#### Scenario: Tracks of one album get the same drawing
+- **WHEN** two tracks of the same album are shown
+- **THEN** they have the same drawing, also after a reload
+
+#### Scenario: Different albums get different drawings
+- **WHEN** the tracks of twenty different albums are shown
+- **THEN** at least four different drawings are used
