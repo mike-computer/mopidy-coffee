@@ -1,0 +1,28 @@
+# Installed by `make setup`. Never bypass these with --no-verify.
+pre-commit:
+  parallel: true
+  jobs:
+    - name: python
+      glob: "*.py"
+      stage_fixed: true
+      run: uv run --quiet --locked ruff format {staged_files} && uv run --quiet --locked ruff check {staged_files}
+    - name: web
+      root: web/
+      glob: "*.{ts,tsx,js,css,html,json,yaml}"
+      exclude: ["web/pnpm-lock.yaml"]
+      stage_fixed: true
+      run: pnpm exec prettier --write --ignore-unknown {staged_files}
+    - name: web lint
+      root: web/
+      glob: "*.{ts,tsx,js}"
+      run: pnpm exec eslint --max-warnings=0 {staged_files}
+
+commit-msg:
+  jobs:
+    - name: conventional commit
+      run: scripts/check-commit-message.sh {1}
+
+pre-push:
+  jobs:
+    - name: make check
+      run: make check
