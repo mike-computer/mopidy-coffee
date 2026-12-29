@@ -18,6 +18,15 @@ from .api import EventsHandler, VersionHandler
 from .bridge import ActorLane
 from .frontend import CoffeeFrontend
 from .hub import StateHub
+from .player_api import (
+    LastLeft,
+    LeaveHandler,
+    PauseHandler,
+    PlayHandler,
+    SeekHandler,
+    go_back,
+    go_next,
+)
 from .search_api import OpenHandler, SearchHandler
 from .sources import Sources
 
@@ -80,7 +89,9 @@ def absolute_rule(pattern: str) -> str:
 def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     path = config["coffee"]["path"]
     base = "" if path == "/" else re.escape(path)
-    hub = StateHub(core, ActorLane("core"))
+    # One for reads and commands: a second lane would queue behind the first in core.
+    core_lane = ActorLane("core")
+    hub = StateHub(core, core_lane)
     # Mopidy calls this in the web server's thread, before its loop runs.
     io_loop = IOLoop.current()
     # In this order, a change is either reported or seen by the first read.
@@ -92,6 +103,9 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     template = config["coffee"]["template"]
     page = {"index": STATIC_DIR / "index.html", "template": template}
     search = {"sources": sources, "requests": defaultdict(set), **checks}
+    commands = {"core": core, "core_lane": core_lane, **checks}
+    leave = {"last": LastLeft(), **commands}
+    player = base + "/api/playback/"
     # Never a catch-all: at "/" it would hide Mopidy and every other web client.
     routes: list[Route] = [
         (absolute_rule(base + "/"), PageHandler, page),
@@ -108,6 +122,11 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
             search,
         ),
         (absolute_rule(base + r"/api/open"), OpenHandler, search),
+        (absolute_rule(player + "play"), PlayHandler, commands),
+        (absolute_rule(player + "pause"), PauseHandler, commands),
+        (absolute_rule(player + "next"), LeaveHandler, {"go": go_next, **leave}),
+        (absolute_rule(player + "previous"), LeaveHandler, {"go": go_back, **leave}),
+        (absolute_rule(player + "seek"), SeekHandler, commands),
     ]
     if path == "/coffee":
         return routes  # Mopidy itself redirects "/coffee" to "/coffee/".

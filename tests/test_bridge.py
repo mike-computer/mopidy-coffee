@@ -21,6 +21,7 @@ from mopidy_coffee.bridge import (
     find_backends,
     in_turn,
     let_others_finish,
+    then,
 )
 
 from .fakes import LIMIT, FakeMopidy, in_event_loop, running_mopidy
@@ -58,6 +59,26 @@ async def test_several_calls_are_sent_as_one(mopidy: FakeMopidy) -> None:
     )
 
     assert values == [False, 0]
+
+
+@in_event_loop
+async def test_a_result_and_a_further_call_follow_an_answer(
+    mopidy: FakeMopidy,
+) -> None:
+    mopidy.add("fake:1")
+    tracklist = mopidy.core.tracklist
+    lane = ActorLane("core")
+
+    doubled = await lane.call(
+        lambda: then(tracklist.get_length(), lambda length: length * 2), max_wait=5
+    )
+    version = await lane.call(
+        lambda: then(tracklist.get_length(), lambda _: tracklist.get_version()),
+        max_wait=5,
+    )
+
+    assert doubled == 2
+    assert version == tracklist.get_version().get(timeout=LIMIT)
 
 
 @in_event_loop

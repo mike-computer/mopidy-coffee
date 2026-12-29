@@ -9,12 +9,11 @@ import logging
 from collections import defaultdict
 from collections.abc import Awaitable, Callable, Hashable
 from functools import partial
-from http import HTTPStatus
 from typing import Any
 
 from tornado.iostream import StreamClosedError
 
-from .api import ApiError, StreamHandler
+from .api import StreamHandler, invalid
 from .links import is_web_address, to_uri
 from .results import Answer, make_rows, make_search_rows
 from .search import (
@@ -74,10 +73,6 @@ class Request:
 
 # The running requests of each session and kind, "search" or "open".
 type Requests = defaultdict[tuple[str, str], set[Request]]
-
-
-def invalid(message: str) -> ApiError:
-    return ApiError(HTTPStatus.BAD_REQUEST, "invalid_request", message)
 
 
 def read_text(body: dict[str, Any], field: str, max_length: int = MAX_TEXT) -> str:

@@ -1,0 +1,136 @@
+"""The commands of the player: what `api/playback` does.
+
+A function here sends what a command needs, as one lane call.
+"""
+
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from mopidy.core import CoreProxy
+from mopidy.types import DurationMs, PlaybackState, TracklistId
+
+from .api import CommandHandler, invalid, not_done
+from .bridge import MopidyFuture, in_turn, then
+
+# So long after the answer, the next song has started or never will.
+STUCK_AFTER = 5.0
+
+type Go = Callable[[CoreProxy, int, LastLeft], MopidyFuture[None]]
+
+
+@dataclass
+class LastLeft:
+    """The entry that was left last, and when Mopidy had answered."""
+
+    tlid: int | None = None
+    at: float = 0.0
+
+
+def go_play(core: CoreProxy) -> MopidyFuture[None]:
+    playback = core.playback
+
+    def follow(answers: list[TracklistId | None]) -> MopidyFuture[None] | None:
+        first, current = answers
+        if current is None:
+            # A plain `play()` would do nothing, ever, after a late pause.
+            return playback.play(tlid=first)
+        # Mopidy would start a playing song again.
+        return then(
+            playback.get_state(),
+            lambda state: None if state == PlaybackState.PLAYING else playback.play(),
+        )
+
+    reads = [core.tracklist.get_next_tlid, playback.get_current_tlid]
+    return then(in_turn(reads), follow)
+
+
+def go_next(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
+    playback = core.playback
+
+    def follow(answers: list[TracklistId | None]) -> MopidyFuture[None] | None:
+        target, current = answers
+        if current != left:
+            return None  # Somebody else has already pressed it for this song.
+        stuck = last.tlid == left and time.monotonic() - last.at > STUCK_AFTER
+        if target is None or stuck:
+            last.tlid = None
+            return playback.next()
+        return then(playback.play(tlid=target), lambda _: note(last, left))
+
+    # The target first: a change in between must not skip one song more.
+    reads = [core.tracklist.get_next_tlid, playback.get_current_tlid]
+    return then(in_turn(reads), follow)
+
+
+def go_back(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
+    playback = core.playback
+
+    def resume(state: PlaybackState) -> MopidyFuture[None] | None:
+        return None if state == PlaybackState.PLAYING else playback.play()
+
+    def follow(answers: list[TracklistId | None]) -> MopidyFuture[None] | None:
+        target, current = answers
+        if current != left:
+            return None
+        last.tlid = None
+        if target != current:
+            return playback.play(tlid=target or current)
+        # `play` would count the song as played, and consume mode remove it.
+        return then(playback.previous(), lambda _: then(playback.get_state(), resume))
+
+    reads = [core.tracklist.get_previous_tlid, playback.get_current_tlid]
+    return then(in_turn(reads), follow)
+
+
+def note(last: LastLeft, left: int) -> None:
+    if last.tlid != left:
+        last.tlid, last.at = left, time.monotonic()
+
+
+def read_int(
+    body: dict[str, Any], field: str, low: int, high: int | None = None
+) -> int:
+    value = body.get(field)
+    # Not `isinstance`: `true` is an `int` in Python.
+    if type(value) is not int or value < low or (high is not None and value > high):
+        limit = f"at least {low}" if high is None else f"from {low} to {high}"
+        raise invalid(f"{field} must be a whole number {limit}.")
+    return value
+
+
+class PlayHandler(CommandHandler):
+    async def post(self) -> None:
+        self.read_body()
+        await self.run_command(go_play)
+        self.set_status(204)
+
+
+class PauseHandler(CommandHandler):
+    async def post(self) -> None:
+        self.read_body()
+        await self.run_command(lambda core: core.playback.pause())
+        self.set_status(204)
+
+
+class LeaveHandler(CommandHandler):
+    """Next and previous: `go` leaves the entry that the request names."""
+
+    def initialize(self, *, go: Go, last: LastLeft, **options: Any) -> None:  # ty: ignore[incompatible-method-override]
+        super().initialize(**options)
+        self._go = go
+        self._last = last
+
+    async def post(self) -> None:
+        left = read_int(self.read_body(), "tlid", 1)
+        await self.run_command(lambda core: self._go(core, left, self._last))
+        self.set_status(204)
+
+
+class SeekHandler(CommandHandler):
+    async def post(self) -> None:
+        position = DurationMs(read_int(self.read_body(), "positionMs", 0))
+        if not await self.run_command(lambda core: core.playback.seek(position)):
+            raise not_done()
+        self.set_status(204)

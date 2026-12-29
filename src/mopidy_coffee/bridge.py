@@ -141,6 +141,21 @@ def let_others_finish(backend: BackendProxy) -> MopidyFuture[bool]:
     return backend.ping().map(pause)
 
 
+def then[T, U](
+    first: MopidyFuture[T], follow: Callable[[T], MopidyFuture[U] | U]
+) -> MopidyFuture[U]:
+    """A call and what follows from its answer, as one lane call.
+
+    `follow` runs in the lane's thread. It returns the next call or the result.
+    """
+
+    def run(answer: T) -> U:
+        result = follow(answer)
+        return result.get() if isinstance(result, pykka.Future) else result
+
+    return first.map(run)
+
+
 def in_turn[T](
     sends: Sequence[Callable[[], MopidyFuture[T]]],
 ) -> MopidyFuture[list[T]]:

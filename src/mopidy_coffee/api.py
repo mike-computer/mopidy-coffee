@@ -42,6 +42,18 @@ class ApiError(HTTPError):
         self.body = {"code": code, "message": message, **details}
 
 
+def invalid(message: str) -> ApiError:
+    return ApiError(HTTPStatus.BAD_REQUEST, "invalid_request", message)
+
+
+def not_done() -> ApiError:
+    return ApiError(
+        HTTPStatus.BAD_GATEWAY,
+        "mopidy_error",
+        "Mopidy could not carry out the command. Its log says why.",
+    )
+
+
 class ApiHandler(RequestHandler):
     """Rejects requests from other websites, and answers failures with JSON.
 
@@ -151,11 +163,7 @@ class CommandHandler(ApiHandler):
             ) from None
         except Exception as error:
             logger.exception("Mopidy Coffee: Mopidy could not carry out a command")
-            raise ApiError(
-                HTTPStatus.BAD_GATEWAY,
-                "mopidy_error",
-                "Mopidy could not carry out the command. Its log says why.",
-            ) from error
+            raise not_done() from error
 
 
 class StreamHandler(ApiHandler):

@@ -74,6 +74,11 @@ class Controls:
     # What the backends were asked to do, in the order in which they did it.
     backend_calls: list[str] = field(default_factory=list)
     translate_delay: float = 0
+    # Set when a backend is asked to start a song.
+    translating: threading.Event = field(default_factory=threading.Event)
+    # A started song makes no sound until `FakeMopidy.start_held_song()`.
+    holds_start: bool = False
+    held_uri: str | None = None
     position_ms: int = 0
     volume: int | None = 50
     mixer_reads: int = 0
@@ -108,10 +113,12 @@ class FakePlayback(backend.PlaybackProvider):
         super().__init__(audio, backend)
         self._controls = controls
 
-    def translate_uri(self, uri: Uri) -> Uri:
+    def translate_uri(self, uri: Uri) -> Uri | None:
         self._controls.backend_calls.append("translate")
+        self._controls.translating.set()
         time.sleep(self._controls.translate_delay)
-        return uri
+        # A song that cannot be played.
+        return None if uri == "fake:dead" else uri
 
     def play(self) -> bool:
         self._controls.backend_calls.append("play")
@@ -173,7 +180,10 @@ class FakeAudio(pykka.ThreadingActor, Audio):
         self._pending_uri = uri
 
     def start_playback(self) -> bool:
-        if self._pending_uri:
+        if self._pending_uri and self._controls.holds_start:
+            self._controls.held_uri = self._pending_uri
+            self._pending_uri = None
+        elif self._pending_uri:
             self._controls.position_ms = 0
             AudioListener.send("stream_changed", uri=self._pending_uri)
             self._pending_uri = None
@@ -231,6 +241,14 @@ class FakeMopidy:
     def add(self, *uris: str) -> list[int]:
         added = self.core.tracklist.add(uris=[Uri(uri) for uri in uris])
         return [tl_track.tlid for tl_track in added.get(timeout=LIMIT)]
+
+    def start_held_song(self) -> None:
+        """Let the song that was started last be heard, as GStreamer does."""
+        uri = self.controls.held_uri
+        assert uri, "no song has been started"
+        self.controls.held_uri = None
+        self.controls.position_ms = 0
+        AudioListener.send("stream_changed", uri=Uri(uri))
 
     def play(self) -> None:
         """Play the first track, and wait until core has reported it."""
