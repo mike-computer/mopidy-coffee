@@ -31,6 +31,11 @@
   inherits: true;
   initial-value: #3d5836;
 }
+@property --pour-rail {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #7a8b7f;
+}
 
 /* The shared tokens of the dialogs and messages. */
 [data-template="pour"] {
@@ -50,7 +55,8 @@
     --pour-tint 0.9s ease 0.15s,
     --pour-accent 0.9s ease 0.15s,
     --pour-ink-soft 0.9s ease 0.15s,
-    --pour-ink-lift 0.9s ease 0.15s;
+    --pour-ink-lift 0.9s ease 0.15s,
+    --pour-rail 0.9s ease 0.15s;
 }
 [data-template="pour"] body {
   background: var(--pour-ink);
@@ -290,15 +296,86 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* The fill ends under the middle of the thumb. */
   .pour-range {
+    --thumb: 24px;
+    --fill: calc(var(--f) * (100% - var(--thumb)) + var(--thumb) / 2);
     flex: 1;
     width: 100%;
     min-width: 0;
     height: 44px;
+    margin: 0;
+    border-radius: 12px;
+    appearance: none;
+    background: none;
+    cursor: pointer;
+    touch-action: pan-y;
+
+    /* One rule per engine: an unknown selector drops the whole rule. */
+    &::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 4px;
+      background: linear-gradient(
+        90deg,
+        var(--pour-accent) var(--fill),
+        var(--pour-ink-lift) 0
+      );
+      /* Not an outline, which would be drawn over the thumb. */
+      box-shadow: inset 0 0 0 1.5px var(--pour-rail);
+    }
+    &::-moz-range-track {
+      height: 8px;
+      border-radius: 4px;
+      background: var(--pour-ink-lift);
+      box-shadow: inset 0 0 0 1.5px var(--pour-rail);
+    }
+    &::-moz-range-progress {
+      height: 8px;
+      border-radius: 4px;
+      background: var(--pour-accent);
+    }
+    &::-webkit-slider-thumb {
+      box-sizing: border-box;
+      width: var(--thumb);
+      height: var(--thumb);
+      margin-top: -8px;
+      border: 4px solid var(--pour-ink);
+      border-radius: 50%;
+      appearance: none;
+      background: var(--pour-accent);
+    }
+    &::-moz-range-thumb {
+      box-sizing: border-box;
+      width: var(--thumb);
+      height: var(--thumb);
+      border: 4px solid var(--pour-ink);
+      border-radius: 50%;
+      background: var(--pour-accent);
+    }
+    &:disabled {
+      cursor: default;
+    }
+    /* Muted: the thumb keeps its place, and nothing is filled. */
+    &:disabled,
+    &[data-muted] {
+      --fill: 0px;
+    }
+    &:disabled::-moz-range-progress {
+      background: none;
+    }
+    &[data-muted]::-moz-range-progress {
+      background: none;
+    }
   }
 
-  .pour-seek {
-    --thumb: 24px;
+  /* Without a length or a song there is nothing to take hold of. */
+  .pour-seek:disabled {
+    &::-webkit-slider-thumb {
+      visibility: hidden;
+    }
+    &::-moz-range-thumb {
+      visibility: hidden;
+    }
   }
 
   .pour-times {
@@ -323,6 +400,23 @@
     flex: none;
     place-items: center;
     cursor: pointer;
+    transition:
+      transform 0.2s var(--pour-ease),
+      background-color 0.15s;
+
+    &:active:not([aria-disabled="true"]) {
+      transform: scale(0.94);
+    }
+    &[aria-disabled="true"] {
+      opacity: 0.45;
+      cursor: default;
+    }
+    /* Late, so that a quick answer shows nothing. */
+    @media (prefers-reduced-motion: no-preference) {
+      &[aria-busy="true"] .pour-icon {
+        animation: pour-pulse 0.9s ease-in-out 0.4s infinite;
+      }
+    }
   }
 
   .pour-tap {
@@ -368,6 +462,16 @@
       width: 24px;
       height: 24px;
     }
+  }
+
+  @media (hover: hover) {
+    .pour-tap:hover:not([aria-disabled="true"]) {
+      background: var(--pour-ink-lift);
+    }
+  }
+
+  .pour-volume .pour-range:disabled {
+    opacity: 0.45;
   }
 
   .pour-level {
@@ -1068,6 +1172,12 @@
     .pour-title[data-size="s"] .pour-title-text {
       -webkit-line-clamp: 2;
     }
+  }
+}
+
+@keyframes pour-pulse {
+  50% {
+    opacity: 0.3;
   }
 }
 

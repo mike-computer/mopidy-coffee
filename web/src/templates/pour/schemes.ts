@@ -110,6 +110,8 @@ export const recipes = table.map((recipe) => {
     "--pour-accent": accent,
     "--pour-ink-soft": mix(ink, paper, 0.8),
     "--pour-ink-lift": mix(accent, ink, 0.24),
+    // Marks the sliders' tracks, which the lift alone hardly shows.
+    "--pour-rail": mix(tint, ink, 0.5),
     "--pour-danger": DANGER,
   };
   return { ...recipe, variables };
@@ -126,6 +128,7 @@ export const schemes: {
 }[] = recipes.map(({ name, ink, paper, tint, accent, variables }) => {
   const soft = variables["--pour-ink-soft"]!;
   const lift = variables["--pour-ink-lift"]!;
+  const rail = variables["--pour-rail"]!;
   return {
     name,
     pairs: [
@@ -134,6 +137,7 @@ export const schemes: {
       [tint, ink, 4.5],
       [paper, lift, 4.5],
       [accent, ink, 3],
+      [rail, ink, 3],
       // The queue and the dialogs.
       [ink, paper, 4.5],
       [soft, paper, 4.5],
