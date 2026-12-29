@@ -23,9 +23,11 @@ class Extension(ext.Extension):
 
     def setup(self, registry: ext.Registry) -> None:
         # Imported here so the module loads without the HTTP dependencies.
+        from .frontend import CoffeeFrontend
         from .web import make_routes
 
         registry.add(
             "http:app",
             {"name": self.ext_name, "factory": make_routes},
         )
+        registry.add("frontend", CoffeeFrontend)

@@ -1,4 +1,5 @@
 import re
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ from tornado.web import RedirectHandler, RequestHandler, StaticFileHandler
 
 from .api import EventsHandler, VersionHandler
 from .bridge import ActorLane
+from .frontend import CoffeeFrontend
 from .hub import StateHub
 
 # Built from web/ by `make build-web`; gitignored, but shipped in the wheel.
@@ -44,7 +46,10 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     base = "" if path == "/" else re.escape(path)
     hub = StateHub(core, ActorLane("core"))
     # Mopidy calls this in the web server's thread, before its loop runs.
-    IOLoop.current().add_callback(hub.start)
+    io_loop = IOLoop.current()
+    # In this order, a change is either reported or seen by the first read.
+    CoffeeFrontend.notify = partial(io_loop.add_callback, hub.on_core_event)
+    io_loop.add_callback(hub.start)
     static = {"path": str(STATIC_DIR), "default_filename": "index.html"}
     # Never a catch-all: at "/" it would hide Mopidy and every other web client.
     routes: list[Route] = [
