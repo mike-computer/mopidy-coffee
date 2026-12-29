@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Finds tracks, artists and albums in every source of a Mopidy server, opens them, and looks up links, so that a slow source delays only those who wait for that source.
+Finds and opens tracks, artists and albums in every source of a Mopidy server, so that a slow source delays only those who wait for it.
 
 ## ADDED Requirements
 
@@ -52,7 +52,7 @@ Requests SHALL follow the rules of all requests that change something (JSON, `Or
 - **THEN** the response is 403 with code `forbidden_origin`
 
 ### Requirement: A slow source delays only those who wait for it
-The system SHALL send a backend at most one library call at a time and keep further ones in its own queue. A busy source SHALL NOT delay other sources, core, the web server, or playback of tracks from other sources. Playback of a track from a busy source SHALL wait for at most the one call that is running, also when more searches are waiting.
+The system SHALL send a backend at most one library call at a time and keep further ones in its own queue. A busy source SHALL NOT delay other sources, core, the web server, or playback of tracks from other sources. Playback of a track from a busy source has to wait for the running call; waiting searches SHALL give way while somebody else uses the backend, but only for a bounded number of that client's calls.
 
 #### Scenario: A slow source delays neither other sources nor core nor the web server
 - **GIVEN** one source is stuck in a search and searches of other sessions are waiting for it
@@ -69,17 +69,18 @@ The system SHALL send a backend at most one library call at a time and keep furt
 - **WHEN** a track of that source is played
 - **THEN** it starts before the waiting search is sent to the source
 
+#### Scenario: A backend kept busy by another client delays a search by a bounded number of its calls
+- **GIVEN** another client calls the backend again and again without a break
+- **WHEN** a search is sent
+- **THEN** the backend gets the search after a few of those calls
+
 ### Requirement: Sessions share a source fairly
-Calls to a source SHALL run in the order in which they were asked for. Each page SHALL name its session, and a session SHALL have at most one current search. A user whose search waits for a busy source SHALL be told so.
+Calls to a source SHALL run in the order in which they were asked for. Each page SHALL name its session, and a session SHALL search for at most one text at a time.
 
 #### Scenario: Sessions take turns at a busy source
 - **GIVEN** three sessions search for different texts
 - **WHEN** a source can only answer one at a time
 - **THEN** it is asked in the order in which the searches arrived
-
-#### Scenario: A waiting user is told that the source is busy
-- **WHEN** a search has waited for a busy source for a moment
-- **THEN** a message says that it is waiting, and another one when the source starts on it
 
 #### Scenario: Too much waiting work is refused
 - **GIVEN** 100 calls are waiting for a source
@@ -89,10 +90,10 @@ Calls to a source SHALL run in the order in which they were asked for. Each page
 ### Requirement: Searches that nobody wants are dropped
 A search SHALL be dropped when its client disconnects or when its session searches for another text. Calls that no one else waits for and that were not sent yet SHALL never reach the backend. A stream that was replaced SHALL end with a message that says so.
 
-#### Scenario: A newer search replaces the older one of its session
-- **GIVEN** a session's search is waiting for a busy source
+#### Scenario: A newer search replaces the older one and its retries
+- **GIVEN** a session's search and a retry of the same text are waiting for a busy source
 - **WHEN** the same session searches for another text
-- **THEN** the older stream ends as replaced, and its text never reaches the source
+- **THEN** both older streams end as replaced, and their text never reaches the source
 
 #### Scenario: Searches of other sessions are not replaced
 - **WHEN** two sessions search for different texts
@@ -100,7 +101,7 @@ A search SHALL be dropped when its client disconnects or when its session search
 
 #### Scenario: Retrying one source leaves the search running
 - **GIVEN** one source has failed and another is still searching
-- **WHEN** the session sends the same text again for the failed source only
+- **WHEN** the session sends the same text, perhaps in other case or with other spaces, for the failed source only
 - **THEN** only that source is asked, and the first stream continues
 
 #### Scenario: Opening an album leaves the search running
@@ -118,7 +119,7 @@ A search SHALL be dropped when its client disconnects or when its session search
 - **THEN** its connection is closed and its waiting calls are dropped
 
 ### Requirement: The same question is asked once
-Identical calls SHALL be shared while they wait or run. Useful answers SHALL be kept for 5 minutes within a fixed size. Failures and empty answers SHALL NOT be kept, because backends often answer with nothing when they have failed.
+Identical calls SHALL be shared while they wait or run. Answers SHALL be kept for 5 minutes within a fixed size, except failures and empty ones, because backends often answer with nothing when they have failed.
 
 #### Scenario: Identical searches share one call
 - **WHEN** several sessions search for texts that differ only in case or spaces
@@ -185,11 +186,15 @@ Each result message SHALL contain tracks, artists and albums. When a source retu
 - **THEN** each source gets a text that it can search for
 
 ### Requirement: Results have one predictable order
-Within each source and type, names equal to the text SHALL come first, then names that start with it, then names in which every word starts a word, then other matches. Case, accents and punctuation SHALL NOT matter. Equal matches SHALL keep the order of the source.
+Within each source and type, names equal to the text SHALL come first, then names that start with it, then names in which every word starts a word, then other matches. Case, accents, punctuation and underscores SHALL NOT matter, in any script. Equal matches SHALL keep the order of the source.
 
 #### Scenario: Exact matches come first and then prefixes
 - **WHEN** "mua" is searched and a source returns "Chiều mưa", "Mưa hồng" and "Mưa"
 - **THEN** they are listed as "Mưa", "Mưa hồng", "Chiều mưa"
+
+#### Scenario: Words are recognised in every script
+- **WHEN** "duong" is searched for "Đường về", "हिन्दी" for "हिन्दी गाना", or "hong" for "mua_hong.mp3"
+- **THEN** the name matches at the beginning of a word
 
 #### Scenario: Songs of an artist with that name come early
 - **WHEN** the text is the name of an artist
@@ -208,7 +213,7 @@ Within each source and type, names equal to the text SHALL come first, then name
 
 #### Scenario: An album is opened in its own order
 - **WHEN** an album is opened
-- **THEN** its songs are sorted by disc and track number if all have one, and otherwise keep the order of the source
+- **THEN** its songs are sorted by disc and track number if all have one, and otherwise keep the order of the source, as those of a playlist always do
 
 #### Scenario: An opened artist shows songs and albums
 - **WHEN** an artist is opened whose source lists the artist's songs and albums
@@ -233,18 +238,24 @@ When the whole text of a search is a URI of an installed source or a web address
 - **WHEN** the text is the URI of a track, an album or a playlist
 - **THEN** only the owning source is asked, and its songs are listed
 
-#### Scenario: A link to an artist lists what the source offers
+#### Scenario: A link to an artist or channel is browsed and never looked up
+- **GIVEN** a source that can be browsed
 - **WHEN** the text is the URI of an artist or a channel
-- **THEN** the artist's songs and albums are listed
+- **THEN** the songs, albums and playlists that the source lists there are the result
+- **AND** that URI is never looked up, even if nothing is listed
 
 #### Scenario: A web link leads to its source
-- **WHEN** the text is a web link to a YouTube video, short, playlist or channel, or to a Spotify track, album, artist or playlist
+- **WHEN** the text is a web link to a YouTube video, short, playlist or `/channel/ID`, or to a Spotify track, album, artist or playlist
 - **THEN** the matching URI is looked up in that source
 - **AND** a video that is linked inside a playlist is one song
 
 #### Scenario: A link that no source can open finds nothing
-- **WHEN** the source of a link is not installed, or the link leads to something else on that website
+- **WHEN** the source of a link is not installed, or the link leads to something else on that website, such as YouTube's `/@name`
 - **THEN** the stream is complete without results, and no other source is asked
+
+#### Scenario: An address about which nothing is known is still listed
+- **WHEN** the source of a pasted address returns a track that has only its URI, as for a dead address, a web page or a stream without metadata
+- **THEN** it is listed with a title made from the address and without a length
 
 #### Scenario: Words with a colon are searched normally
 - **WHEN** the text is "AC:DC" or "re: hello"
