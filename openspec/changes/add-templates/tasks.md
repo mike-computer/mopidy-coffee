@@ -38,7 +38,7 @@ Start only when `add-app-foundation` is merged. "Design n" means decision n of d
   - `web/layout/checks.spec.ts` checks the checks on small pages made with `setContent`. One passing and one failing page each for: an artist name without spaces that overflows, two buttons on top of each other, a control covered by a fixed bar, a 40 px button, text cut off without an ellipsis, a box that moves.
   - "Accents are neither cut nor left over", in the same file with the built `index.css`, both fonts and the sizes of design 9. The fonts arrive in 4.1 and 5.1; until then run it with the system font only for the failing page (class without padding, must fail).
   - *Pitfalls:* the code inside `page.evaluate` needs the `DOM` library, which `tsconfig.node.json` does not have; give `web/layout` its own `tsconfig.layout.json` with it (and its own `tsBuildInfoFile`), referenced from `tsconfig.json`. The fake must call `onmessage`. Do not set `isMobile`.
-- [ ] 3.2 CI job "Layout" in `ci.yml` with the actions pinned there: `playwright install --with-deps chromium` (brings Chinese and emoji fonts), `make layout`, upload of the screenshots. Describe `make layout` under "Commands" in `CLAUDE.md`, and the fixtures and checks in `.claude/rules/testing.md`. The job is green in the PR.
+- [x] 3.2 CI job "Layout" in `ci.yml` with the actions pinned there: `playwright install --with-deps chromium` (brings Chinese and emoji fonts), `make layout`, upload of the screenshots. Describe `make layout` under "Commands" in `CLAUDE.md`, and the fixtures and checks in `.claude/rules/testing.md`. The job is green in the PR.
 
 ## 4. Pour (`web/src/templates/pour/`)
 

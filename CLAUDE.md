@@ -33,6 +33,7 @@ make setup        # install dependencies from the lockfiles, and the git hooks
 make check        # THE gate: format, lint, types, unit tests and unused code for both halves
 make lessons      # which checks failed most often, across all worktrees
 make wheel        # compile the frontend, build the wheel, check its contents
+make layout       # check layouts in a real browser without Mopidy, on port LAYOUT_PORT (6730); for UI work
 uv run pytest tests/test_web_path.py::test_the_page_is_served_at_the_root_by_default # one Python test
 pnpm -C web exec vitest run src/App.test.tsx -t "test name" # one frontend test
 uv run ruff check --fix && uv run ruff format && pnpm -C web format # fix style
@@ -72,7 +73,7 @@ pnpm -C web e2e   # Playwright against that Mopidy
 
 - `.python-version` selects Python 3.13, the oldest supported version. Let uv download it: a system Python often lacks the headers PyGObject needs.
 - Also needed: Node 24, `jq` for the Claude hooks, and the pnpm version pinned in `web/package.json`. pnpm refuses releases younger than one day.
-- Playwright uses `/usr/bin/chromium` when it exists. Otherwise run `pnpm -C web exec playwright install chromium` once.
+- Playwright uses `/usr/bin/chromium` when it exists (not in CI). Otherwise run `pnpm -C web exec playwright install chromium` once.
 - One dev Mopidy per git worktree: set `COMPOSE_PROJECT_NAME` and `MOPIDY_COFFEE_PORT` in the shell or in the gitignored `dev/mopidy/.env`. Use ports from 6700 up, because Chromium blocks 6697 (`ERR_UNSAFE_PORT`). The Vite proxy and Playwright follow the same port. Stop it with `docker compose -f dev/mopidy/compose.yaml down`.
 - Git hooks are shared by all worktrees of a clone.
 
