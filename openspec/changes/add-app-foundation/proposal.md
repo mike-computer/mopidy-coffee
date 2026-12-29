@@ -42,4 +42,5 @@ None. There are no main specs yet.
   - Mopidy 4.0.5: `mopidy.core` (`CoreProxy`, `CoreListener`, `CoreEvent`), `mopidy.audio.Audio`, `mopidy.config.String`, `mopidy.ext.Registry`
   - Pykka 4.6.0: `ThreadingActor`, `Future`, `ActorRegistry`
   - Tornado 6.6.2: `RequestHandler`, `StaticFileHandler`, `RedirectHandler`, `IOLoop`
-- **New dependencies** (web, both MIT, both without runtime dependencies, together under 3 kB gzipped in a test build): `zustand` 5.1.1 for the store and `valibot` 1.6.0 for parsing server messages. No new Python dependency.
+- **New dependencies** (web, both MIT, both without runtime dependencies, together under 3 kB gzipped in a test build): `zustand` 5.1.1 for the store and `valibot` 1.6.0 for parsing server messages.
+- **Declared dependency** (Python): `pykka >= 4.1`, the range Mopidy 4.0.5 itself requires. It is already installed with Mopidy, but the extension now imports it directly.

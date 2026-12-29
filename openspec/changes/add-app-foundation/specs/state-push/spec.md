@@ -67,7 +67,7 @@ Every queue entry and the current track SHALL have a non-empty title. Artists SH
 - **THEN** the snapshot has no current track, an empty queue, and `null` for volume and mute
 
 ### Requirement: The playback position stays correct without delaying Mopidy
-The system SHALL send the position as of the moment of sending. While clients are connected it SHALL compare the position with the audio output every 5 seconds and push it only when it is off by more than 1 second. Reading it SHALL NOT make core wait for a backend.
+The system SHALL send the position as of the moment of sending. While clients are connected it SHALL compare the position with the audio output every 5 seconds and push it only when it is more than 1 second off from what clients were told. Reading it SHALL NOT make core wait for a backend.
 
 #### Scenario: A late client gets the current position
 - **GIVEN** a track that has been playing for some time since the last event
@@ -83,6 +83,21 @@ The system SHALL send the position as of the moment of sending. While clients ar
 - **GIVEN** a track that plays without stalling
 - **WHEN** the position is compared
 - **THEN** clients get no update
+
+#### Scenario: Small drifts that add up are corrected
+- **GIVEN** a playing track whose audio falls 0.4 seconds further behind between comparisons
+- **WHEN** it has fallen more than 1 second behind what clients were told
+- **THEN** clients get an update with the real position
+
+#### Scenario: A failed position query does not move the position
+- **GIVEN** a track at 60 seconds and an audio output that reports 0 because it cannot answer
+- **WHEN** the position is compared without a playback event
+- **THEN** clients get no update and the position keeps running from 60 seconds
+
+#### Scenario: A restarted track starts at zero
+- **GIVEN** a track at 60 seconds
+- **WHEN** Mopidy reports a playback event and the audio output reports 0
+- **THEN** clients get an update with position 0
 
 #### Scenario: Reading the position does not wait for a busy backend
 - **GIVEN** the backend of the current track is busy with a slow search
@@ -109,8 +124,26 @@ The system SHALL answer a new client immediately from the last known state. Befo
 - **THEN** the client gets an update that says Mopidy is busy
 - **AND** later an update that says it is not
 
+### Requirement: Periodic reads never make core wait
+The system SHALL read playback, options and queue every 5 seconds while clients are connected. It SHALL NOT include the mixer, because core waits for the mixer, which may wait for the audio output. The mixer SHALL be read only after a mixer event, when the listener starts, on the first load, and when the number of clients rises from zero.
+
+#### Scenario: A stuck audio output does not make core wait
+- **GIVEN** a connected client, and a mixer and an audio output that have stopped answering
+- **WHEN** the periodic read runs
+- **THEN** the mixer is not asked and core answers other calls without delay
+
+#### Scenario: The first client gets the current volume
+- **GIVEN** no client is connected and the volume changed without an event
+- **WHEN** a client connects
+- **THEN** it gets the new volume, in its snapshot or in an update
+
+#### Scenario: A mixer that is always too slow is left alone
+- **GIVEN** a mixer that takes longer than 5 seconds for every answer
+- **WHEN** two reads that reached it have timed out
+- **THEN** volume and mute keep their last values, or are `null`, and the mixer is not asked again until the next reason to read it
+
 ### Requirement: State does not depend on the start order
-Mopidy starts the web server and the event listener separately. The pushed state SHALL be complete and live whichever starts first. While clients are connected, a missing or stopped listener SHALL delay changes by at most 10 seconds when Mopidy answers.
+Mopidy starts the web server and the event listener separately. The pushed state SHALL be complete and live whichever starts first. While clients are connected and Mopidy answers, a missing or stopped listener SHALL delay changes of playback, options and queue by at most 10 seconds.
 
 #### Scenario: State is live when the web server starts first
 - **GIVEN** the web server starts before the event listener, and the queue changes in between
@@ -124,7 +157,7 @@ Mopidy starts the web server and the event listener separately. The pushed state
 
 #### Scenario: Changes still arrive when the listener has stopped
 - **GIVEN** a connected client and an event listener that has stopped
-- **WHEN** the queue changes
+- **WHEN** playback, an option or the queue changes
 - **THEN** the client gets the change with the next periodic read
 
 #### Scenario: Events after the web server has stopped are harmless
@@ -133,15 +166,19 @@ Mopidy starts the web server and the event listener separately. The pushed state
 - **THEN** the listener keeps running and nothing is raised
 
 ### Requirement: A slow client costs bounded memory
-For each client the system SHALL keep at most one unsent message and a note of which sections changed since. A client that does not accept a message for 10 seconds SHALL be disconnected.
+For each client the system SHALL keep at most one unsent message and a note of which sections changed since. A client that does not accept a message for 30 seconds SHALL be disconnected.
 
 #### Scenario: A slow client gets only the latest state
 - **GIVEN** a client that has not finished reading a message
 - **WHEN** the queue changes 40 times before it reads on
 - **THEN** its next message contains the latest queue, once
 
+#### Scenario: A client on a slow connection is not cut off
+- **WHEN** a client needs 20 seconds to accept a message
+- **THEN** it stays connected and gets the latest state next
+
 #### Scenario: A client that stops reading is disconnected
-- **WHEN** a client does not accept a message for 10 seconds
+- **WHEN** a client does not accept a message for 30 seconds
 - **THEN** its connection is closed and nothing is kept for it
 - **AND** other clients got their messages without delay
 

@@ -48,7 +48,7 @@ The frontend SHALL advance the position by itself while playing, starting from t
 - **THEN** the queue component does not render again
 
 ### Requirement: The page always has one connection status
-The frontend SHALL offer exactly one status: `connecting` before the first connection, `waiting` when connected but Mopidy has not given any state, `live`, `busy` when Mopidy does not answer, and `reconnecting` when the connection has been lost for 2 seconds. The last known state SHALL stay available while reconnecting.
+The frontend SHALL offer exactly one status: `connecting` before the first snapshot, `waiting` after a snapshot without state, `live`, `busy` when Mopidy does not answer, and `reconnecting` when a visible page has had no working connection for 2 seconds. A connection SHALL count as working from its first snapshot. The last known state SHALL stay available while reconnecting.
 
 #### Scenario: The status follows the first connection
 - **WHEN** the page opens, connects while core is blocked, and then gets the complete state
@@ -70,11 +70,11 @@ The frontend SHALL offer exactly one status: `connecting` before the first conne
 - **THEN** the status never becomes `reconnecting`
 
 #### Scenario: A server that cannot be reached at first is shown as reconnecting
-- **WHEN** the page opens and gets no connection for 2 seconds
+- **WHEN** the page opens and gets no snapshot for 2 seconds, whether or not the server accepted the connection
 - **THEN** the status is `reconnecting` and there is no player state
 
 ### Requirement: The connection recovers by itself
-The frontend SHALL reconnect after every loss, waiting 1 second at first and up to 10 seconds after repeated failures. It SHALL treat 35 seconds without a message as a loss, and reconnect immediately when the device comes back online.
+The frontend SHALL reconnect after every loss, waiting 1 second at first and up to 10 seconds after repeated failures. It SHALL treat 35 seconds without a message as a loss, and SHALL replace the connection immediately when the device comes back online.
 
 #### Scenario: Repeated failures are retried ever more slowly
 - **WHEN** connecting fails repeatedly
@@ -95,6 +95,11 @@ The frontend SHALL reconnect after every loss, waiting 1 second at first and up 
 - **WHEN** the browser reports that it is online
 - **THEN** a new connection is opened at once
 
+#### Scenario: Coming back online replaces a connection that still seems open
+- **GIVEN** a visible page whose connection has not reported an error
+- **WHEN** the browser reports that it is online
+- **THEN** that connection is closed and a new one is opened at once
+
 #### Scenario: An unreadable message is treated as a lost connection
 - **WHEN** a message arrives that does not have the expected shape
 - **THEN** it is reported in the console, the state is unchanged, and the frontend reconnects after the pause
@@ -111,13 +116,23 @@ Browsers allow six HTTP/1.1 connections per host across all tabs. The frontend S
 - **WHEN** it becomes visible
 - **THEN** a new connection is opened immediately, and the last state is shown until its snapshot arrives
 
+#### Scenario: A page that becomes visible keeps its status at first
+- **GIVEN** a page that was hidden for a minute while its status was `live`
+- **WHEN** it becomes visible and its snapshot takes 3 seconds
+- **THEN** the status stays `live` for 2 seconds, then is `reconnecting`, and is `live` again with the snapshot
+
 ### Requirement: The page and the server run the same version
-Each snapshot SHALL contain the server's version. When it differs from the version of the first snapshot, the frontend SHALL reload the page.
+Each snapshot SHALL contain the server's version. When it differs from the version of the first snapshot, the frontend SHALL reload the page. It SHALL compare the versions before it reads anything else in the snapshot.
 
 #### Scenario: A page that is open during an upgrade reloads
 - **GIVEN** a page that got its first snapshot from version 0.1.0
 - **WHEN** a snapshot from version 0.2.0 arrives
 - **THEN** the page reloads once
+
+#### Scenario: A page reloads when the new version's snapshot is unreadable
+- **GIVEN** a page that got its first snapshot from version 0.1.0
+- **WHEN** a snapshot from version 0.2.0 arrives whose state has another shape
+- **THEN** the page reloads once and does not try to reconnect
 
 #### Scenario: A reconnect to the same version does not reload
 - **WHEN** a snapshot with the same version arrives
@@ -159,6 +174,10 @@ Until templates exist, the page SHALL show as plain text the connection status, 
 - **GIVEN** a track is playing and three songs are queued
 - **WHEN** the page is live
 - **THEN** it shows the track's title and artists, the position and "3 songs in the queue"
+
+#### Scenario: The placeholder page is accessible in every status
+- **WHEN** the page is shown in each of the five statuses
+- **THEN** the automated accessibility check finds no violations
 
 #### Scenario: The placeholder page explains missing state
 - **WHEN** the status is `connecting`, `waiting`, `busy` or `reconnecting`

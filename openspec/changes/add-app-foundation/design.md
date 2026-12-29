@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for the motivation. The blocking facts and rules under "Architecture" in `CLAUDE.md` are binding, as are `.claude/rules/*.md` from `change/add-quality-standards`. Where `CLAUDE.md` says `/coffee/api`, read `<path>/api`.
+See proposal.md for the motivation. The blocking facts and rules under "Architecture" in `CLAUDE.md` are binding, as are `.claude/rules/*.md` and the lint rules that enforce them. There is one deliberate exception, the playback position (decision 3); task 6.2 adds it to `CLAUDE.md`.
 
 ### Evidence
 
@@ -31,6 +31,9 @@ Read in the installed source (Mopidy 4.0.5, Pykka 4.6.0, Tornado 6.6.2, Vite fro
 | E19 | Vite's string shorthand for proxies sets `changeOrigin: true`, so `Host` differs from `Origin`. The object form keeps them equal. With `base: "./"`, `index.html` and dynamic imports are relative | See decision 1 |
 | E20 | With eight open WebSockets in one Chromium a POST still answered. A WebSocket through nginx with default settings failed | Input for decision 4 |
 
+| E21 | `core.mixer.get_volume()` and `get_mute()` wait inside core for the mixer actor, and Mopidy's software mixer waits for the audio actor. With a mixer blocked for 1.5 s, a following `get_state()` took 1.50 s | The mixer is not part of the periodic read (decision 3) |
+| E22 | Ruff's `ASYNC109` rejects an async function with a parameter named `timeout`, and `TID251` bans `pykka` outside `bridge.py` and `frontend.py`. A generic alias exported by `bridge.py` passes ruff, and ty infers the results through it | Signatures in decision 2 |
+
 ## Goals / Non-Goals
 
 **Goals:** the smallest set of parts on which playback, mixer, queue, search and templates can build without inventing their own waiting, pushing, error or connection handling.
@@ -46,7 +49,7 @@ Later changes MUST use these instead of writing their own.
 | Module | Contents |
 | --- | --- |
 | `webpath.py` | `normalize_web_path(value: str) -> str`: returns `/`, or a path with a leading and no trailing slash. Raises `ValueError` |
-| `bridge.py` | `ActorLane`, `MopidyTimeout`, `find_audio()`. The only module that touches Pykka futures or looks up actors |
+| `bridge.py` | `ActorLane`, `MopidyTimeout`, `MopidyFuture`, `find_audio()`. The only module that waits on Pykka futures or looks up actors |
 | `state.py` | Pure functions from Mopidy models to the JSON of each section; the frozen dataclass `Playback` with its position arithmetic |
 | `hub.py` | `StateHub` (cached state, refresh, periodic read) and `Subscription` (one per client). Lives on the IOLoop only |
 | `frontend.py` | `CoffeeFrontend(pykka.ThreadingActor, CoreListener)` |
@@ -58,7 +61,7 @@ Later changes MUST use these instead of writing their own.
 | File | Contents |
 | --- | --- |
 | `api/messages.ts` | Valibot schemas and the types inferred from them |
-| `api/events.ts` | `openEvents({ onMessage, onLost }): () => void`, one `EventSource`, parsed messages, no policy |
+| `api/events.ts` | `openEvents({ onVersion, onMessage, onLost }): () => void`, one `EventSource`, parsed messages, no policy |
 | `api/commands.ts` | `postCommand(path, body): Promise<CommandResult>` |
 | `core/store.ts` | The store, `applyMessage`, `useAppState(selector)`, `useAppStatus()` |
 | `core/connection.ts` | `startConnection({ reload }?): () => void`: reconnect, watchdog, visibility |
@@ -111,16 +114,20 @@ This relies on how Mopidy concatenates strings, which is not documented. It is t
 ### 2. Bridge: one lane per actor
 
 ```python
+type MopidyFuture[T] = pykka.Future[T]
+
 class ActorLane:
     def __init__(self, name: str) -> None: ...      # ThreadPoolExecutor(max_workers=1)
-    async def call[T](self, send: Callable[[], pykka.Future[T]], *, timeout: float) -> T: ...
+    async def call[T](self, send: Callable[[], MopidyFuture[T]], max_wait: float) -> T: ...
 ```
+
+`api.py` and `hub.py` use `MopidyFuture` in their types, because ruff bans `pykka` there, also under `TYPE_CHECKING`. The parameter is called `max_wait` because of `ASYNC109` (E22).
 
 `send` runs in the lane's thread, sends one message (or several, combined with `Future.join`) and the thread waits with `.get()`. The coroutine waits with `asyncio.wait_for`. On expiry it raises `MopidyTimeout(sent=not future.cancel())`, and on cancellation it also calls `future.cancel()`.
 
 | Question | Guarantee |
 | --- | --- |
-| Timeouts | Measured from `call()` to its return, including the time spent queued. `timeout` has no default, so each caller chooses |
+| Timeouts | Measured from `call()` to its return, including the time spent queued. `max_wait` has no default, so each caller chooses |
 | A future still running after its timeout | The lane's thread keeps waiting for it and discards the answer. The next call is sent after that |
 | Threads a stuck actor can occupy | One: core, the audio actor and, later, one per backend |
 | Withdrawing | Cancelling the awaiting task or timing out before the call was sent means the actor never sees it |
@@ -155,11 +162,14 @@ One thread is enough because an actor handles one message at a time. It also pro
 
 - **Refresh loop.** While sections are dirty: take one, read it, compare it, push it if it changed. A section marked again during its read is read again, so a change between two getters is always corrected: core sends its event after the change. The version is read *before* the tracks, so a change in between leads to one extra read and never to a stale queue.
 - **Bursts** need no debouncing: everything that happens during one read is covered by the next.
-- **Periodic read.** While at least one client is connected, all sections are marked every 5 seconds, and once when the first client connects. This single mechanism corrects the position after buffering, notices that core does not answer, and replaces a stopped listener. The queue is only transferred when its version changed.
-- **Busy.** When a read times out, the section stays dirty, `busy` becomes true and the loop tries again. The retry waits in the lane and is withdrawn if it times out too, so nothing piles up in core. The first successful read ends `busy`.
+- **Periodic read.** While at least one client is connected, playback, options and queue are marked every 5 seconds. This single mechanism corrects the position after buffering, notices that core does not answer, and replaces a stopped listener. It cannot block core: these getters only return values from core's memory, and the position is read outside core. The queue is only transferred when its version changed.
+- **The mixer is not in the periodic read**, because core waits for it (E21): polling it while the audio output hangs would block core for everyone. It is read after `volume_changed` or `mute_changed`, when the listener starts, on the first load, and when the number of clients rises from zero.
+- **What remains of that risk.** Those few reads can still block core while the mixer hangs. The likeliest case is a single phone that is woken at that moment. Any other Mopidy client that shows the volume does the same. To keep it from repeating, only two reads that were *sent* and timed out are allowed per reason to read; then the last values stay, or `null`. Reads that were withdrawn before they were sent do not count, so a core that is busy with something else does not use them up. The price: without the listener, volume changes made elsewhere are not seen until a client connects as the first one.
+- **Busy.** When a read from core times out, the section stays dirty (for the mixer see above), `busy` becomes true and the loop tries again. The retry waits in the lane and is withdrawn if it times out too, so nothing piles up in core. The first successful read ends `busy`.
 - **Other errors** in a read are logged once at `error` until a read of that section succeeds again; the section is retried with the next event or periodic read.
 - **First load** starts with an IOLoop callback added in the factory. Once all four sections are known, every client gets a snapshot.
-- **Position.** `Playback` stores the position and `time.monotonic()` of the sample. Messages contain the position at the moment of sending: sample plus elapsed time while playing, at most the track's length. A new sample counts as a change only if another field changed or it differs by more than 1 second from the expected position. If the audio actor is missing or does not answer, the expected position is kept; for a new track that is 0.
+- **Position.** `Playback` stores the position and `time.monotonic()` of the sample. Messages contain the position at the moment of sending: sample plus elapsed time while playing, at most the track's length. A new sample replaces the stored one only if another field changed or it differs by more than 1 second from the expected position, and then it is pushed. Otherwise it is **discarded**. The stored sample is therefore always what clients were told, and small drifts add up until they are corrected. If the audio actor is missing or does not answer, the expected position is kept; for a new track that is 0.
+- **Position 0** can also mean that the query failed (E2). When the expected position is above 1 second, a sample of 0 is ignored, unless the read was caused by a playback event or by the listener's start, or the track or the playback state changed. The hub therefore remembers with each marked section whether an event caused it. If a query fails right after an event, the next periodic read corrects it.
 
 *Alternatives:* applying event data directly saves a read, but the options event has none (E5), and mixing event data with reads creates ordering problems. Sending queue deltas saves bandwidth for very long queues, but needs sequence numbers and repair on both sides; see E15 for the cost of not doing it. Polling core for the position is ruled out by E1. `CLAUDE.md` says playback goes through core; asking the audio actor for the position is a **deliberate exception**, for reading only. A backend that overrides `get_time_position` without using Mopidy's audio would show a wrong position. mopidy-youtube 4.0.4, mopidy-spotify 5.0.1 and mopidy-local 4.0.1 do not override it.
 
@@ -208,9 +218,13 @@ Response headers: `Content-Type: text/event-stream`, `Cache-Control: no-store`, 
 
 ### 6. Slow and dead clients
 
-`Subscription` holds a set of pending section names, a flag for a pending snapshot, and an `asyncio.Event`. `EventsHandler.get` loops: wait for the event or 15 seconds; build one message from the **current** state (or a ping); `write`; `await asyncio.wait_for(self.flush(), 10)`. On a timeout it calls `self.request.connection.close()`. `on_connection_close` wakes the loop so that it ends, and `finally` unsubscribes.
+`Subscription` holds a set of pending section names, a flag for a pending snapshot, and an `asyncio.Event`. `EventsHandler.get` loops: wait for the event or 15 seconds; build one message from the **current** state (or a ping); `write`; `await asyncio.wait_for(self.flush(), 30)`. On a timeout it calls `self.request.connection.close()`. `on_connection_close` wakes the loop so that it ends, and `finally` unsubscribes.
 
-A client therefore costs at most one message in Tornado's buffer plus a few names. The queue's JSON text is shared by all clients. *Alternative:* a bounded queue of messages per client needs a rule for overflow, and would send values that are already outdated.
+A client therefore costs at most one message in Tornado's buffer plus a few names. The queue's JSON text is shared by all clients.
+
+The limit is 30 seconds because a shorter one cuts off slow phones: each reconnect would start with the same large snapshot and fail again. A snapshot sent within 30 seconds arrives before the browser's 35-second watchdog, which starts when the connection is opened. An update that starts after a quiet period can still exceed it, but that costs one reconnect and not a loop. With the largest possible queue (2.1 MiB) a phone needs about 60 KiB/s.
+
+*Alternative:* a bounded queue of messages per client needs a rule for overflow, and would send values that are already outdated.
 
 ### 7. How the web app and the listener find each other
 
@@ -231,7 +245,7 @@ A client therefore costs at most one message in Tornado's buffer plus a few name
 class CommandHandler(ApiHandler):
     def initialize(self, *, core: CoreProxy, core_lane: ActorLane, allowed_origins: frozenset[str]) -> None: ...
     def read_body(self) -> dict[str, Any]: ...
-    async def run_command[T](self, send: Callable[[CoreProxy], pykka.Future[T]], *, timeout: float = 15) -> T: ...
+    async def run_command[T](self, send: Callable[[CoreProxy], MopidyFuture[T]], max_wait: float = 15) -> T: ...
 ```
 
 A later command is a subclass with a `post` method that validates `read_body()`, awaits `run_command(...)` and calls `set_status(204)`. The hub and the handlers share one core lane.
@@ -280,6 +294,7 @@ type CommandState =
 
 - One store per page, created in `store.ts`. Tests and the contract tests of `add-templates` use `store.setState(...)` and `store.getInitialState()`.
 - Selectors must return an existing part of the state, never a new object.
+- `connection` becomes `open` with the first snapshot of a connection, not when the browser reports it as open: a frozen event loop still accepts connections.
 - `useAppStatus()` derives the one status: `connection` if it is not `open`; otherwise `waiting` without a player, `busy`, or `live`.
 
 *Alternative:* about 20 lines around `useSyncExternalStore`. It would save about 1 kB, and we would have to test and maintain the subtle part ourselves, while search, undo and shortcuts will all build on it. *Alternative:* React context re-renders all its users on every change.
@@ -293,11 +308,13 @@ type CommandState =
 | Constant | Value | Reason |
 | --- | --- | --- |
 | Pause before a retry | 1, 2, 4, 8, 10, 10 … s, times a random factor from 0.5 to 1 | Phones do not all return at once after a restart |
-| Lost for this long before `reconnecting` | 2 s | Waking a phone does not flash a warning |
+| No working connection for this long, on a visible page, before `reconnecting` | 2 s | Waking a phone does not flash a warning |
 | Silence before replacing a connection | 35 s, starting when it is opened | Two pings and some slack |
 | Command timeout in the browser | 20 s | Later than the server's 15 s, so its more precise answer wins |
 
-- `visibilitychange` to hidden closes the stream and stops all timers. Becoming visible, `pageshow` with `persisted`, and `online` connect at once with the pause reset; they do nothing if a connection is open or the page is hidden.
+- `visibilitychange` to hidden closes the stream, stops all timers and leaves `connection` as it is. Becoming visible, or `pageshow` with `persisted`, connects at once with the pause reset and starts the 2-second timer; both do nothing if a connection exists already.
+- `online` on a visible page always replaces the connection, also one that seems open: after a change of network the old one is usually dead without an error, and the watchdog would take 35 seconds to notice.
+- **Versions first.** `api/events.ts` parses each message in two steps. A small schema reads `type` and, for snapshots, `version`. `openEvents({ onVersion, onMessage, onLost })` calls `onVersion(version)` before it validates the rest and stops if that returns `false`. `connection.ts` returns `false` and reloads when the version is not the first one it saw. This way an old page can leave a newer server whose state it cannot read. Later versions must keep `type` and `version` as they are. What remains: a page loaded just before an upgrade that has not received any snapshot yet cannot know that it is old. It keeps showing `reconnecting` until the user reloads.
 - The pause is reset by a snapshot, not by `open`, so a server that accepts and then fails is not hammered.
 - `EventSource` errors: always close it and use our own pause (E12).
 - `startConnection` is called once in `main.tsx`, not in an effect. `reload` is a parameter because jsdom cannot replace `location.reload`. jsdom also has no `EventSource`, so tests use one shared fake in `web/src/test/fake-event-source.ts`.
@@ -315,7 +332,7 @@ type CommandState =
 
 ### 12. Placeholder page
 
-No template is shipped yet and this change has no visual design, so the Impeccable process starts with `add-templates`, which replaces this page. One column of text in the browser's default font with `p-4`, the same at 360 px and on desktop; long titles wrap.
+No template is shipped yet and this change has no visual design, so the Impeccable process starts with `add-templates`, which replaces this page. One column of text in the browser's default font with `p-4`, the same at 360 px and on desktop. Long titles wrap, also those without spaces (`wrap-anywhere`).
 
 | Part | Content |
 | --- | --- |
@@ -330,11 +347,12 @@ Without state, only the heading and the status are shown. While `busy` or `recon
 
 | Wait | Thread | Limit for the caller | Cannot stall |
 | --- | --- | --- | --- |
-| State reads | core lane | 5 s | The IOLoop, which awaits; core, because these getters only read memory, except the mixer's, which ask the mixer actor as every Mopidy client does |
+| Reads of playback, options and queue | core lane | 5 s | The IOLoop, which awaits; core, because these getters only read its memory |
+| Reads of the mixer | core lane | 5 s | The IOLoop. **Core does wait** for the mixer here, so these reads are rare and limited (decision 3) |
 | Position | audio lane | 1 s | Core and backends, which are not involved |
 | Commands | core lane | 15 s | The IOLoop; other commands wait as they would in core's mailbox |
 | Queue encoding | asyncio's default thread pool | none needed: no Mopidy call | The IOLoop |
-| Sending to a client | none: `await flush()` | 10 s | Other clients, which have their own handler |
+| Sending to a client | none: `await flush()` | 30 s | Other clients, which have their own handler |
 
 ## Failure modes
 
@@ -344,25 +362,28 @@ Without state, only the heading and the status are shown. While `busy` or `recon
 | Backend failing | Core catches it or the command gets 502; the control shows `failed` |
 | Backend missing | The queue still shows its tracks. Playing one fails inside core, and the state stays correct |
 | Operation not supported (no mixer) | Volume and mute are `null` |
-| Audio actor missing or stuck | The position continues from the last sample; everything else works |
-| Mixer slow | Core waits for it, as with every client. Reads time out, clients see `busy` |
+| Audio actor missing | The position continues from the last sample; everything else works |
+| Audio actor stuck | The same, and the periodic read keeps working. A mixer read at that moment blocks core until audio answers, at most twice per reason to read; clients see `busy` |
+| Position query fails | A 0 without a playback event is ignored |
+| Mixer slow | A read makes core wait for that long. After 5 s clients see `busy`; after two timed-out reads volume and mute keep their last values or `null` |
 | Core busy | Decision 11 |
 | Core stopped | Reads fail with `ActorDeadError`, logged once. Mopidy is shutting down; clients reconnect |
 | IOLoop blocked by another extension | Decision 11 |
 | Client disconnects during a command | The command is carried out |
 | Client disconnects during a stream | The handler ends and the subscription is removed |
-| Client stops reading | One buffered message, disconnected after 10 s |
+| Client stops reading | One buffered message, disconnected after 30 s |
 | Push connection lost | `reconnecting` after 2 s, last state visible, snapshot on return |
 | Phone sleeps and wakes | The stream closes when the page is hidden; an immediate reconnect shows the last state meanwhile |
 | Mopidy restarts | Retries, then a snapshot from the new process; a page reload if the version differs |
 | Proxy answers 502 | Our own retry |
-| Listener starts late, stops or fails | Full read on its start; otherwise changes arrive with the periodic read |
+| Listener starts late, stops or fails | Full read on its start; otherwise playback, options and queue arrive with the periodic read, volume and mute when a client connects as the first one |
 | Concurrent sessions | All get the same sections. Commands run in the order of arrival, and the last one wins |
 | Many events at once | Merged into the next read |
 | Empty results | Empty queue, no track: valid state |
 | Partial results (missing metadata) | Fallback title, `null` for the rest |
 | First load partly done | Clients get no partial state; `waiting` until all sections are known |
-| Unreadable message | Logged in the console, treated as a lost connection |
+| Unreadable message, same version | Logged in the console, treated as a lost connection |
+| Unreadable snapshot from a newer version | The page reloads |
 | Invalid `coffee/path` | Mopidy logs the reason and disables the extension |
 | Mopidy changes how it builds routes | The tests against the real `HttpFrontend` fail |
 
@@ -372,7 +393,7 @@ Without state, only the heading and the status are shown. While `busy` or `recon
 - [Taking `/` by default surprises people who use another default web client] → README and changelog name the one-line way back.
 - [A very long queue is sent whole after each change] → Slow clients skip intermediate versions. Deltas can be added later without changing the store.
 - [An actor that dies from `SystemExit` never answers its current message, so a lane thread could delay the exit of Mopidy] → Accepted. Pykka stops all actors in that case, and Mopidy itself waits for stuck actors in the same way.
-- [Every periodic read asks the mixer] → Two cheap calls every 5 s, only while a page is visible.
+- [A mixer read while the mixer or the audio output hangs blocks core] → Not in the periodic read, and limited to two attempts per reason to read.
 
 ## Migration Plan
 
