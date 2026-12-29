@@ -132,7 +132,7 @@ Mopidy 4 moved most modules to private paths (`mopidy/core/_library.py`, `mopidy
 
 - Coding standards are in `.claude/rules/`: `python.md`, `web.md` and `testing.md`. They load by themselves for matching files; read them explicitly when you work in another worktree. Strictness is medium on purpose: add a rule only when it catches real bugs.
 - `.claude/rules/lessons.md` lists mistakes already made here. When a mistake could happen again, record it in the PR that fixes it: a lint rule or test if one can catch it, otherwise a line in that file. `make lessons` shows which failures keep coming back.
-- Tools enforce part of the standards: ruff bans Pykka and `mopidy.backend` outside `src/mopidy_coffee/bridge.py`; `tests/test_architecture.py` finds `core.library` and private Mopidy modules everywhere in `src/`; ESLint checks accessibility, Tailwind classes that do not work, and tests. pytest stops with a stack dump when a test hangs for 20 s.
+- Tools enforce part of the standards: only `src/mopidy_coffee/bridge.py` may use `mopidy.backend`, and only it and `frontend.py` (the `CoreListener` actor) may use Pykka; `core.library` and private Mopidy modules are banned in all of `src/` (ruff and `tests/test_architecture.py`); ESLint checks accessibility, Tailwind classes that do not work, and tests. pytest stops with a stack dump when a test hangs for 20 s.
 - Claude hooks run `make check` when the main session or an `implementer` finishes, and require a `LESSONS:` line from `implementer` and `code-reviewer`. A subagent is sent back at most once, and never when it reports `BLOCKED:`.
 
 ## Multi-agent workflow

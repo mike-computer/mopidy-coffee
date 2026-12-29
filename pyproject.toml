@@ -96,12 +96,15 @@ select = [
 [tool.ruff.lint.per-file-ignores]
 # The only module that may wait on Mopidy; tests build fake backends and actors.
 "src/mopidy_coffee/bridge.py" = ["TID251"]
+# The CoreListener actor needs Pykka. Ruff cannot lift a single ban, so
+# tests/test_architecture.py still keeps mopidy.backend out of it.
+"src/mopidy_coffee/frontend.py" = ["TID251"]
 "tests/*" = ["TID251"]
 
-# tests/test_architecture.py covers what a ban by name cannot: any other private
-# Mopidy module, and calls such as `core.library.search()`.
+# tests/test_architecture.py covers what this cannot: any other private Mopidy
+# module, and calls such as `core.library.search()`.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"pykka".msg = "Only mopidy_coffee.bridge may touch Pykka; await the bridge instead."
+"pykka".msg = "Only mopidy_coffee.bridge and the actor in frontend may use Pykka; await the bridge instead."
 "mopidy.backend".msg = "Only mopidy_coffee.bridge may touch backends; await the bridge instead."
 "mopidy._app".msg = "Private Mopidy module; import from the public packages."
 "mopidy._exts".msg = "Private Mopidy module; import from the public packages."
@@ -132,9 +135,24 @@ ignore_names = [
     "get_default_config",
     "get_config_schema",
     "setup",
+    # Called by Mopidy's CoreListener and by Pykka
+    "on_event",
+    "on_start",
+    "on_stop",
+    "on_failure",
+    "track_playback_*",
+    "playback_state_changed",
+    "tracklist_changed",
+    "playlists_loaded",
+    "playlist_changed",
+    "playlist_deleted",
+    "options_changed",
+    "volume_changed",
+    "mute_changed",
+    "seeked",
+    "stream_title_changed",
     # Called by Tornado
     "get",
-    "_forget_the_calling_repository",
     "get_app",
     "set_default_headers",
     "set_extra_headers",
