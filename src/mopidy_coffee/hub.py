@@ -147,6 +147,10 @@ class StateHub:
 
     # Clients
 
+    @property
+    def client_count(self) -> int:
+        return len(self._subscriptions)
+
     def subscribe(self) -> Subscription:
         subscription = Subscription(self)
         if not self._subscriptions:

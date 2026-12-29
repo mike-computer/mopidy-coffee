@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import socket
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from email.message import Message
@@ -18,6 +19,8 @@ from tornado.web import RequestHandler
 
 from mopidy_coffee import Extension, web
 
+from .fakes import LIMIT
+
 
 class Response(NamedTuple):
     status: int
@@ -26,6 +29,43 @@ class Response(NamedTuple):
 
     def json(self) -> Any:
         return json.loads(self.body)
+
+
+class EventStream:
+    """A client of `api/events`, reading one message at a time."""
+
+    def __init__(self, port: int, path: str, receive_buffer: int | None) -> None:
+        self._socket = socket.socket()
+        self._socket.settimeout(LIMIT)
+        if receive_buffer:
+            self._socket.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, receive_buffer)
+        self._socket.connect(("127.0.0.1", port))
+        connection = http.client.HTTPConnection("127.0.0.1", port)
+        connection.sock = self._socket
+        connection.request("GET", path)
+        self.response = connection.getresponse()
+
+    def next(self) -> dict[str, Any]:
+        line = self.response.readline()
+        assert line.startswith(b"data: "), f"not a message: {line[:100]!r}"
+        assert self.response.readline() == b"\n"
+        return json.loads(line.removeprefix(b"data: "))
+
+    def until(self, name: str) -> dict[str, Any]:
+        """The next message that contains the named section."""
+        while name not in (message := self.next()):
+            pass
+        return message
+
+    def state(self) -> dict[str, Any]:
+        """The state of the next complete snapshot."""
+        while not (state := self.until("state")["state"]):
+            pass
+        return state
+
+    def close(self) -> None:
+        self.response.close()
+        self._socket.close()
 
 
 class Server(NamedTuple):
@@ -48,6 +88,16 @@ class Server(NamedTuple):
 
     def get(self, path: str, headers: Mapping[str, str] | None = None) -> Response:
         return self.request("GET", path, headers)
+
+    @contextmanager
+    def events(
+        self, path: str = "/api/events", receive_buffer: int | None = None
+    ) -> Generator[EventStream]:
+        stream = EventStream(self.port, path, receive_buffer)
+        try:
+            yield stream
+        finally:
+            stream.close()
 
     def follow(self, path: str) -> Response:
         """Get a path the way a browser does, following redirects."""

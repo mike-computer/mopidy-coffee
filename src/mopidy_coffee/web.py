@@ -4,19 +4,17 @@ from typing import Any
 
 from mopidy.config import Config
 from mopidy.core import CoreProxy
+from tornado.ioloop import IOLoop
 from tornado.web import RedirectHandler, RequestHandler, StaticFileHandler
 
-from . import __version__
+from .api import EventsHandler, VersionHandler
+from .bridge import ActorLane
+from .hub import StateHub
 
 # Built from web/ by `make build-web`; gitignored, but shipped in the wheel.
 STATIC_DIR = Path(__file__).parent / "static"
 
 type Route = tuple[str, type[RequestHandler], dict[str, Any]]
-
-
-class VersionHandler(RequestHandler):
-    def get(self) -> None:
-        self.write({"version": __version__})
 
 
 class FrontendHandler(StaticFileHandler):
@@ -41,14 +39,18 @@ def absolute_rule(pattern: str) -> str:
     return rf"(?!)|{pattern}"
 
 
-def make_routes(config: Config, _core: CoreProxy) -> list[Route]:
+def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     path = config["coffee"]["path"]
     base = "" if path == "/" else re.escape(path)
+    hub = StateHub(core, ActorLane("core"))
+    # Mopidy calls this in the web server's thread, before its loop runs.
+    IOLoop.current().add_callback(hub.start)
     static = {"path": str(STATIC_DIR), "default_filename": "index.html"}
     # Never a catch-all: at "/" it would hide Mopidy and every other web client.
     routes: list[Route] = [
         (absolute_rule(base + r"/(|assets/.*)"), FrontendHandler, static),
         (absolute_rule(base + r"/api/version"), VersionHandler, {}),
+        (absolute_rule(base + r"/api/events"), EventsHandler, {"hub": hub}),
     ]
     if path == "/coffee":
         return routes  # Mopidy itself redirects "/coffee" to "/coffee/".
