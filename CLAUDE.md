@@ -16,31 +16,57 @@ Everyone who can open the page has full control. Keep it simple: no accounts, ro
 
 The conventions here were distilled from the sibling `mopidy-mcp` repo. Do not read that repo again; this file is self-contained.
 
-## Status
-
-Nothing is scaffolded yet, so the layout and commands below are targets for the `bootstrap` change. Once `bootstrap` lands, correct whatever differs and delete this section.
-
 ## Language
 
 All repository content is in **English**: docs, specs, code comments, test names, commit messages. The UI is English only too, with no i18n layer. Chat with the user in the language they use.
 
 ## Stack
 
-- **Extension**: Python >= 3.13, Mopidy >= 4 only. Start from the official template (`copier copy gh:mopidy/mopidy-ext-template`): setuptools-scm, `src/` layout, ruff with `select = ["ALL"]`, ty, pytest. Use uv. Names: dist `mopidy-coffee`, package `mopidy_coffee`, config section and URL prefix `coffee`.
-- **Frontend**: React 19, Vite, TypeScript (strict), Tailwind 4 in `web/`; vitest for units, Playwright for end-to-end; pnpm, Prettier, type-aware ESLint (`strictTypeChecked`). Keep TypeScript on 6.0.x: typescript-eslint 8.79 does not accept newer versions.
-- `web/` builds into `src/mopidy_coffee/static/`, which is gitignored but must ship in the wheel, because users install with pip and have no Node. The template's `package-data` covers only `*.conf`, so extend it and have CI check the contents of the built wheel.
+- **Extension**: Python >= 3.13, Mopidy >= 4 only. Based on the official template (`gh:mopidy/mopidy-ext-template`): setuptools-scm, `src/` layout, ruff with a curated set of bug-finding rules, ty, pytest. Use uv. Names: dist `mopidy-coffee`, package `mopidy_coffee`, config section and URL prefix `coffee`.
+- **Frontend**: React 19, Vite, TypeScript (strict), Tailwind 4 in `web/`; vitest for units, Playwright for end-to-end; pnpm, Prettier, type-aware ESLint (`recommendedTypeChecked`). Keep TypeScript on 6.0.x: typescript-eslint 8.79 does not accept newer versions.
+- `web/` builds into `src/mopidy_coffee/static/`, which is gitignored but must ship in the wheel, because users install with pip and have no Node. `make wheel` builds it both ways (through the sdist and directly) and fails when the frontend is missing; CI runs it.
 
 ## Commands
 
 ```bash
-make check        # THE gate: format, lint, types and unit tests for both halves
-uv run pytest tests/test_search.py::test_name           # one Python test
-pnpm -C web vitest run src/foo.test.ts -t "test name"   # one frontend test
-pnpm -C web dev   # Vite dev server, proxying /coffee/api to the dev Mopidy
-docker compose -f dev/mopidy/compose.yaml up -d --build # real Mopidy 4 with this extension
+make setup        # install dependencies from the lockfiles, and the git hooks
+make check        # THE gate: format, lint, types, unit tests and unused code for both halves
+make wheel        # compile the frontend, build the wheel, check its contents
+uv run pytest tests/test_web.py::WebAppTest::test_root_serves_the_built_frontend # one Python test
+pnpm -C web exec vitest run src/App.test.tsx -t "test name" # one frontend test
+uv run ruff check --fix && uv run ruff format && pnpm -C web format # fix style
+docker compose -f dev/mopidy/compose.yaml up -d --build --wait # real Mopidy 4 with this checkout, on port 6690
+pnpm -C web dev   # Vite dev server, proxying /coffee/api to that Mopidy
+pnpm -C web e2e   # Playwright against that Mopidy
 ```
 
-`import mopidy.core` (and `mopidy.backend` users that pull in audio) needs PyGObject and GStreamer, which pip alone does not provide. Mopidy's own CI runs in the `ghcr.io/mopidy/ci` container.
+`make check` runs its parts in parallel and prints the output of those that failed; the list is in `scripts/check.py`. Coverage must stay above 75% in both halves.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `src/mopidy_coffee/` | The extension: `__init__.py` registers it, `web.py` holds the routes |
+| `tests/` | pytest |
+| `web/src/`, `web/e2e/` | Frontend with its vitest tests beside the code; Playwright specs |
+| `web/eslint.config.js` | Lint, including the import boundaries for `src/templates/<name>`, `src/core` and `src/api` |
+| `scripts/` | Behind `make check`, `make wheel` and the commit message hook |
+| `dev/mopidy/` | Docker Compose dev Mopidy: YouTube, test tones in `file:///music`, no real audio output |
+| `.claude/settings.json`, `.claude/hooks/` | Format edited files; run `make check` before finishing |
+
+## Environment
+
+- `import mopidy.core` (and `mopidy.backend` users that pull in audio) needs PyGObject and GStreamer. `uv sync` compiles PyGObject, so install these first (names from Debian 13 and Ubuntu 26.04):
+
+  ```bash
+  sudo apt-get install build-essential pkg-config libcairo2-dev libgirepository-2.0-dev gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0
+  ```
+
+- `.python-version` selects Python 3.13, the oldest supported version. Let uv download it: a system Python often lacks the headers PyGObject needs.
+- Also needed: Node 24, `jq` for the Claude hooks, and the pnpm version pinned in `web/package.json`. pnpm refuses releases younger than one day.
+- Playwright uses `/usr/bin/chromium` when it exists.
+- One dev Mopidy per git worktree: set `COMPOSE_PROJECT_NAME` and `MOPIDY_COFFEE_PORT` in the shell or in the gitignored `dev/mopidy/.env`. The Vite proxy and Playwright follow the same port. Stop it with `docker compose -f dev/mopidy/compose.yaml down`.
+- Git hooks are shared by all worktrees of a clone.
 
 ## Architecture
 
