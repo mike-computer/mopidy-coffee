@@ -16,8 +16,14 @@ from tornado.iostream import StreamClosedError
 
 from .api import ApiError, StreamHandler
 from .links import is_web_address, to_uri
-from .results import Answer, fold, make_rows, make_search_rows
-from .search import Question, can_open_artist, can_open_uri, clean
+from .results import Answer, make_rows, make_search_rows
+from .search import (
+    Question,
+    can_open_artist,
+    can_open_uri,
+    clean,
+    is_searchable,
+)
 from .sources import Source, Sources, find_owner
 from .state import Json, encode
 
@@ -181,7 +187,7 @@ class SearchHandler(SourceStreamHandler):
         key = (read_text(body, "session", MAX_SESSION), "search")
         text = read_text(body, "text")
         cleaned = clean(text)
-        if not fold(cleaned):
+        if not is_searchable(cleaned):
             raise invalid("There is nothing to search for in this text.")
         sources = await self._sources.ready()
         wanted = body.get("sources")

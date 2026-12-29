@@ -305,8 +305,17 @@ async def test_an_opened_artist_shows_songs_and_albums() -> None:
     held = {
         f"lib:track:{n}": [track(n, f"Song {n}", "Queen", "News")] for n in range(30)
     }
+    queen_uri = Uri("lib:artist:Queen")
     searched = SearchResult(
-        tracks=(track(99, "Found", "Queen", "News"), track(98, "Cover", "Other")),
+        tracks=(
+            track(99, "Found", "Queen", "News"),
+            track(98, "Cover", "Other"),
+            Track(
+                uri=Uri("lib:track:97"),
+                name="Respelled",
+                artists=frozenset({Artist(uri=queen_uri, name="Qveen")}),
+            ),
+        ),
         albums=(
             Album(uri=Uri("lib:album:jazz"), name="Jazz", artists=frozenset({queen})),
             Album(uri=Uri("lib:album:no"), name="Queen tribute"),
@@ -318,7 +327,8 @@ async def test_an_opened_artist_shows_songs_and_albums() -> None:
 
     rows = make_rows(asked.found)
     titles = column(rows["tracks"], "title")
-    assert titles == [*(f"Song {n}" for n in range(25)), "Found"]
+    # "Respelled" is by the artist with this URI, whatever its name there.
+    assert titles == [*(f"Song {n}" for n in range(25)), "Found", "Respelled"]
     assert rows["tracks"][0]["artists"] == ["Queen"]
     assert rows["artists"] == []
     assert [(album["name"], album["artists"]) for album in rows["albums"]] == [

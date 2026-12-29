@@ -22,4 +22,5 @@ Mistakes already made in this repo. Loaded in every session and by every subagen
 ## Code
 
 - **Remove the code a test is for once, and see the test fail.** A test that passes without it proves nothing: in the hub, pending first-client reads picked up the change under test.
-
+- **Wait until a call's gate is reached before a test cancels or times it out.** A short timeout alone may drop the call before it is sent.
+- **Add a test that fails without a check whenever a comment explains why it is needed.** Several such checks had none.

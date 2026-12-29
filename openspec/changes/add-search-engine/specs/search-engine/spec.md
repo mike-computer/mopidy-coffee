@@ -40,7 +40,7 @@ Finds and opens tracks, artists and albums in every source of a Mopidy server, s
 Requests SHALL follow the rules of all requests that change something (JSON, `Origin`). Invalid ones SHALL get status 400 and code `invalid_request`.
 
 #### Scenario: An invalid search is rejected
-- **WHEN** the session or the text is missing, empty, too long or not a text, the text has no letter, digit or symbol to search for, or a requested source does not exist
+- **WHEN** the session or the text is missing, empty, too long or not a text, the text has no letter, digit, punctuation mark or symbol to search for (only spaces or invisible characters, for example), or a requested source does not exist
 - **THEN** the response is 400 with code `invalid_request`, and no source is asked
 
 #### Scenario: An invalid open request is rejected
@@ -69,7 +69,7 @@ The system SHALL send a backend at most one library call at a time and keep furt
 - **WHEN** a track of that source is played
 - **THEN** it starts before the waiting search is sent to the source
 
-#### Scenario: A backend kept busy by another client delays a search by a bounded number of its calls
+#### Scenario: A busy backend delays a search by a bounded number of calls
 - **GIVEN** another client calls the backend again and again without a break
 - **WHEN** a search is sent
 - **THEN** the backend gets the search after a few of those calls

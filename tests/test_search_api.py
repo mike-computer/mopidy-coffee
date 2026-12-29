@@ -46,6 +46,11 @@ class Raising(backend.LibraryProvider):
         raise RuntimeError("broken")
 
 
+class TimingOut(backend.LibraryProvider):
+    def search(self, query: Any, uris: Any = None, exact: bool = False) -> None:
+        raise TimeoutError("the backend's own")
+
+
 class Nonsense(backend.LibraryProvider):
     def search(self, query: Any, uris: Any = None, exact: bool = False) -> Any:
         return ["not a search result"]
@@ -152,13 +157,15 @@ def test_a_source_that_cannot_search_is_reported_as_not_supported(
 def test_a_source_that_fails_does_not_affect_the_others(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    with serving(tmp_path, raising=Raising, nonsense=Nonsense) as (mopidy, server):
+    libraries = {"raising": Raising, "nonsense": Nonsense, "late": TimingOut}
+    with serving(tmp_path, **libraries) as (mopidy, server):
         ask(server, "x")
         mopidy.other_backend.actor_ref.stop()
         messages = ask(server, "y")
 
     assert statuses(messages) == {
         "fake": "done",
+        "late": "failed",  # Its own TimeoutError is not our time limit.
         "nonsense": "failed",
         "other": "failed",
         "raising": "failed",
@@ -219,6 +226,9 @@ def test_a_complete_stream_has_an_end_message(
         {"session": "a", "text": ["x"]},
         {"session": "a", "text": "("},
         {"session": "a", "text": ' " '},
+        {"session": "a", "text": "\u200b"},  # Invisible.
+        {"session": "a", "text": " \u2060\ufeff "},
+        {"session": "a", "text": "\u00b4"},  # A symbol of which folding leaves nothing.
         {"session": "a", "text": "x", "sources": ["nowhere"]},
         {"session": "a", "text": "x", "sources": "fake"},
         {"session": "a", "text": "x", "sources": [1]},
@@ -232,6 +242,14 @@ def test_an_invalid_search_is_rejected(tmp_path: Path, body: dict[str, Any]) -> 
     assert response.status == 400
     assert response.json()["code"] == "invalid_request"
     assert mopidy.controls.searches == []
+
+
+@pytest.mark.parametrize("text", ["...", "!!!"])
+def test_punctuation_alone_is_searched(tmp_path: Path, text: str) -> None:
+    with serving(tmp_path) as (mopidy, server):
+        ask(server, text)
+
+    assert mopidy.controls.searches == [text, text]
 
 
 def test_another_website_cannot_search(tmp_path: Path) -> None:
@@ -512,11 +530,16 @@ def test_a_source_that_cannot_open_albums_is_reported_as_not_supported(
     tmp_path: Path,
 ) -> None:
     # The library "raising" has a search of its own, but no lookup.
-    with serving(tmp_path, raising=Raising) as (_, server):
+    libraries = {"raising": Raising, "lookup": LookupOnly}
+    with serving(tmp_path, **libraries) as (_, server):
         messages = open_item(
             server, source="raising", type="album", uri="raising:album:1"
         )
+        # Nor can an artist be opened without a search or a browse.
+        artist = open_item(server, source="lookup", type="artist", name="Queen")
 
+    assert [source["status"] for source in artist[0]["sources"]] == ["not_supported"]
+    assert artist[1:] == [{"type": "end", "reason": "complete"}]
     assert messages == [
         {
             "type": "start",
@@ -527,6 +550,82 @@ def test_a_source_that_cannot_open_albums_is_reported_as_not_supported(
         },
         {"type": "end", "reason": "complete"},
     ]
+
+
+def gated(gate: Gate) -> type[backend.LibraryProvider]:
+    """A library whose lookups wait at the gate."""
+
+    class Gated(backend.LibraryProvider):
+        def lookup(self, uri: Uri) -> list[Track]:
+            gate.pass_through()
+            return [Track(uri=uri, name=uri)]
+
+    return Gated
+
+
+@contextmanager
+def opened_at_the_end(gate: Gate) -> Generator[None]:
+    """So that a failing test does not leave a backend stuck."""
+    try:
+        yield
+    finally:
+        gate.open()
+
+
+def album_request(number: int) -> dict[str, Any]:
+    uri = f"gated:album:{number}"
+    return {"session": "a", "source": "gated", "type": "album", "uri": uri}
+
+
+def test_another_album_replaces_the_one_that_is_opening_but_a_retry_does_not(
+    tmp_path: Path,
+) -> None:
+    gate = Gate()
+    with (
+        serving(tmp_path, gated=gated(gate)) as (_, server),
+        opened_at_the_end(gate),
+    ):
+        gate.close()
+        with (
+            server.stream(OPEN, album_request(1)) as first,
+            server.stream(OPEN, album_request(1)) as retry,
+        ):
+            first.next()
+            retry.next()
+            gate.open()
+            same = [first.rest()[-1], retry.rest()[-1]]
+        gate.close()
+        with server.stream(OPEN, album_request(2)) as older:
+            older.next()
+            with server.stream(OPEN, album_request(3)) as newer:
+                newer.next()
+                replaced = older.rest()
+                gate.open()
+                last = newer.rest()
+
+    assert [end["reason"] for end in same] == ["complete", "complete"]
+    assert replaced == [{"type": "end", "reason": "replaced"}]
+    assert last[-1]["reason"] == "complete"
+
+
+def test_a_newer_link_replaces_an_older_one(tmp_path: Path) -> None:
+    gate = Gate()
+    with (
+        serving(tmp_path, gated=gated(gate)) as (_, server),
+        opened_at_the_end(gate),
+    ):
+        gate.close()
+        body = {"session": "a", "text": "gated:album:1"}
+        with server.stream(SEARCH, body) as older:
+            older.next()
+            with server.stream(SEARCH, {**body, "text": "gated:album:2"}) as newer:
+                newer.next()
+                replaced = older.rest()
+                gate.open()
+                last = newer.rest()
+
+    assert replaced == [{"type": "end", "reason": "replaced"}]
+    assert last[-1]["reason"] == "complete"
 
 
 def test_opening_an_album_leaves_the_search_running(tmp_path: Path) -> None:

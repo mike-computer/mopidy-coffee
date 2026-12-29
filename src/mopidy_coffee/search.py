@@ -15,6 +15,7 @@ from .results import (
     Names,
     best_names,
     by_artist,
+    fold,
     from_names,
     from_search,
     from_tracks,
@@ -74,6 +75,14 @@ def clean(text: str) -> str:
     if text.count('"') % 2:
         text = text.replace('"', "")
     return " ".join(text.split())
+
+
+def is_searchable(text: str) -> bool:
+    """Whether a cleaned text has something to search for."""
+    # Invisible characters are in none of these categories. But an accent on its
+    # own is a symbol of which folding leaves nothing, and that matches everything.
+    visible = any(unicodedata.category(c)[0] in "LNPS" for c in text)
+    return visible and bool(fold(text))
 
 
 class Question:

@@ -104,6 +104,12 @@ def test_artists_and_albums_are_derived_from_tracks() -> None:
                 artists=(other,),
                 album=album("Elsewhere", "local:album:2"),
             ),
+            track(
+                "local:track:4",
+                "D",
+                artists=(queen,),
+                album=album("Jazz", "local:album:3"),
+            ),
         ]
     )
 
@@ -116,7 +122,13 @@ def test_artists_and_albums_are_derived_from_tracks() -> None:
             "name": "Queen II",
             "artists": ["Queen"],
             "trackCount": None,
-        }
+        },
+        {  # Only its artist matches.
+            "uri": "local:album:3",
+            "name": "Jazz",
+            "artists": ["Queen"],
+            "trackCount": None,
+        },
     ]
 
 
