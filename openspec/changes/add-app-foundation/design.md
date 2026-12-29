@@ -61,9 +61,10 @@ Later changes MUST use these instead of writing their own.
 | File | Contents |
 | --- | --- |
 | `api/messages.ts` | Valibot schemas and the types inferred from them |
+| `api/url.ts` | `apiUrl(path)`: resolves an API path against the page address |
 | `api/events.ts` | `openEvents({ onVersion, onMessage, onLost }): () => void`, one `EventSource`, parsed messages, no policy |
 | `api/commands.ts` | `postCommand(path, body): Promise<CommandResult>` |
-| `core/store.ts` | The store, `applyMessage`, `useAppState(selector)`, `useAppStatus()` |
+| `core/store.ts` | The store, `applyMessage`, `useAppState(selector)`, `useAppStatus()`, and `selectStatus(state)` for use outside React |
 | `core/connection.ts` | `startConnection({ reload }?): () => void`: reconnect, watchdog, visibility |
 | `core/position.ts` | `usePosition()`, a number or `null`, `formatTime(ms)` |
 | `core/commands.ts` | `runCommand(name, path, body?)`, `dismissCommand(name)`, `useCommand(name)` |

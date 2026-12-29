@@ -37,7 +37,7 @@ Test names are the scenario names: `test_the_page_is_served_at_the_root_by_defau
 ## 6. Integration
 
 - [x] 6.1 Extend `web/e2e/smoke.spec.ts`: the page reaches "Connected" without console errors, and a song added through Mopidy's own JSON-RPC (`/mopidy/rpc`, `core.tracklist.add` with a `file:///music` URI) appears in the queue count of two open pages without a reload. Clear the queue afterwards. Verify with `pnpm -C web e2e` against the dev Mopidy.
-- [ ] 6.2 Add the new modules to the Layout table in `CLAUDE.md`. Under "Resulting rules" there, extend "Playback, tracklist and mixer go through `core`" with the exception: the playback position is read from the audio actor, because core would wait for the track's backend. Then smoke-test on the dev Mopidy with your own `COMPOSE_PROJECT_NAME` and a port from 6700 up, and put the output in the PR:
+- [x] 6.2 Add the new modules to the Layout table in `CLAUDE.md`. Under "Resulting rules" there, extend "Playback, tracklist and mixer go through `core`" with the exception: the playback position is read from the audio actor, because core would wait for the track's backend. Then smoke-test on the dev Mopidy with your own `COMPOSE_PROJECT_NAME` and a port from 6700 up, and put the output in the PR:
   - `curl -N <base>/api/events` while playing, pausing, seeking and changing volume and options through `/mopidy/rpc`; also while a YouTube track starts.
   - `docker restart` of the container: the page shows `reconnecting` and recovers without a reload.
   - A cross-site POST and a POST without `Origin` to `api/version`: 403 and 415.
