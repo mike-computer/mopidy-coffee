@@ -80,6 +80,19 @@ class ApiHandler(RequestHandler):
                 f"The body must not be larger than {MAX_BODY_BYTES} bytes.",
             )
 
+    def read_body(self) -> dict[str, Any]:
+        try:
+            body = json.loads(self.request.body)
+        except (ValueError, RecursionError):
+            body = None
+        if not isinstance(body, dict):
+            raise ApiError(
+                HTTPStatus.BAD_REQUEST,
+                "invalid_request",
+                "The body must be a JSON object.",
+            )
+        return body
+
     def _is_origin_allowed(self) -> bool:
         origin = self.request.headers.get("Origin")
         if origin is None:
@@ -121,19 +134,6 @@ class CommandHandler(ApiHandler):
         self._core_lane = core_lane
         self._allowed_origins = allowed_origins
 
-    def read_body(self) -> dict[str, Any]:
-        try:
-            body = json.loads(self.request.body)
-        except (ValueError, RecursionError):
-            body = None
-        if not isinstance(body, dict):
-            raise ApiError(
-                HTTPStatus.BAD_REQUEST,
-                "invalid_request",
-                "The body must be a JSON object.",
-            )
-        return body
-
     async def run_command[T](
         self, send: Callable[[CoreProxy], MopidyFuture[T]], max_wait: float = 15
     ) -> T:
@@ -158,7 +158,26 @@ class CommandHandler(ApiHandler):
             ) from error
 
 
-class EventsHandler(ApiHandler):
+class StreamHandler(ApiHandler):
+    """A response that is sent piece by piece, to a client that must keep reading."""
+
+    async def send(self, text: str) -> None:
+        """Write, and wait until the client has taken it.
+
+        So at most one message is kept for each client. One that does not take it
+        in time is disconnected; then, or if it has left, StreamClosedError.
+        """
+        self.write(text)
+        try:
+            await asyncio.wait_for(self.flush(), SEND_LIMIT)
+        except TimeoutError:
+            connection = self.request.connection
+            assert isinstance(connection, HTTP1Connection)
+            connection.close()
+            raise StreamClosedError from None
+
+
+class EventsHandler(StreamHandler):
     """Server-sent events: a snapshot first, then what changes."""
 
     def initialize(self, *, hub: StateHub, allowed_origins: frozenset[str]) -> None:
@@ -173,16 +192,9 @@ class EventsHandler(ApiHandler):
         self._subscription = subscription = self._hub.subscribe()
         try:
             while message := await subscription.next_message(PING_AFTER):
-                self.write(f"data: {message}\n\n")
-                # Waits until the client has taken the message, so that at most
-                # one is kept for it.
-                await asyncio.wait_for(self.flush(), SEND_LIMIT)
-        except TimeoutError:
-            connection = self.request.connection
-            assert isinstance(connection, HTTP1Connection)
-            connection.close()
+                await self.send(f"data: {message}\n\n")
         except StreamClosedError:
-            pass  # The client has left.
+            pass  # The client has left, or was too slow.
         finally:
             subscription.close()
 
