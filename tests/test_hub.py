@@ -9,7 +9,7 @@ import pytest
 from mopidy.models import Track
 from mopidy.types import DurationMs, Uri
 
-from mopidy_coffee.bridge import ActorLane, MopidyFuture
+from mopidy_coffee.bridge import ActorLane, MopidyFuture, MopidyTimeout
 from mopidy_coffee.hub import StateHub
 
 from .fakes import LIMIT, FakeMopidy, in_event_loop, running_mopidy
@@ -234,6 +234,41 @@ async def test_a_mixer_that_is_always_too_slow_is_left_alone(
     hub.on_core_event("options_changed")
     assert (await client.until("options"))["options"]["random"] is True
     assert (await Client(hub).state())["mixer"] == {"volume": 50, "mute": False}
+
+
+class CountingLane(ActorLane):
+    """Says when a number of reads have timed out."""
+
+    def __init__(self, timeouts: int) -> None:
+        super().__init__("core")
+        self._timeouts_left = timeouts
+        self.timed_out = asyncio.Event()
+
+    async def call[T](self, send: Callable[[], MopidyFuture[T]], max_wait: float) -> T:
+        try:
+            return await super().call(send, max_wait)
+        except MopidyTimeout:
+            self._timeouts_left -= 1
+            if self._timeouts_left == 0:
+                self.timed_out.set()
+            raise
+
+
+@in_event_loop
+async def test_a_mixer_read_that_never_reached_core_does_not_count_against_it(
+    mopidy: FakeMopidy,
+) -> None:
+    mopidy.block_core()
+    # Enough for the mixer to have had its turn more than twice.
+    lane = CountingLane(timeouts=12)
+    hub = StateHub(mopidy.core, lane, read_timeout=0.05)
+    hub.start()
+    client = Client(hub)
+    await asyncio.wait_for(lane.timed_out.wait(), LIMIT)
+
+    mopidy.unblock_core()
+
+    assert (await client.state())["mixer"] == {"volume": 50, "mute": False}
 
 
 class UnreliableLane(ActorLane):
@@ -496,6 +531,32 @@ async def test_the_state_is_read_periodically_while_a_client_is_connected(
     for repeat in (True, False, True):
         mopidy.core.tracklist.set_repeat(repeat)
         assert (await client.until("options"))["options"]["repeat"] is repeat
+
+
+@in_event_loop
+async def test_nothing_is_read_periodically_after_the_last_client_has_left(
+    mopidy: FakeMopidy,
+) -> None:
+    lane = UnreliableLane()
+    hub = StateHub(mopidy.core, lane, period=0.02)
+    hub.start()
+    client = Client(hub)
+    await client.state()
+    lane.called.clear()
+    await asyncio.wait_for(lane.called.wait(), LIMIT)
+
+    client.subscription.close()
+
+    async def until_quiet() -> None:
+        """Wait for a silence of many periods, after the reads under way."""
+        while True:
+            lane.called.clear()
+            try:
+                await asyncio.wait_for(lane.called.wait(), 0.5)
+            except TimeoutError:
+                return
+
+    await asyncio.wait_for(until_quiet(), 3)
 
 
 @in_event_loop

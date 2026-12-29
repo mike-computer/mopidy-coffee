@@ -91,6 +91,10 @@ def test_the_listener_makes_everything_be_read_when_it_starts(
 ) -> None:
     with serve() as server, server.events() as client:
         client.state()
+        mopidy.add("fake:1")
+        assert CoffeeFrontend.notify
+        CoffeeFrontend.notify("tracklist_changed")
+        client.until("queue")  # The first client's reads are over.
         mopidy.controls.volume = 12  # Without an event.
 
         start_listener(mopidy)

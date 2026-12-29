@@ -80,6 +80,11 @@ test.each(statuses)(
     const hasState = !["connecting", "waiting"].includes(status);
     expect(screen.queryByText("Black Coffee") !== null).toBe(hasState);
     expect(screen.queryByText(/queue/) !== null).toBe(hasState);
+
+    act(() => {
+      applyMessage({ type: "update", queue: [] });
+    });
+    expect(screen.queryByText("The queue is empty") !== null).toBe(hasState);
   },
 );
 

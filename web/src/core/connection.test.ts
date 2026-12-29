@@ -267,6 +267,17 @@ test("a hidden page does not retry a lost connection", () => {
   expect(connections()).toBe(1);
 });
 
+test("a page hidden right after losing its connection stays live", () => {
+  startLive();
+  FakeEventSource.latest.fail();
+  seconds(0.5);
+
+  setVisibility("hidden");
+  seconds(3600);
+
+  expect(status()).toBe("live");
+});
+
 test("a page that is opened in the background waits until it is visible", () => {
   setVisibility("hidden");
   start();

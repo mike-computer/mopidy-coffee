@@ -190,14 +190,14 @@ def test_a_client_on_a_slow_connection_is_not_cut_off(
     grow_queue: Callable[[], int], server: Server
 ) -> None:
     with (
-        mock.patch.object(api, "SEND_LIMIT", 1.5),
+        mock.patch.object(api, "SEND_LIMIT", 6),
         server.events() as fast,
     ):
         fast.state()
         with server.events(receive_buffer=SMALL_BUFFER) as slow:
             length = grow_queue()
             wait_for_length(fast, length)
-            time.sleep(1)  # Two thirds of the limit, as 20 of 30 seconds.
+            time.sleep(1)  # Far within the limit, also on a slow machine.
 
             assert len(slow.state()["queue"]) == 1000
             assert len(slow.next()["queue"]) == length

@@ -2,7 +2,13 @@ import { act, render, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { entry, snapshot, state } from "../test/messages";
-import { applyMessage, store, useAppState, useAppStatus } from "./store";
+import {
+  applyMessage,
+  selectStatus,
+  store,
+  useAppState,
+  useAppStatus,
+} from "./store";
 
 beforeEach(() => {
   store.setState(store.getInitialState(), true);
@@ -19,6 +25,14 @@ test("an update changes only its sections", () => {
   expect(after?.playback).toBe(before?.playback);
   expect(after?.options).toBe(before?.options);
   expect(after?.queue).toBe(before?.queue);
+});
+
+test("an update that does not mention busy leaves it as it is", () => {
+  applyMessage(snapshot({ busy: true }));
+
+  applyMessage({ type: "update", mixer: { volume: 65, mute: false } });
+
+  expect(selectStatus(store.getState())).toBe("busy");
 });
 
 test("a snapshot replaces everything", () => {

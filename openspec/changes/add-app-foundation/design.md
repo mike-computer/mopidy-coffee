@@ -333,7 +333,7 @@ type CommandState =
 
 ### 12. Placeholder page
 
-No template is shipped yet and this change has no visual design, so the Impeccable process starts with `add-templates`, which replaces this page. One column of text in the browser's default font with `p-4`, the same at 360 px and on desktop. Long titles wrap, also those without spaces (`wrap-anywhere`).
+No template is shipped yet and this change has no visual design, so the Impeccable process starts with `add-templates`, which replaces this page. One column of text in Tailwind's system font stack with a `text-xl` heading and `p-4`, the same at 360 px and on desktop. Long titles wrap, also those without spaces (`wrap-anywhere`).
 
 | Part | Content |
 | --- | --- |
@@ -391,7 +391,7 @@ Without state, only the heading and the status are shown. While `busy` or `recon
 ## Risks / Trade-offs
 
 - [Mopidy may change the prefix concatenation] → One function, tested against the real server; `coffee/path = /coffee` could then use plain rules.
-- [Taking `/` by default surprises people who use another default web client] → README and changelog name the one-line way back.
+- [Taking `/` by default surprises people who use another default web client] → README names the one-line way back.
 - [A very long queue is sent whole after each change] → Slow clients skip intermediate versions. Deltas can be added later without changing the store.
 - [An actor that dies from `SystemExit` never answers its current message, so a lane thread could delay the exit of Mopidy] → Accepted. Pykka stops all actors in that case, and Mopidy itself waits for stuck actors in the same way.
 - [A mixer read while the mixer or the audio output hangs blocks core] → Not in the periodic read, and limited to two attempts per reason to read.
