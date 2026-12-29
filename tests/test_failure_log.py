@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -135,3 +136,7 @@ def test_codes_are_found_in_the_output(
     name: str, output: str, codes: list[str]
 ) -> None:
     assert check.find_codes(check.CHECKS[name].pattern, output) == codes
+
+
+def test_tests_cannot_reach_the_repository_of_a_git_hook() -> None:
+    assert [name for name in os.environ if name.startswith("GIT_")] == []

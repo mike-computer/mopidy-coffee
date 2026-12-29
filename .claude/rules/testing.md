@@ -15,3 +15,4 @@ paths:
 - Every rendered screen gets `expect(await findAxeViolations(container)).toEqual([])` from `web/src/test/axe.ts`. It cannot see colour contrast or target size, so check those in a real browser.
 - Check errors and edges, not only the happy path: missing metadata, a slow or failing backend, a disconnect, two sessions at once.
 - Coverage finds untested code; it is not the goal. Do not write tests that only execute lines, and do not lower a threshold to pass.
+- Tests that run `git` do it in `tmp_path`. `tests/conftest.py` removes the `GIT_*` variables that git sets for hooks; other scripts that run `git` in a temporary repository must do the same.

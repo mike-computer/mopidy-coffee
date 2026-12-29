@@ -134,6 +134,7 @@ ignore_names = [
     "setup",
     # Called by Tornado
     "get",
+    "_forget_the_calling_repository",
     "get_app",
     "set_default_headers",
     "set_extra_headers",
