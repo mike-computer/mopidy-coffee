@@ -1,0 +1,50 @@
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).parent.parent / "scripts" / "check_wheel.py"
+COMPLETE = {
+    "mopidy_coffee/ext.conf": "[coffee]",
+    "mopidy_coffee/static/index.html": (
+        '<script src="/coffee/assets/a.js"></script>'
+        '<link href="/coffee/assets/a.css" />'
+    ),
+    "mopidy_coffee/static/assets/a.js": "",
+    "mopidy_coffee/static/assets/a.css": "",
+}
+
+
+def check(tmp_path: Path, files: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    wheel = tmp_path / "test.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        for name, content in files.items():
+            archive.writestr(name, content)
+    return subprocess.run(
+        [sys.executable, SCRIPT, wheel],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_a_complete_wheel_passes(tmp_path: Path) -> None:
+    assert check(tmp_path, COMPLETE).returncode == 0
+
+
+@pytest.mark.parametrize("missing", COMPLETE)
+def test_a_wheel_without_one_of_the_files_fails(tmp_path: Path, missing: str) -> None:
+    files = {name: text for name, text in COMPLETE.items() if name != missing}
+
+    result = check(tmp_path, files)
+
+    assert result.returncode == 1
+    assert f"missing {missing}" in result.stdout
+
+
+def test_an_index_without_assets_fails(tmp_path: Path) -> None:
+    files = {**COMPLETE, "mopidy_coffee/static/index.html": "<html></html>"}
+
+    assert check(tmp_path, files).returncode == 1

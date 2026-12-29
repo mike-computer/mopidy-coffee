@@ -1,0 +1,18 @@
+.PHONY: setup check build-web wheel
+
+setup: ## Install both halves' dependencies and the git hooks
+	uv sync --locked
+	pnpm -C web install --frozen-lockfile
+	uv run --locked lefthook install
+
+check: ## THE gate: format, lint, types, unit tests and unused code
+	@uv run --quiet --locked python scripts/check.py
+
+build-web: ## Compile web/ into src/mopidy_coffee/static/
+	pnpm -C web run build
+
+wheel: build-web ## Build the wheel via the sdist and directly, and check both
+	rm -rf build dist
+	uv build
+	uv build --wheel --out-dir dist/direct
+	uv run --no-project scripts/check_wheel.py dist/*.whl dist/direct/*.whl

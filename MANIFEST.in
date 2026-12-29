@@ -1,0 +1,9 @@
+# setuptools-scm adds every tracked file; the compiled frontend is untracked.
+graft src/mopidy_coffee/static
+prune .agents
+prune .claude
+prune .github
+prune design
+prune dev
+prune openspec
+prune web

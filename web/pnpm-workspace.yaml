@@ -1,0 +1,2 @@
+# Wait a day before accepting a new release, so a hijacked one can be pulled first.
+minimumReleaseAge: 1440

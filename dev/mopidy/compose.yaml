@@ -1,0 +1,26 @@
+# Real Mopidy 4 with this checkout installed. To run one copy per git worktree,
+# give each its own name and port in the shell or in dev/mopidy/.env:
+#
+#   COMPOSE_PROJECT_NAME=mopidy-coffee-search
+#   MOPIDY_COFFEE_PORT=6700
+#
+# Use ports from 6700 up: Chromium blocks 6697 (ERR_UNSAFE_PORT).
+name: ${COMPOSE_PROJECT_NAME:-mopidy-coffee}
+
+services:
+  mopidy:
+    build:
+      context: ../..
+      dockerfile: dev/mopidy/Dockerfile
+    init: true
+    ports:
+      - "${MOPIDY_COFFEE_PORT:-6690}:6680"
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://localhost:6680/coffee/api/version")
+      interval: 5s
+      start_period: 30s
+      start_interval: 1s
