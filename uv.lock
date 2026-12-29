@@ -284,6 +284,7 @@ name = "mopidy-coffee"
 source = { editable = "." }
 dependencies = [
     { name = "mopidy" },
+    { name = "pykka" },
     { name = "tornado" },
 ]
 
@@ -301,6 +302,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "mopidy", specifier = ">=4.0.0" },
+    { name = "pykka", specifier = ">=4.1" },
     { name = "tornado", specifier = ">=6.4.2" },
 ]
 

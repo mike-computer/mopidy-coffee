@@ -5,14 +5,16 @@ import { defineConfig } from "vitest/config";
 import { devMopidyUrl } from "./dev-mopidy.ts";
 
 export default defineConfig({
-  base: "/coffee/",
+  // Relative, because the web path is configured in Mopidy.
+  base: "./",
   plugins: [react(), tailwindcss()],
   build: {
     outDir: "../src/mopidy_coffee/static",
     emptyOutDir: true,
   },
   server: {
-    proxy: { "/coffee/api": devMopidyUrl },
+    // The string shorthand would change `Host`, and commands would be rejected.
+    proxy: { "/api": { target: devMopidyUrl } },
   },
   test: {
     environment: "jsdom",

@@ -1,21 +1,22 @@
+import re
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from mopidy.config import Config
 from mopidy.core import CoreProxy
-from tornado.web import RequestHandler, StaticFileHandler
+from tornado.ioloop import IOLoop
+from tornado.web import RedirectHandler, RequestHandler, StaticFileHandler
 
-from . import __version__
+from .api import EventsHandler, VersionHandler
+from .bridge import ActorLane
+from .frontend import CoffeeFrontend
+from .hub import StateHub
 
 # Built from web/ by `make build-web`; gitignored, but shipped in the wheel.
 STATIC_DIR = Path(__file__).parent / "static"
 
 type Route = tuple[str, type[RequestHandler], dict[str, Any]]
-
-
-class VersionHandler(RequestHandler):
-    def get(self) -> None:
-        self.write({"version": __version__})
 
 
 class FrontendHandler(StaticFileHandler):
@@ -31,12 +32,41 @@ class FrontendHandler(StaticFileHandler):
             self.set_header("Cache-Control", "public, max-age=31536000, immutable")
 
 
-def make_routes(_config: Config, _core: CoreProxy) -> list[Route]:
-    return [
-        (r"/api/version", VersionHandler, {}),
-        (
-            r"/(.*)",
-            FrontendHandler,
-            {"path": str(STATIC_DIR), "default_filename": "index.html"},
-        ),
+def absolute_rule(pattern: str) -> str:
+    """Escape the "/coffee" prefix that Mopidy puts in front of every rule.
+
+    "/coffee(?!)" never matches, so only the second branch counts. The pattern
+    must not contain a "|" outside parentheses.
+    """
+    return rf"(?!)|{pattern}"
+
+
+def make_routes(config: Config, core: CoreProxy) -> list[Route]:
+    path = config["coffee"]["path"]
+    base = "" if path == "/" else re.escape(path)
+    hub = StateHub(core, ActorLane("core"))
+    # Mopidy calls this in the web server's thread, before its loop runs.
+    io_loop = IOLoop.current()
+    # In this order, a change is either reported or seen by the first read.
+    CoffeeFrontend.notify = partial(io_loop.add_callback, hub.on_core_event)
+    io_loop.add_callback(hub.start)
+    checks = {"allowed_origins": frozenset(config["http"]["allowed_origins"])}
+    static = {"path": str(STATIC_DIR), "default_filename": "index.html"}
+    # Never a catch-all: at "/" it would hide Mopidy and every other web client.
+    routes: list[Route] = [
+        (absolute_rule(base + r"/(|assets/.*)"), FrontendHandler, static),
+        (absolute_rule(base + r"/api/version"), VersionHandler, checks),
+        (absolute_rule(base + r"/api/events"), EventsHandler, {"hub": hub, **checks}),
     ]
+    if path == "/coffee":
+        return routes  # Mopidy itself redirects "/coffee" to "/coffee/".
+
+    # Temporary, because browsers keep permanent redirects after the setting has
+    # changed; relative, so that they work behind a proxy that adds a prefix.
+    if path != "/":
+        slash = {"url": path.rpartition("/")[2] + "/", "permanent": False}
+        routes.append((absolute_rule(base), RedirectHandler, slash))
+    # Mopidy's list of web clients links to "/coffee/".
+    target = {"url": "../" + f"{path}/".lstrip("/"), "permanent": False}
+    routes.append((r"/", RedirectHandler, target))
+    return routes
