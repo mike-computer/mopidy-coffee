@@ -17,7 +17,7 @@ def test_default_config_is_valid_and_enabled() -> None:
     )
 
     assert errors == {}
-    assert values == {"enabled": True, "path": "/"}
+    assert values == {"enabled": True, "path": "/", "template": "pour"}
 
 
 def test_setup_registers_the_web_app_and_the_event_listener() -> None:

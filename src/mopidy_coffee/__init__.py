@@ -7,6 +7,9 @@ from .webpath import normalize_web_path
 
 __version__ = version("mopidy-coffee")
 
+# The folder names in web/src/templates/.
+TEMPLATES = ("pour", "line")
+
 
 class Extension(ext.Extension):
     dist_name = "mopidy-coffee"
@@ -19,6 +22,7 @@ class Extension(ext.Extension):
     def get_config_schema(self) -> config.ConfigSchema:
         schema = super().get_config_schema()
         schema["path"] = config.String(transformer=normalize_web_path)
+        schema["template"] = config.String(choices=TEMPLATES)
         return schema
 
     def setup(self, registry: ext.Registry) -> None:

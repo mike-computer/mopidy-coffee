@@ -9,7 +9,7 @@ Start only when `add-app-foundation` is merged. "Design n" means decision n of d
 
 ## 1. The default look
 
-- [ ] 1.1 The config value and the page.
+- [x] 1.1 The config value and the page.
   - `src/mopidy_coffee/__init__.py`: `TEMPLATES = ("pour", "line")`, `schema["template"] = config.String(choices=TEMPLATES)`. `ext.conf`: `template = pour`. `web/index.html`: `<html lang="en" data-default-template="pour">`. `web.py`: `PageHandler` and the two routes of design 4.
   - `tests/mopidy_http.py`: `static_files` writes `<html data-default-template="pour"><title>Coffee</title>`; `running_server` gets a parameter `template="pour"` and passes it to the config it reads, otherwise the schema reports an error. `tests/test_extension.py`: the expected default config gets `"template": "pour"`.
   - New `tests/test_template.py`: "The default look is Pour", "The configured default reaches the page" (at `/` and `/party`), "An unknown default look is a configuration error", "A changed default is not hidden by the browser cache" (new body after a change, 304 without one, HEAD without a body, 404 without a built page). The tests of `web-path` stay green.
