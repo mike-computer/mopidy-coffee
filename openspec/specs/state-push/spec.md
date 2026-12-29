@@ -67,12 +67,17 @@ Every queue entry and the current track SHALL have a non-empty title. Artists SH
 - **THEN** the snapshot has no current track, an empty queue, and `null` for volume and mute
 
 ### Requirement: The playback position stays correct without delaying Mopidy
-The system SHALL send the position as of the moment of sending. While clients are connected it SHALL compare the position with the audio output every 5 seconds and push it only when it is more than 1 second off from what clients were told. Reading it SHALL NOT make core wait for a backend.
+The system SHALL send the position as of the moment of sending. While clients are connected it SHALL compare the position with the audio output every 5 seconds and push it only when it is more than 1 second off from what clients were told. After a playback event, such as a seek, it SHALL push the position when it differs at all from what clients were told. Reading it SHALL NOT make core wait for a backend.
 
 #### Scenario: A late client gets the current position
 - **GIVEN** a track that has been playing for some time since the last event
 - **WHEN** a client connects
 - **THEN** the snapshot's position includes that time, and is not beyond the track's length
+
+#### Scenario: A short seek on a paused song is pushed
+- **GIVEN** a song paused at 20.8 seconds
+- **WHEN** it is sought to 21 seconds
+- **THEN** clients get an update with the new position
 
 #### Scenario: A position that drifted while buffering is corrected
 - **GIVEN** a playing track whose audio stalled for 3 seconds
@@ -103,6 +108,11 @@ The system SHALL send the position as of the moment of sending. While clients ar
 - **GIVEN** the backend of the current track is busy with a slow search
 - **WHEN** the state is read
 - **THEN** the state arrives and core answers other calls while the search is still running
+
+#### Scenario: A small seek is pushed
+- **GIVEN** a paused track at 20 seconds
+- **WHEN** somebody seeks to 21 seconds
+- **THEN** clients get an update with the position 21 seconds
 
 ### Requirement: Clients see when Mopidy does not answer
 The system SHALL answer a new client immediately from the last known state. Before any state is known the snapshot SHALL say so, and a full snapshot SHALL follow. When Mopidy has not answered a state read for 5 seconds, clients SHALL be told that it is busy, and told again when it answers.
