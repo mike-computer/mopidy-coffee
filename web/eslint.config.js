@@ -12,6 +12,11 @@ const element = (type, captured) => ({
   element: { type, ...(captured && { captured }) },
 });
 
+const [, nonInteractiveOptions] =
+  jsxA11y.configs.recommended.rules[
+    "jsx-a11y-x/no-noninteractive-element-interactions"
+  ];
+
 export default defineConfig(
   globalIgnores(["coverage", "playwright-report", "test-results"]),
   js.configs.recommended,
@@ -42,6 +47,17 @@ export default defineConfig(
     },
     rules: {
       ...jsxA11y.configs.recommended.rules,
+      // Closing a dialog by its backdrop needs onClick on the dialog; Escape
+      // already works. The first rule has no option for that, but
+      // no-static-element-interactions still catches a clickable div.
+      "jsx-a11y-x/click-events-have-key-events": "off",
+      "jsx-a11y-x/no-noninteractive-element-interactions": [
+        "error",
+        {
+          ...nonInteractiveOptions,
+          dialog: [...nonInteractiveOptions.dialog, "onClick"],
+        },
+      ],
       // Right when a dialog or the search popup opens.
       "jsx-a11y-x/no-autofocus": "off",
       // Safari drops list semantics without list markers unless role="list" is set.
