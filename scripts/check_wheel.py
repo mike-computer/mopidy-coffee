@@ -7,6 +7,26 @@ from pathlib import Path
 
 PACKAGE = "mopidy_coffee/"
 STATIC = f"{PACKAGE}static/"
+# The server replaces this in the page with the configured default look.
+DEFAULT_LOOK = 'data-default-template="pour"'
+
+
+def missing_licences(names: set[str]) -> list[str]:
+    """Each font that is shipped needs its licence: `commissioner-*.woff2` and
+    `licenses/Commissioner-OFL.txt`."""
+    fonts = {
+        name.rsplit("/", 1)[-1].split("-", 1)[0]
+        for name in names
+        if name.startswith(STATIC) and name.endswith(".woff2")
+    }
+    return [
+        f"no licence for the font {font}"
+        for font in sorted(fonts)
+        if not any(
+            name.endswith(f"/licenses/licenses/{font.capitalize()}-OFL.txt")
+            for name in names
+        )
+    ]
 
 
 def find_problems(wheel: Path) -> list[str]:
@@ -29,6 +49,8 @@ def find_problems(wheel: Path) -> list[str]:
         for url in urls
         if not url.startswith("./")
     ]
+    if html.count(DEFAULT_LOOK) != 1:
+        problems.append(f"index.html must contain {DEFAULT_LOOK} exactly once")
     problems += [
         f"index.html refers to no .{kind} asset"
         for kind in ("js", "css")
@@ -37,6 +59,7 @@ def find_problems(wheel: Path) -> list[str]:
     problems += [
         f"missing {STATIC}{asset}" for asset in assets if STATIC + asset not in names
     ]
+    problems += missing_licences(names)
     return problems
 
 

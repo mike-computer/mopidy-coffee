@@ -1,0 +1,949 @@
+@import "@fontsource-variable/commissioner/full.css";
+
+/* The plate colours belong to the album on air and fade with it. */
+@property --pour-ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #0a3a34;
+}
+@property --pour-paper {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fbe8ec;
+}
+@property --pour-tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f9cdd7;
+}
+@property --pour-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f9c63f;
+}
+@property --pour-ink-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #3b5b55;
+}
+@property --pour-ink-lift {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #3d5836;
+}
+
+/* The shared tokens of the dialogs and messages. */
+[data-template="pour"] {
+  --surface: var(--pour-paper);
+  --on-surface: var(--pour-ink);
+  --muted: var(--pour-ink-soft);
+  --wash: var(--pour-tint);
+  --accent: var(--pour-ink);
+  --on-accent: var(--pour-paper);
+  --danger: var(--pour-danger);
+  --focus: var(--pour-ink);
+  --font-body: "Commissioner Variable", system-ui, sans-serif;
+  --radius: 22px;
+  transition:
+    --pour-ink 0.9s ease 0.15s,
+    --pour-paper 0.9s ease 0.15s,
+    --pour-tint 0.9s ease 0.15s,
+    --pour-accent 0.9s ease 0.15s,
+    --pour-ink-soft 0.9s ease 0.15s,
+    --pour-ink-lift 0.9s ease 0.15s;
+}
+[data-template="pour"] body {
+  background: var(--pour-ink);
+}
+
+/*
+ * The layouts of design 5: phone by default, short screens, landscape and
+ * desktop. Each place has its own height, so that the frame never moves.
+ */
+@layer components {
+  .pour {
+    --pour-side: clamp(380px, 31vw, 480px);
+    /* Room left and right of a centred column of at most 600 px. */
+    --pour-gutter: max(20px, 50vw - 300px);
+    --pour-ease: cubic-bezier(0.16, 1, 0.3, 1);
+    height: 100dvh;
+    overflow: hidden;
+    color: var(--pour-paper);
+    font: 500 16px/1.35 var(--font-body);
+    -webkit-tap-highlight-color: transparent;
+
+    & ::selection {
+      background: var(--pour-accent);
+      color: var(--pour-ink);
+    }
+    & :focus-visible {
+      outline: 3px solid var(--pour-accent);
+      outline-offset: 2px;
+    }
+    & :is(h1, h2, h3):focus {
+      outline: none;
+    }
+  }
+
+  .pour-icon {
+    width: 24px;
+    height: 24px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .pour-pool {
+    position: fixed;
+    inset: 0;
+    background: center / cover no-repeat;
+    animation: pour-soak 0.6s ease;
+  }
+
+  .pour-name {
+    position: fixed;
+    z-index: 6;
+    top: calc(12px + env(safe-area-inset-top));
+    left: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 200px;
+    height: 48px;
+    padding: 0 2px 0 18px;
+    background: var(--pour-ink);
+    border-radius: 26px 22px 24px 20px;
+
+    & h1 {
+      overflow: hidden;
+      font-size: 16px;
+      font-weight: 750;
+      white-space: nowrap;
+    }
+  }
+
+  .pour-look {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .pour-notice {
+    position: fixed;
+    z-index: 8;
+    top: calc(64px + env(safe-area-inset-top));
+    right: max(12px, 50vw - 300px);
+    left: max(12px, 50vw - 300px);
+    display: grid;
+    height: 48px;
+    pointer-events: none;
+  }
+
+  .pour-slab {
+    position: fixed;
+    z-index: 4;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "song song"
+      "progress progress"
+      "transport transport"
+      "volume volume"
+      "queue search";
+    grid-template-rows: 109px 70px 84px 54px 64px;
+    column-gap: 10px;
+    align-items: end;
+    height: calc(415px + env(safe-area-inset-bottom));
+    padding: 20px var(--pour-gutter) calc(14px + env(safe-area-inset-bottom));
+    background: var(--pour-ink);
+
+    /* The calm edge of the ink, which swells around the drawing. */
+    & > .pour-edge {
+      position: absolute;
+      top: -110px;
+      right: 0;
+      left: 0;
+      height: 111px;
+      background: var(--pour-ink);
+      pointer-events: none;
+      mask: var(--pour-edge) 0 0 / 2400px 140px no-repeat;
+    }
+  }
+
+  .pour-cover {
+    position: absolute;
+    top: -100px;
+    left: 24px;
+    width: 112px;
+    height: 112px;
+  }
+
+  .pour-song {
+    grid-area: song;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-width: 0;
+    height: 109px;
+    container: pour-song / inline-size;
+  }
+
+  /*
+   * Free room goes above the title, so that the by-line stays with its title.
+   */
+  .pour-title {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    justify-content: flex-end;
+    height: 82px;
+  }
+
+  .pour-title-button {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    width: 100%;
+    height: 100%;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .pour-title-text,
+  .pour-nothing {
+    font-weight: 800;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+    font-variation-settings:
+      "FLAR" 100,
+      "VOLM" 100;
+  }
+
+  .pour-nothing {
+    font-size: 23px;
+    line-height: 28px;
+  }
+
+  .pour-title[data-size="xl"] .pour-title-text,
+  .pour-title[data-size="l"] .pour-title-text {
+    font-size: 34px;
+    line-height: 41px;
+  }
+  .pour-title[data-size="m"] .pour-title-text {
+    font-size: 23px;
+    line-height: 28px;
+  }
+  .pour-title[data-size="s"] .pour-title-text {
+    font-size: 24px;
+    line-height: 35px;
+  }
+
+  .pour-short-by {
+    display: none;
+  }
+
+  /*
+   * A grid shares the line fairly: the shorter of artists and album stays
+   * whole. A flex row would squeeze it to a sliver beside a long one.
+   */
+  .pour-byline {
+    display: grid;
+    flex: none;
+    grid-template-columns: minmax(0, max-content) max-content minmax(
+        0,
+        max-content
+      );
+    gap: 0.35em;
+    height: 23px;
+    margin-top: 4px;
+    font-size: 17px;
+    white-space: nowrap;
+
+    & > span[dir] {
+      min-width: 0;
+      line-height: 23px;
+    }
+  }
+
+  .pour-album {
+    color: var(--pour-tint);
+  }
+
+  .pour-progress {
+    grid-area: progress;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    height: 62px;
+    padding-bottom: 6px;
+    color: var(--pour-tint);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pour-transport {
+    grid-area: transport;
+    height: 82px;
+  }
+
+  .pour-volume {
+    grid-area: volume;
+    height: 48px;
+  }
+
+  .pour-queue-link {
+    grid-area: queue;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 54px;
+    border-radius: 27px;
+    background: var(--pour-ink-lift);
+    font-weight: 700;
+    white-space: nowrap;
+    container: pour-queue-link / inline-size;
+  }
+
+  /* A narrow button loses its picture and counts below the word. */
+  @container pour-queue-link (max-width: 190px) {
+    .pour-queue-link .pour-icon {
+      display: none;
+    }
+    .pour-queue-words {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 20px;
+    }
+  }
+
+  .pour-count {
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pour-search {
+    grid-area: search;
+    height: 54px;
+  }
+
+  /* ---------- The queue, a sheet on small screens ---------- */
+  .pour-queue {
+    position: fixed;
+    z-index: 3;
+    top: calc(60px + env(safe-area-inset-top));
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    /* The shrunk slab covers the bottom. */
+    padding: 0 max(0px, 50vw - 300px) calc(108px + env(safe-area-inset-bottom));
+    background: var(--pour-paper);
+    color: var(--pour-ink);
+
+    & :focus-visible {
+      outline-color: var(--pour-ink);
+    }
+  }
+
+  .pour-queue > .pour-edge {
+    position: absolute;
+    top: -23px;
+    right: 0;
+    left: 0;
+    height: 24px;
+    background: var(--pour-paper);
+    pointer-events: none;
+    mask: var(--pour-edge-top) 0 0 / 1200px 24px repeat-x;
+  }
+
+  .pour-queue-head {
+    display: grid;
+    flex: none;
+    grid-template-columns: minmax(0, 1fr) 52px;
+    grid-template-areas:
+      "title close"
+      "tools tools"
+      "modes modes";
+    grid-template-rows: 52px 44px 52px;
+    align-items: center;
+    padding: 0 12px 0 20px;
+
+    & h2 {
+      grid-area: title;
+      font-size: 28px;
+      font-weight: 800;
+      font-variation-settings:
+        "FLAR" 100,
+        "VOLM" 100;
+    }
+  }
+
+  .pour-tools {
+    grid-area: tools;
+    height: 44px;
+  }
+  .pour-modes {
+    grid-area: modes;
+    height: 52px;
+  }
+
+  .pour-close {
+    grid-area: close;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .pour-list {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding-bottom: 24px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-color: var(--pour-ink-soft) transparent;
+    scrollbar-width: thin;
+  }
+
+  .pour-empty {
+    padding: 40px 20px;
+    font-size: 22px;
+    font-weight: 700;
+  }
+
+  .pour-group {
+    height: 36px;
+    padding: 12px 20px 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  /*
+   * Rows have a fixed height, so that the browser lays out only those near the
+   * visible part and still scrolls exactly.
+   */
+  .pour-row {
+    height: 68px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 68px;
+
+    &[data-state="current"] {
+      height: 80px;
+      contain-intrinsic-size: auto 80px;
+      background: var(--pour-ink);
+      color: var(--pour-paper);
+
+      & :focus-visible {
+        outline-color: var(--pour-accent);
+      }
+      & .pour-row-by {
+        color: var(--pour-tint);
+      }
+    }
+    &[data-state="played"] {
+      & .pour-row-title {
+        font-weight: 550;
+      }
+      & .pour-thumb {
+        opacity: 0.55;
+      }
+    }
+  }
+
+  .pour-row-in {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 100%;
+    padding: 0 8px 0 20px;
+  }
+
+  .pour-row-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    height: 100%;
+    text-align: left;
+    cursor: pointer;
+
+    /* Inside the row: all outside of it is cut off. */
+    &:focus-visible {
+      outline-offset: -3px;
+    }
+  }
+
+  .pour-row-title {
+    font-weight: 700;
+    line-height: 23px;
+  }
+
+  .pour-row-by {
+    display: flex;
+    gap: 0.35em;
+    color: var(--pour-ink-soft);
+    font-size: 14px;
+    white-space: nowrap;
+
+    & > span {
+      line-height: 18px;
+    }
+    & > span[dir] {
+      min-width: 0;
+    }
+  }
+
+  /* Up to 700 px high: a smaller drawing and lower rows. */
+  @media (max-height: 700px) {
+    .pour-slab {
+      grid-template-rows: 95px 70px 70px 52px 58px;
+      height: calc(379px + env(safe-area-inset-bottom));
+
+      & > .pour-edge {
+        top: -66px;
+        height: 67px;
+        mask-size: 1543px 90px;
+      }
+    }
+    .pour-cover {
+      top: -60px;
+      left: 15px;
+      width: 72px;
+      height: 72px;
+    }
+    .pour-song {
+      height: 95px;
+    }
+    .pour-title {
+      height: 68px;
+    }
+    .pour-title[data-size="xl"] .pour-title-text,
+    .pour-title[data-size="l"] .pour-title-text {
+      font-size: 28px;
+      line-height: 34px;
+    }
+    .pour-title[data-size="m"] .pour-title-text {
+      font-size: 22px;
+      line-height: 27px;
+    }
+    .pour-title[data-size="s"] .pour-title-text {
+      font-size: 22px;
+      line-height: 32px;
+    }
+    .pour-transport {
+      height: 68px;
+    }
+  }
+
+  /* Phones on their side: two columns. */
+  @media (min-width: 560px) and (max-height: 559px) {
+    .pour-name {
+      right: 12px;
+      left: auto;
+    }
+    .pour-notice {
+      top: calc(12px + env(safe-area-inset-top));
+      right: 208px;
+      left: 12px;
+    }
+    .pour-slab {
+      grid-template-columns: minmax(0, 2fr) 8px minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-areas:
+        "song . progress progress"
+        "song . transport transport"
+        "volume . queue search";
+      grid-template-rows: 64px 68px 58px;
+      height: calc(224px + env(safe-area-inset-bottom));
+      padding: 20px 24px calc(14px + env(safe-area-inset-bottom));
+    }
+    .pour-song {
+      align-self: start;
+    }
+    .pour-volume {
+      align-self: center;
+    }
+  }
+
+  /* Desktop: the ink and the slab on the left, the queue always on the right. */
+  @media (min-width: 1200px) and (min-height: 560px) {
+    .pour-pool {
+      right: var(--pour-side);
+    }
+    .pour-name {
+      top: 24px;
+      left: 28px;
+      height: 60px;
+      border-radius: 32px 28px 30px 27px;
+    }
+    .pour-notice {
+      top: 96px;
+      right: auto;
+      left: 28px;
+      width: 420px;
+    }
+    .pour-search {
+      position: fixed;
+      top: 24px;
+      left: 244px;
+      width: min(480px, 100vw - var(--pour-side) - 292px);
+      height: 60px;
+    }
+    .pour-queue-link {
+      display: none;
+    }
+    .pour-slab {
+      right: var(--pour-side);
+      grid-template-columns: minmax(0, 1fr) 20px 214px 178px;
+      grid-template-areas:
+        "song . progress progress"
+        "song . transport volume";
+      grid-template-rows: 64px 86px;
+      column-gap: 8px;
+      height: 200px;
+      padding: 26px 40px 24px 36px;
+
+      & > .pour-edge {
+        top: -176px;
+        height: 177px;
+        mask-size: 3857px 225px;
+      }
+    }
+    .pour-cover {
+      top: -160px;
+      left: 38px;
+      width: 180px;
+      height: 180px;
+    }
+    .pour-song {
+      align-self: start;
+      height: 140px;
+    }
+    .pour-title {
+      height: 110px;
+    }
+    .pour-byline {
+      height: 26px;
+      font-size: 19px;
+
+      & > span[dir] {
+        line-height: 26px;
+      }
+    }
+    .pour-nothing {
+      font-size: 28px;
+      line-height: 34px;
+    }
+    .pour-title[data-size="xl"] .pour-title-text,
+    .pour-title[data-size="l"] .pour-title-text {
+      font-size: 34px;
+      line-height: 41px;
+    }
+    .pour-title[data-size="m"] .pour-title-text {
+      font-size: 26px;
+      line-height: 31px;
+    }
+    .pour-title[data-size="s"] .pour-title-text {
+      font-size: 24px;
+      line-height: 35px;
+    }
+    /* The song column is narrow up to about 1400 px of screen width. */
+    @container pour-song (min-width: 420px) {
+      .pour-title[data-size="xl"] .pour-title-text,
+      .pour-title[data-size="l"] .pour-title-text {
+        font-size: 46px;
+        line-height: 55px;
+      }
+      .pour-title[data-size="m"] .pour-title-text {
+        font-size: 28px;
+        line-height: 34px;
+      }
+      .pour-title[data-size="s"] .pour-title-text {
+        font-size: 28px;
+        line-height: 41px;
+      }
+    }
+    .pour-progress {
+      height: 54px;
+    }
+    .pour-transport {
+      align-self: center;
+      height: 72px;
+    }
+    .pour-volume {
+      align-self: center;
+      justify-self: end;
+      width: 170px;
+    }
+
+    .pour-queue {
+      z-index: 5;
+      top: 0;
+      left: auto;
+      width: var(--pour-side);
+      padding: 0;
+
+      & > .pour-edge {
+        top: 0;
+        right: auto;
+        bottom: 0;
+        left: -31px;
+        width: 32px;
+        height: auto;
+        mask: var(--pour-edge-side) 0 0 / 100% 100%;
+      }
+    }
+    .pour-queue-head {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        "title"
+        "tools"
+        "modes";
+      grid-template-rows: 80px 44px 52px;
+      padding: 0 16px;
+
+      & h2 {
+        padding-top: 24px;
+        font-size: 32px;
+      }
+    }
+    .pour-close {
+      display: none;
+    }
+    .pour-group,
+    .pour-empty {
+      padding-inline: 16px;
+    }
+    .pour-row-in {
+      padding-inline: 16px 8px;
+    }
+  }
+
+  @media (min-width: 1440px) and (min-height: 560px) {
+    .pour-slab {
+      grid-template-columns: minmax(0, 1fr) 20px 242px 210px;
+    }
+    .pour-volume {
+      width: 210px;
+    }
+  }
+
+  /* Landscape keeps the queue's head in one row. */
+  @media (min-width: 560px) and (max-height: 559px) {
+    .pour-queue {
+      top: calc(56px + env(safe-area-inset-top));
+      padding: 0 0 calc(60px + env(safe-area-inset-bottom));
+    }
+    /* Low headings and rows, so that two entries are seen whole. */
+    .pour-group {
+      height: 24px;
+      padding-top: 2px;
+    }
+    .pour-row[data-state="current"] {
+      height: 68px;
+      contain-intrinsic-size: auto 68px;
+    }
+    .pour-queue-head {
+      grid-template-columns: minmax(0, 1fr) 148px 188px 44px;
+      grid-template-areas: "title tools modes close";
+      grid-template-rows: 48px;
+      column-gap: 8px;
+      padding: 0 8px 0 20px;
+    }
+    .pour-modes {
+      height: 44px;
+    }
+    .pour-close {
+      width: 44px;
+      height: 44px;
+    }
+  }
+}
+
+/*
+ * A very low screen on its side: a smaller drawing, below the message, and in
+ * the queue titles of one line in lower rows and headings, so that two entries
+ * are still seen whole. Unlayered, to win over the clamp of the text.
+ */
+@media (min-width: 560px) and (max-height: 339px) {
+  .pour:not([data-page="queue"]) .pour-cover {
+    top: -36px;
+    width: 56px;
+    height: 56px;
+  }
+  .pour-queue {
+    top: calc(52px + env(safe-area-inset-top));
+  }
+  .pour-group {
+    height: 20px;
+    padding-top: 0;
+  }
+  .pour-row,
+  .pour-row[data-state="current"] {
+    height: 52px;
+    contain-intrinsic-size: auto 52px;
+  }
+  .pour-row .pour-row-title {
+    -webkit-line-clamp: 1;
+  }
+}
+
+/* The contours. */
+.pour {
+  --pour-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2400 140'%3E%3Cpath d='M0 104C9 100 14 84 14 66A66 66 0 0 1 146 66C146 86 158 97 188 98C320 102 420 92 560 94S820 103 1000 100S1400 90 1600 95S2200 103 2400 97V140H0Z'/%3E%3C/svg%3E");
+  --pour-edge-top: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 24'%3E%3Cpath d='M0 13C60 3 130 3 210 11S360 21 450 12S640 2 760 10S1000 20 1200 8V24H0Z'/%3E%3C/svg%3E");
+  --pour-edge-side: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 900' preserveAspectRatio='none'%3E%3Cpath d='M20 0C4 90 6 170 18 260S28 420 12 520S6 700 20 780S24 860 16 900H32V0Z'/%3E%3C/svg%3E");
+}
+
+/*
+ * Small screens: the queue is a sheet that hides what is under it. Unlayered,
+ * to win over the utilities of the music's text.
+ */
+@media (max-width: 1199px), (max-height: 559px) {
+  .pour-queue {
+    visibility: hidden;
+    transform: translateY(calc(100% + 30px));
+    transition:
+      transform 0.26s cubic-bezier(0.4, 0, 1, 1),
+      visibility 0s 0.26s;
+  }
+  .pour[data-page="queue"] {
+    .pour-queue {
+      visibility: visible;
+      transform: none;
+      transition:
+        transform 0.42s var(--pour-ease),
+        visibility 0s;
+    }
+    .pour-name {
+      visibility: hidden;
+    }
+    .pour-notice {
+      top: calc(6px + env(safe-area-inset-top));
+      right: 12px;
+      left: 12px;
+    }
+    /* The slab shrinks to what the thumb needs. */
+    .pour-slab {
+      grid-template-columns: 48px minmax(0, 1fr) 104px;
+      grid-template-areas:
+        "cover song transport"
+        "volume volume volume";
+      grid-template-rows: 52px 48px;
+      align-items: center;
+      column-gap: 12px;
+      height: calc(108px + env(safe-area-inset-bottom));
+      padding-top: 4px;
+      padding-bottom: calc(4px + env(safe-area-inset-bottom));
+
+      & > .pour-edge {
+        top: -17px;
+        height: 18px;
+        mask: var(--pour-edge-top) 0 0 / 1200px 24px repeat-x;
+      }
+    }
+    .pour-cover {
+      position: static;
+      grid-area: cover;
+      width: 48px;
+      height: 48px;
+    }
+    .pour-progress,
+    .pour-queue-link,
+    .pour-search,
+    .pour-byline {
+      display: none;
+    }
+    .pour-song,
+    .pour-title {
+      height: 48px;
+    }
+    .pour-title-button {
+      justify-content: center;
+    }
+    .pour-title .pour-title-text {
+      display: block;
+      overflow: hidden;
+      font-size: 17px;
+      font-variation-settings: normal;
+      letter-spacing: 0;
+      line-height: 23px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .pour-nothing {
+      font-size: 17px;
+      line-height: 23px;
+    }
+    .pour-short-by {
+      display: block;
+      color: var(--pour-tint);
+      font-size: 14px;
+
+      & > span {
+        line-height: 19px;
+      }
+    }
+    .pour-transport {
+      height: 52px;
+    }
+  }
+}
+
+@media (min-width: 560px) and (max-height: 559px) {
+  .pour[data-page="queue"] {
+    .pour-notice {
+      top: calc(4px + env(safe-area-inset-top));
+    }
+    .pour-slab {
+      grid-template-columns: 48px minmax(0, 1fr) 104px 160px;
+      grid-template-areas: "cover song transport volume";
+      grid-template-rows: 48px;
+      height: calc(60px + env(safe-area-inset-bottom));
+      padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+    }
+  }
+}
+
+/* A third line for middle-sized titles in the narrow column of a desktop. */
+@media (min-width: 1200px) and (min-height: 560px) {
+  .pour-title[data-size="m"] .pour-title-text,
+  .pour-title[data-size="s"] .pour-title-text {
+    -webkit-line-clamp: 3;
+  }
+  @container pour-song (min-width: 420px) {
+    .pour-title[data-size="s"] .pour-title-text {
+      -webkit-line-clamp: 2;
+    }
+  }
+}
+
+@keyframes pour-soak {
+  from {
+    opacity: 0.2;
+  }
+}
+
+@layer components {
+  .pour-thumb {
+    flex: none;
+    width: 48px;
+    height: 48px;
+  }
+}

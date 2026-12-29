@@ -3,8 +3,9 @@ name = "mopidy-coffee"
 description = "Shared jukebox web client for Mopidy"
 readme = "README.md"
 requires-python = ">= 3.13"
-license = "Apache-2.0"
-license-files = ["LICENSE"]
+# The fonts in the built page are under the SIL Open Font License.
+license = "Apache-2.0 AND OFL-1.1"
+license-files = ["LICENSE", "licenses/*.txt"]
 authors = [{ name = "mike-computer" }]
 classifiers = [
     "Environment :: No Input/Output (Daemon)",

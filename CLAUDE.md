@@ -33,6 +33,7 @@ make setup        # install dependencies from the lockfiles, and the git hooks
 make check        # THE gate: format, lint, types, unit tests and unused code for both halves
 make lessons      # which checks failed most often, across all worktrees
 make wheel        # compile the frontend, build the wheel, check its contents
+make layout       # check layouts in a real browser without Mopidy, on port LAYOUT_PORT (6730); for UI work
 uv run pytest tests/test_web_path.py::test_the_page_is_served_at_the_root_by_default # one Python test
 pnpm -C web exec vitest run src/App.test.tsx -t "test name" # one frontend test
 uv run ruff check --fix && uv run ruff format && pnpm -C web format # fix style
@@ -56,9 +57,12 @@ pnpm -C web e2e   # Playwright against that Mopidy
 | `tests/fakes.py`, `tests/mopidy_http.py` | A real Core with fake actors, and Mopidy's real web server, for tests |
 | `tests/` | pytest |
 | `web/src/`, `web/e2e/` | Frontend with its vitest tests beside the code; Playwright specs |
+| `web/layout/` | `make layout`: checks of every template in a real browser, with odd music and without Mopidy |
 | `web/eslint.config.js` | Lint, including the import boundaries for `src/templates/<name>`, `src/core` and `src/api` |
 | `web/src/api/` | Server messages and requests. Only `src/core` uses it |
-| `web/src/core/` | What every template uses: store, connection, playback position, commands |
+| `web/src/core/` | What every template uses: store, connection, playback position, commands, the chosen template, page address, queue order |
+| `web/src/shared/` | UI used by every template: dialogs, messages, `MusicText` (the only way to show a title or name) |
+| `web/src/templates/<name>/` | One template: layout, colours, and one file per control place |
 | `web/src/test/` | Test setup, sample messages, a fake `EventSource`, and `findAxeViolations` for accessibility checks of rendered UI |
 | `scripts/` | Behind `make check`, `make lessons`, `make wheel` and the commit message hook |
 | `dev/mopidy/` | Docker Compose dev Mopidy: YouTube, test tones in `file:///music` and in mopidy-local, no real audio output |
@@ -74,7 +78,7 @@ pnpm -C web e2e   # Playwright against that Mopidy
 
 - `.python-version` selects Python 3.13, the oldest supported version. Let uv download it: a system Python often lacks the headers PyGObject needs.
 - Also needed: Node 24, `jq` for the Claude hooks, and the pnpm version pinned in `web/package.json`. pnpm refuses releases younger than one day.
-- Playwright uses `/usr/bin/chromium` when it exists. Otherwise run `pnpm -C web exec playwright install chromium` once.
+- Playwright uses `/usr/bin/chromium` when it exists (not in CI). Otherwise run `pnpm -C web exec playwright install chromium` once.
 - One dev Mopidy per git worktree: set `COMPOSE_PROJECT_NAME` and `MOPIDY_COFFEE_PORT` in the shell or in the gitignored `dev/mopidy/.env`. Use ports from 6700 up, because Chromium blocks 6697 (`ERR_UNSAFE_PORT`). The Vite proxy and Playwright follow the same port. Stop it with `docker compose -f dev/mopidy/compose.yaml down`.
 - Git hooks are shared by all worktrees of a clone.
 
@@ -113,6 +117,7 @@ Each user picks a UI template on their own device; everyone still controls the s
 - Templates own the player, the queue and the search popup. Other pages use one shared layout that takes the template's design tokens.
 - Search logic and keyboard shortcuts live only in the shared core, so they behave the same in every template.
 - A template never imports from another template, and is loaded only when chosen.
+- A template is a folder whose `index.tsx` has a default export without props. Each control has its own file with the same name in every template (`Transport.tsx`, `Volume.tsx`, ...) and a place of fixed size, so a feature fills its files and never edits a layout. A new template is also listed in `web/src/core/template.ts`, `web/src/templates.ts`, `web/src/index.css`, `TEMPLATES` in `__init__.py`, `web/src/test/contract.tsx` and `web/layout/templates.spec.ts`.
 - One contract test suite runs against every template. A feature is done only when every shipped template passes it.
 - Layouts must survive any music. Every template, and every shared page or popup that shows music, is tested with the shared set of odd tracks and playlists ("Odd music" in `openspec/ROADMAP.md`). A new way to break a layout is added to that set first.
 - There is no global dark/light mode.

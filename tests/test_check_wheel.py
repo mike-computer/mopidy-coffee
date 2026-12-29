@@ -9,6 +9,7 @@ SCRIPT = Path(__file__).parent.parent / "scripts" / "check_wheel.py"
 COMPLETE = {
     "mopidy_coffee/ext.conf": "[coffee]",
     "mopidy_coffee/static/index.html": (
+        '<html data-default-template="pour">'
         '<script src="./assets/a.js"></script><link href="./assets/a.css" />'
     ),
     "mopidy_coffee/static/assets/a.js": "",
@@ -68,3 +69,34 @@ def test_one_absolute_file_beside_relative_ones_fails(tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert "/assets/b.js" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "<html>",
+        '<html data-default-template="line">',
+        '<html data-default-template="pour" data-default-template="pour">',
+    ],
+)
+def test_a_page_the_default_look_cannot_be_written_into_fails(
+    tmp_path: Path, tag: str
+) -> None:
+    page = "mopidy_coffee/static/index.html"
+    html = COMPLETE[page].replace('<html data-default-template="pour">', tag)
+
+    result = check(tmp_path, {**COMPLETE, page: html})
+
+    assert result.returncode == 1
+    assert 'data-default-template="pour" exactly once' in result.stdout
+
+
+def test_the_wheel_contains_the_font_licences(tmp_path: Path) -> None:
+    font = "mopidy_coffee/static/assets/commissioner-latin-full-normal-Ab1.woff2"
+    licence = "mopidy_coffee-1.dist-info/licenses/licenses/Commissioner-OFL.txt"
+
+    assert check(tmp_path, {**COMPLETE, font: "", licence: ""}).returncode == 0
+
+    result = check(tmp_path, {**COMPLETE, font: ""})
+    assert result.returncode == 1
+    assert "no licence for the font commissioner" in result.stdout

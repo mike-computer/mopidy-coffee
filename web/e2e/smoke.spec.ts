@@ -30,9 +30,13 @@ test("the page connects to Mopidy without console errors", async ({ page }) => {
   const errors = collectErrors(page);
 
   await page.goto("./");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Mopidy Coffee",
+  );
+  // On a phone the queue of the default look is a sheet over the page.
+  await page.goto("./#/queue");
 
-  await expect(page.getByRole("heading")).toHaveText("Mopidy Coffee");
-  await expect(page.getByRole("status")).toHaveText("Connected");
+  await expect(page.getByText("The queue is empty")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -48,14 +52,25 @@ test.describe("with a queue", () => {
   test.afterEach(({ request }) => callMopidy(request, "core.tracklist.clear"));
 
   test("a song that is added elsewhere appears on every open page", async ({
-    context,
+    browser,
     page,
     request,
   }) => {
-    const errors = collectErrors(page);
+    // A second device, which has chosen the other look.
+    const context = await browser.newContext();
     const other = await context.newPage();
-    for (const open of [page, other]) {
-      await open.goto("./");
+    const errors = [page, other].map(collectErrors);
+    await other.goto("./");
+    await other.getByRole("button", { name: "Change look" }).first().click();
+    await other.getByRole("button", { name: /^Line/ }).click();
+    await other.getByRole("button", { name: "Close" }).last().click();
+    await other.goto("./#/queue");
+    await page.goto("./#/queue");
+    for (const [open, look] of [
+      [page, "pour"],
+      [other, "line"],
+    ] as const) {
+      await expect(open.locator("html")).toHaveAttribute("data-template", look);
       await expect(open.getByText("The queue is empty")).toBeVisible();
     }
 
@@ -64,8 +79,11 @@ test.describe("with a queue", () => {
     });
 
     for (const open of [page, other]) {
-      await expect(open.getByText("1 song in the queue")).toBeVisible();
+      await expect(
+        open.getByRole("listitem").filter({ hasText: "Tone A" }),
+      ).toBeVisible();
     }
-    expect(errors).toEqual([]);
+    expect(errors.flat()).toEqual([]);
+    await context.close();
   });
 });

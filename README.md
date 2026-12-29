@@ -2,7 +2,12 @@
 
 A shared jukebox web client for [Mopidy](https://mopidy.com) 4: several people control one queue from their phones.
 
-> Early development. The page is still a placeholder; see the [roadmap](https://github.com/mike-computer/mopidy-coffee/blob/main/openspec/ROADMAP.md).
+> Early development. The page shows what is playing and the queue, but cannot control them yet; see the [roadmap](https://github.com/mike-computer/mopidy-coffee/blob/main/openspec/ROADMAP.md).
+
+It has two looks, and each user picks one on their own device while everyone shares the same queue:
+
+- **Pour** (the default): marbled ink that recolours with each album, with the queue on a sheet, or always open on a large screen.
+- **Line**: transit signage, with the queue as a metro line in the colours of the sources and the songs as its stations.
 
 Everyone who can open the page has full control. There are no accounts, so run it only on a network you trust.
 
@@ -14,7 +19,10 @@ The extension is enabled by default, and its page is at the root of Mopidy's web
 [coffee]
 enabled = true
 path = /
+template = pour
 ```
+
+`template` is the look of the page on devices where nobody has chosen one: `pour` or `line`. Each user can choose another look on their own device. Any other value disables the extension, and Mopidy logs the valid names.
 
 `path` moves the page. Each part of it may contain letters, digits and `. _ ~ -`, and it must not be `/mopidy` or below it:
 
@@ -57,6 +65,7 @@ You need [uv](https://docs.astral.sh/uv/), Node.js 24, [pnpm](https://pnpm.io), 
 ```bash
 make setup   # dependencies and git hooks
 make check   # format, lint, types, tests, unused code
+make layout  # check both looks' layouts in a real browser, without Mopidy
 make wheel   # build the wheel and check that it contains the frontend
 ```
 
@@ -71,4 +80,4 @@ docker compose -f dev/mopidy/compose.yaml up -d --build --wait
 
 ## License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE). The wheel also ships the fonts Commissioner and Geologica under the [SIL Open Font License 1.1](licenses/), so its license is `Apache-2.0 AND OFL-1.1`.

@@ -185,7 +185,8 @@ class IrisHandler(RequestHandler):
 def static_files(directory: Path) -> Generator[None]:
     """A small compiled frontend instead of the real one."""
     (directory / "assets").mkdir()
-    (directory / "index.html").write_text("<title>Coffee</title>")
+    page = '<html data-default-template="pour"><title>Coffee</title>'
+    (directory / "index.html").write_text(page)
     (directory / "assets" / "app.js").write_text("export {};")
     with mock.patch.object(web, "STATIC_DIR", directory):
         yield
@@ -197,14 +198,14 @@ def running_server(
     data_dir: Path,
     *,
     path: str = "/",
+    template: str = "pour",
     default_app: str = "mopidy",
     allowed_origins: Iterable[str] = (),
     csrf_protection: bool = True,
     test_routes: Callable[[Config, CoreProxy], list[Any]] | None = None,
 ) -> Generator[Server]:
-    coffee, errors = (
-        Extension().get_config_schema().deserialize({"enabled": "true", "path": path})
-    )
+    values = {"enabled": "true", "path": path, "template": template}
+    coffee, errors = Extension().get_config_schema().deserialize(values)
     assert errors == {}
     config = Config(
         {

@@ -7,7 +7,8 @@ from mopidy_coffee import Extension
 
 def read_path(value: str) -> tuple[str | None, dict[str, str]]:
     schema = Extension().get_config_schema()
-    values, errors = schema.deserialize({"enabled": "true", "path": value})
+    given = {"enabled": "true", "path": value, "template": "pour"}
+    values, errors = schema.deserialize(given)
     return values.get("path"), errors
 
 

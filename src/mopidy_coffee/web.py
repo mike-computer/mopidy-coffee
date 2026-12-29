@@ -7,7 +7,12 @@ from typing import Any
 from mopidy.config import Config
 from mopidy.core import CoreProxy
 from tornado.ioloop import IOLoop
-from tornado.web import RedirectHandler, RequestHandler, StaticFileHandler
+from tornado.web import (
+    HTTPError,
+    RedirectHandler,
+    RequestHandler,
+    StaticFileHandler,
+)
 
 from .api import EventsHandler, VersionHandler
 from .bridge import ActorLane
@@ -35,6 +40,34 @@ class FrontendHandler(StaticFileHandler):
             self.set_header("Cache-Control", "public, max-age=31536000, immutable")
 
 
+class PageHandler(RequestHandler):
+    """Serve the page with the configured default look written into it."""
+
+    def initialize(self, index: Path, template: str) -> None:
+        self.index = index
+        self.template = template
+
+    def set_default_headers(self) -> None:
+        self.set_header("Cache-Control", "no-cache")
+
+    def get(self) -> None:
+        try:
+            page = self.index.read_bytes()
+        except FileNotFoundError:
+            raise HTTPError(404) from None
+        # Tornado sets an Etag of the body and answers 304 by itself.
+        self.set_header("Content-Type", "text/html; charset=UTF-8")
+        self.write(
+            page.replace(
+                b'data-default-template="pour"',
+                f'data-default-template="{self.template}"'.encode(),
+                1,
+            )
+        )
+
+    head = get
+
+
 def absolute_rule(pattern: str) -> str:
     """Escape the "/coffee" prefix that Mopidy puts in front of every rule.
 
@@ -56,11 +89,17 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     sources = Sources()
     io_loop.add_callback(sources.start)
     checks = {"allowed_origins": frozenset(config["http"]["allowed_origins"])}
+    template = config["coffee"]["template"]
+    page = {"index": STATIC_DIR / "index.html", "template": template}
     search = {"sources": sources, "requests": defaultdict(set), **checks}
-    static = {"path": str(STATIC_DIR), "default_filename": "index.html"}
     # Never a catch-all: at "/" it would hide Mopidy and every other web client.
     routes: list[Route] = [
-        (absolute_rule(base + r"/(|assets/.*)"), FrontendHandler, static),
+        (absolute_rule(base + "/"), PageHandler, page),
+        (
+            absolute_rule(base + r"/(assets/.*)"),
+            FrontendHandler,
+            {"path": str(STATIC_DIR)},
+        ),
         (absolute_rule(base + r"/api/version"), VersionHandler, checks),
         (absolute_rule(base + r"/api/events"), EventsHandler, {"hub": hub, **checks}),
         (
