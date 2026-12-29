@@ -70,6 +70,48 @@ def merge(first: Answer, second: Answer) -> Answer:
     )
 
 
+def by_artist(answer: Answer, name: str, uri: str | None) -> Answer:
+    """The tracks and albums of this artist, and the albums of those tracks."""
+    wanted = _fold_artist(name)
+
+    def is_theirs(artists: Iterable[Artist]) -> bool:
+        return any(
+            (uri and artist.uri == uri)
+            or (artist.name and _fold_artist(artist.name) == wanted)
+            for artist in artists
+        )
+
+    tracks = tuple(track for track in answer.tracks if is_theirs(track.artists))
+    of_tracks = [
+        track.album.replace(artists=track.album.artists or track.artists)
+        for track in tracks
+        if track.album
+    ]
+    albums = (*answer.albums, *of_tracks)
+    return Answer(
+        tracks, albums=tuple(album for album in albums if is_theirs(album.artists))
+    )
+
+
+def _fold_artist(name: str) -> str:
+    """YouTube calls the artist of a track "Name (Channel)", and elsewhere "Name"."""
+    return fold(name.removesuffix(" (Channel)"))
+
+
+def in_album_order(answer: Answer) -> Answer:
+    """By disc and track number, if every track has one."""
+    if any(track.track_no is None for track in answer.tracks):
+        return answer
+    tracks = sorted(
+        answer.tracks,
+        key=lambda track: (
+            1 if track.disc_no is None else track.disc_no,
+            track.track_no or 0,
+        ),
+    )
+    return Answer(tuple(tracks), answer.artists, answer.albums)
+
+
 def fold(text: str) -> str:
     """The text without what should not matter for matching."""
     decomposed = unicodedata.normalize("NFKD", text.casefold()).translate(LETTERS)

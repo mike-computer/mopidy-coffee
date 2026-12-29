@@ -6,17 +6,19 @@ import unicodedata
 from collections.abc import AsyncGenerator, Iterable
 from functools import partial
 
-from mopidy.models import SearchResult
-from mopidy.types import DistinctField, Query, SearchField
+from mopidy.models import Album, Ref, SearchResult, Track
+from mopidy.types import DistinctField, Query, SearchField, Uri
 
 from .bridge import in_turn
 from .results import (
     Answer,
     Names,
     best_names,
+    by_artist,
     from_names,
     from_search,
     from_tracks,
+    in_album_order,
     merge,
 )
 from .sources import Source
@@ -29,6 +31,23 @@ NAMES_PER_FIELD: tuple[tuple[DistinctField, int], ...] = (
     ("artist", 5),
     ("album", 5),
 )
+
+
+# A YouTube artist is a channel. Browsing one answers quickly, but then loads all
+# its playlists in the background, and the next call to YouTube waits for seconds.
+SEARCH_ONLY_ARTISTS = ("youtube:", "yt:")
+# How many of the songs that browsing an artist lists are looked up.
+BROWSED_TRACKS = 25
+
+
+def _kind(uri: str) -> str:
+    """The second part of a URI such as `local:album:1`."""
+    return uri.split(":")[1] if ":" in uri else ""
+
+
+def _is_browsed(uri: str) -> bool:
+    """Looking up an artist or a channel may load everything that it ever made."""
+    return _kind(uri) in ("artist", "channel")
 
 
 def clean(text: str) -> str:
@@ -52,6 +71,54 @@ class Question:
         """Search for a cleaned text."""
         async for answer in self._search(text):
             self.found = merge(self.found, answer)
+
+    async def open_artist(self, name: str, uri: str | None) -> None:
+        """What the artist's page lists, and what a search for the name adds."""
+        source = self._source
+        if uri and source.can("browse") and not uri.startswith(SEARCH_ONLY_ARTISTS):
+            await self._browse(uri, name)
+        text = clean(name)
+        if text and source.can("search"):
+            async for answer in self._search(text):
+                self.found = merge(self.found, by_artist(answer, name, uri))
+
+    async def open_uri(self, uri: str) -> None:
+        """The songs of an album, a playlist or a link."""
+        if _is_browsed(uri) and self._source.can("browse"):
+            await self._browse(uri)
+            return
+        answer = from_tracks(await self._lookup((uri,)))
+        if _kind(uri) == "album":
+            answer = in_album_order(answer)
+        self.found = merge(self.found, answer)
+
+    async def _browse(self, uri: str, artist: str | None = None) -> None:
+        calls = self._source.library.calls
+        refs = await self._source.ask(
+            ("browse", uri), lambda: calls.browse(Uri(uri)).map(tuple)
+        )
+        prefix = f"{artist} - " if artist else ""
+        albums = tuple(
+            Album(uri=ref.uri, name=(ref.name or "").removeprefix(prefix))
+            for ref in refs
+            if ref.type in (Ref.ALBUM, Ref.PLAYLIST)
+        )
+        self.found = merge(self.found, Answer(albums=albums))
+        tracks = tuple(ref.uri for ref in refs if ref.type == Ref.TRACK)
+        if tracks:
+            found = await self._lookup(tracks[:BROWSED_TRACKS])
+            self.found = merge(self.found, from_tracks(found))
+
+    async def _lookup(self, uris: tuple[str, ...]) -> tuple[Track, ...]:
+        calls = self._source.library.calls
+        return await self._source.ask(
+            ("lookup", uris),
+            lambda: calls.lookup_many([Uri(uri) for uri in uris]).map(
+                lambda result: tuple(
+                    track for uri in uris for track in result.get(Uri(uri)) or ()
+                )
+            ),
+        )
 
     async def _search(self, text: str) -> AsyncGenerator[Answer]:
         """One answer for each step of a search."""

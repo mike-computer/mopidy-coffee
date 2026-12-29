@@ -323,6 +323,8 @@ Sorting is stable, so the source's order decides between equals.
 
 - `browse`: album and playlist refs become albums and lose the prefix `"<artist> - "` (E13); the first 25 track refs are looked up with one `lookup_many`; others are ignored.
 - `by_artist` keeps tracks and albums that have the artist's URI or folded name, both without the suffix ` (Channel)`, and adds the albums of the kept tracks by the same rule.
+- A link says no artist name, so the albums of a browsed link keep such a prefix.
+- A track's album without artists of its own counts as one by the track's artists, as when albums are derived.
 - `lookup_many` exists on every backend; the base class calls `lookup`. Use `result.get(uri) or ()`.
 - **Cost of a channel link:** YouTube then loads all playlists of the channel, and the next one opened takes seconds longer (E11). Accepted, because pasting a channel is rare and otherwise finds nothing.
 
