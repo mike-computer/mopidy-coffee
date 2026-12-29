@@ -24,7 +24,7 @@ Each change delivers the shared logic once and its UI in both Pour and Line.
 | `add-mixer` | Volume and mute, in sync across clients | todo |
 | `add-queue` | View the queue; play an entry, remove, reorder, clear, shuffle; repeat, random, single and consume modes. Undo after removing, clearing, moving or shuffling. Waiting time per upcoming song ("in 7 min"), hidden when it cannot be known (random on, unknown length) | todo |
 | `add-search-engine` | Server side of search, see "Search" below. Needs only `add-app-foundation`, so it can run alongside `add-templates` | todo |
-| `add-search-ui` | Shared search session in the frontend core and the search screen in Pour and Line, see "Search" below. After `add-search-engine` and `add-templates` | todo |
+| `add-search-ui` | Shared search session in the frontend core and the search popup in Pour and Line, see "Search" below. After `add-search-engine` and `add-templates` | todo |
 | `add-keyboard-shortcuts` | See "Keyboard shortcuts" below. After the other Wave 2 changes | todo |
 
 ### Search
@@ -42,14 +42,17 @@ Search is the feature users touch most and the main reason for replacing mopidy-
 
 **Search session (shared frontend core, `add-search-ui`)**
 
-- Search as you type, with debounce. Late results of an old query never appear.
+- Search runs only on submit (Enter, the search button, or choosing a recent search), never while typing. Late results of an old query never appear.
+- Results open in a modal popup above the current screen, so the layout underneath never moves or reflows. It fills the screen on a phone and is a large dialog on desktop, with its own scrolling.
+- The popup holds the search field too, so a new search does not need closing it. Esc, the close button or the phone's back button closes it and returns focus to where it was. Reopening shows the last results.
+- Playback and volume shortcuts keep working while it is open.
 - Results already on screen do not jump while other sources are still arriving.
 - Filter by type (all, tracks, artists, albums) and by source without searching again.
 - Track actions: play now, play next, add to end. Add several songs in a row without losing the place. Songs already in the queue are marked, live.
 - Open an artist or album inside search, and go back to the same results and scroll position.
 - Recent searches, stored on the device and clearable.
 - The query, results and filters survive switching template, visiting the queue and reconnecting.
-- Designed states: nothing typed, searching, partial, no results, one source failed, all failed, offline.
+- Designed states: nothing searched yet, searching, partial, no results, one source failed, all failed, offline.
 
 **Templates** render this session in their own style and hold no search logic. The contract tests run every item above against each template.
 
