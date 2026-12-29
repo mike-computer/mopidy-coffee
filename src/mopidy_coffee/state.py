@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import unquote
 
-from mopidy.models import TlTrack, Track
+from mopidy.models import Artist, TlTrack, Track
 from mopidy.types import PlaybackState
 
 type Json = dict[str, Any]
@@ -15,17 +15,24 @@ TOLERANCE_MS = 1000
 
 
 def make_entry(tl_track: TlTrack) -> Json:
-    """A queue entry or the current track. Any metadata may be missing."""
-    track = tl_track.track
-    names = {artist.name for artist in track.artists if artist.name}
+    """A queue entry or the current track."""
+    return {"tlid": tl_track.tlid, **make_track_row(tl_track.track)}
+
+
+def make_track_row(track: Track) -> Json:
+    """A track as clients get it. Any metadata may be missing."""
     return {
-        "tlid": tl_track.tlid,
         "uri": track.uri,
         "title": _make_title(track),
-        "artists": sorted(names, key=lambda name: (name.casefold(), name)),
+        "artists": names_of(track.artists),
         "album": (track.album and track.album.name) or None,
         "lengthMs": track.length or None,
     }
+
+
+def names_of(artists: Iterable[Artist]) -> list[str]:
+    names = {artist.name for artist in artists if artist.name}
+    return sorted(names, key=lambda name: (name.casefold(), name))
 
 
 def _make_title(track: Track) -> str:

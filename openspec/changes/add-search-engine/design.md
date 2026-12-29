@@ -310,7 +310,7 @@ Sorting is stable, so the source's order decides between equals.
 | Duplicate artists | Merge by URI. One without a URI is dropped if one with a URI has the same folded name; two without are merged by name |
 | Duplicate albums | Merge by URI only, because two editions have different songs. One with artists replaces one without, in its place |
 | Missing metadata | Title from the URI as in the queue; artists without a name and albums without a name or URI are left out |
-| Limits | 100 tracks, 50 artists, 50 albums, cut after ordering; 500 tracks for an album or link |
+| Limits | 100 tracks, 50 artists, 50 albums, cut after ordering; 500 tracks for an album or link (`make_rows`, which keeps the source's order and the same limits for artists and albums) |
 
 ### 4. Opening artists, albums and links
 
