@@ -3,6 +3,7 @@
 import asyncio
 import functools
 import threading
+import time
 from collections.abc import Awaitable, Callable, Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -72,6 +73,8 @@ class Controls:
     searches: list[str] = field(default_factory=list)
     position_ms: int = 0
     volume: int | None = 50
+    mixer_reads: int = 0
+    mixer_delay: float = 0
 
 
 class FakeLibrary(backend.LibraryProvider):
@@ -157,7 +160,10 @@ class FakeMixer(MixerActor):
         self._controls = controls
 
     def get_volume(self) -> Percentage | None:
+        self._controls.mixer_reads += 1
         self._controls.mixer_gate.pass_through()
+        if self._controls.mixer_delay:
+            time.sleep(self._controls.mixer_delay)
         volume = self._controls.volume
         return None if volume is None else Percentage(volume)
 
@@ -176,6 +182,15 @@ class FakeMopidy:
     controls: Controls
     backend: backend.BackendProxy
     other_backend: backend.BackendProxy
+
+    def block_core(self) -> None:
+        """Let another client's slow search block core, until it is unblocked."""
+        self.controls.search_gate.close()
+        self.core.library.search({"any": ["slow"]})
+        self.controls.search_gate.wait_until_reached()
+
+    def unblock_core(self) -> None:
+        self.controls.search_gate.open()
 
     def add(self, *uris: str) -> list[int]:
         added = self.core.tracklist.add(uris=[Uri(uri) for uri in uris])
