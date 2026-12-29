@@ -161,6 +161,7 @@ ignore_names = [
     "uri_schemes",
     "exact",
     "get_position",
+    "translate_uri",
     "set_position",
     "set_source_setup_callback",
     "callback",

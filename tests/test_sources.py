@@ -1,15 +1,18 @@
 """The queue and cache of each backend, on real actors and threads."""
 
 import asyncio
+import threading
+import time
 from collections.abc import Generator
 from typing import Any
 from unittest import mock
 
 import pytest
-from mopidy.models import SearchResult
+from mopidy import backend
+from mopidy.models import SearchResult, Track
 from mopidy.types import Uri
 
-from mopidy_coffee import sources
+from mopidy_coffee import bridge, sources
 from mopidy_coffee.bridge import ActorLane, Library
 from mopidy_coffee.results import Names
 from mopidy_coffee.sources import (
@@ -72,10 +75,12 @@ async def start(calls: Calls, *texts: str) -> list[asyncio.Task[Any]]:
     return tasks
 
 
-async def busy(mopidy: FakeMopidy, calls: Calls) -> asyncio.Task[Any]:
-    """Keep the backend busy with a search for "slow" until the gate opens."""
+async def busy(
+    mopidy: FakeMopidy, calls: Calls, text: str = "slow"
+) -> asyncio.Task[Any]:
+    """Keep the backend busy with a slow search until the gate opens."""
     mopidy.controls.search_gate.close()
-    [task] = await start(calls, "slow")
+    [task] = await start(calls, text)
     await asyncio.to_thread(mopidy.controls.search_gate.wait_until_reached)
     return task
 
@@ -263,3 +268,73 @@ async def test_the_owner_of_a_uri_is_found_by_its_scheme(mopidy: FakeMopidy) -> 
     assert owner.can("browse", "search")
     assert not owner.can("browse")
     assert find_owner(known, Uri("AC:DC")) is None
+
+
+@in_event_loop
+async def test_playback_goes_before_waiting_searches(mopidy: FakeMopidy) -> None:
+    calls = Calls(await fake_source())
+    mopidy.add("fake:1")
+    mopidy.controls.translate_delay = 0.05
+    first = await busy(mopidy, calls, "slow 1")
+    [second] = await start(calls, "slow 2")
+    ref = mopidy.backend.actor_ref
+    ask, core_waits = ref.ask, threading.Event()
+
+    def watch(message: Any, **options: Any) -> Any:
+        answer = ask(message, **options)  # Now it is in the backend's mailbox.
+        if message.attr_path == ("playback", "change_track"):
+            core_waits.set()
+        return answer
+
+    with mock.patch.object(ref, "ask", watch):
+        playing = mopidy.core.playback.play()
+        assert await asyncio.to_thread(core_waits.wait, 5)
+    mopidy.controls.search_gate.open()
+
+    await asyncio.to_thread(lambda: playing.get(timeout=5))
+    await asyncio.gather(first, second)
+    assert mopidy.controls.backend_calls == ["slow 1", "translate", "play", "slow 2"]
+
+
+@in_event_loop
+async def test_a_busy_backend_delays_a_search_by_a_bounded_number_of_calls() -> None:
+    """Another client calls the backend again and again without a break."""
+    lookups: list[str] = []
+    before_search: list[int] = []
+
+    class Busy(backend.LibraryProvider):
+        def lookup(self, uri: Uri) -> list[Track]:
+            lookups.append(uri)
+            time.sleep(0.02)
+            return []
+
+        def search(self, query: Any, uris: Any = None, exact: bool = False) -> None:
+            before_search.append(len(lookups))
+
+    with running_mopidy(libraries={"busy": Busy}) as mopidy:
+        other_client = mopidy.library_backends["busy"].library
+        started, stop = threading.Event(), threading.Event()
+
+        def keep_calling() -> None:
+            while not stop.is_set():
+                other_client.lookup(Uri("busy:track")).get(timeout=5)
+                started.set()
+
+        thread = threading.Thread(target=keep_calling)
+        thread.start()
+        try:
+            everyone = Sources()
+            everyone.start()
+            [source] = [s for s in await everyone.ready() if s.id == "busy"]
+            assert await asyncio.to_thread(started.wait, 5)
+            with (
+                mock.patch.object(bridge, "QUIET", 0),
+                mock.patch.object(bridge, "PAUSE", 0),
+            ):
+                asked_after = len(lookups)
+                await Calls(source).nothing("x")
+        finally:
+            stop.set()
+            thread.join(timeout=5)
+
+    assert before_search[0] - asked_after < 10

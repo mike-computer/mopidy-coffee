@@ -71,6 +71,9 @@ class Controls:
     mixer_gate: Gate = field(default_factory=Gate)
     tracks: dict[str, Track] = field(default_factory=dict)
     searches: list[str] = field(default_factory=list)
+    # What the backends were asked to do, in the order in which they did it.
+    backend_calls: list[str] = field(default_factory=list)
+    translate_delay: float = 0
     position_ms: int = 0
     volume: int | None = 50
     mixer_reads: int = 0
@@ -92,9 +95,27 @@ class FakeLibrary(backend.LibraryProvider):
         if text == "fail":
             raise LookupError(text)
         self._controls.searches.append(text)
+        self._controls.backend_calls.append(text)
         if text.startswith("slow"):
             self._controls.search_gate.pass_through()
         return SearchResult(uri=Uri(f"fake:search:{text}"))
+
+
+class FakePlayback(backend.PlaybackProvider):
+    def __init__(
+        self, audio: AudioProxy, backend: "FakeBackend", controls: Controls
+    ) -> None:
+        super().__init__(audio, backend)
+        self._controls = controls
+
+    def translate_uri(self, uri: Uri) -> Uri:
+        self._controls.backend_calls.append("translate")
+        time.sleep(self._controls.translate_delay)
+        return uri
+
+    def play(self) -> bool:
+        self._controls.backend_calls.append("play")
+        return super().play()
 
 
 class FakeBackend(backend.BackendActor):
@@ -106,7 +127,7 @@ class FakeBackend(backend.BackendActor):
         super().__init__()
         self.library = FakeLibrary(self, controls)
         if audio:
-            self.playback = backend.PlaybackProvider(audio, self)
+            self.playback = FakePlayback(audio, self, controls)
 
 
 class OtherBackend(FakeBackend):
