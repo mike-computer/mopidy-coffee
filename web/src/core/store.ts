@@ -14,6 +14,13 @@ export type CommandState =
   | { status: "pending" }
   | { status: "failed"; reason: "failed" | "not-done" | "uncertain" };
 
+/** What the user has set on a slider and the server does not show yet. */
+type Wish = {
+  value: number;
+  /** Under the finger. */
+  held: boolean;
+};
+
 export type AppState = {
   /** `open` from the first snapshot on: a frozen server still accepts connections. */
   connection: "connecting" | "open" | "reconnecting";
@@ -21,6 +28,8 @@ export type AppState = {
   /** Null until the server knows the state. */
   player: Player | null;
   commands: Record<string, CommandState>;
+  /** The position belongs to one entry of the queue. */
+  wishes: { volume: Wish | null; position: (Wish & { tlid: number }) | null };
 };
 
 export type AppStatus =
@@ -31,6 +40,7 @@ export const store = createStore<AppState>(() => ({
   busy: false,
   player: null,
   commands: {},
+  wishes: { volume: null, position: null },
 }));
 
 export function applyMessage(message: Message): void {
