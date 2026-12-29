@@ -34,7 +34,7 @@ Each change delivers the shared logic once and its UI in both Pour and Line.
 
 | Change | Scope | Status |
 | --- | --- | --- |
-| `add-player-controls` | Now playing with artwork and progress; play, pause, next, previous, seek. Volume and mute, in sync across clients | spec |
+| `add-player-controls` | Now playing with artwork and progress; play, pause, next, previous, seek. Volume and mute, in sync across clients | merged |
 | `add-queue` | View the queue; play an entry, remove, reorder, clear, shuffle; repeat, random, single and consume modes. Undo after removing, clearing, moving or shuffling. Waiting time per upcoming song ("in 7 min"), hidden when it cannot be known (random on, unknown length) | todo |
 | `add-search-engine` | Server side of search, see "Search" below. Needs only `add-app-foundation`, so it can run alongside `add-templates` | merged |
 | `add-search-ui` | Shared search session in the frontend core and the search popup in Pour and Line, see "Search" below. After `add-search-engine` and `add-templates` | todo |
@@ -104,6 +104,16 @@ The user wants only Pour and Line for now. Do not start any of these, not even a
 | `add-template-sleeves` | Sleeves | on hold |
 | `add-template-order-rail` | Order rail | on hold |
 | `add-template-deck` | Deck, including dithered covers | on hold |
+
+## Later
+
+Rare cases left out on purpose. They end in the generic message or in Mopidy's own behaviour.
+
+- Player: seeking on a backend that cannot seek, or at the moment a song ends.
+- Player: a mixer that is slow or refuses a change.
+- Player: "previous" restarting a song after some seconds, or going back past a song that cannot be played.
+- Player: a song that needs more than 5 s to start, when next is pressed again: one more is skipped.
+- Sliders: lifting a second finger ends the drag early.
 
 ## Not planned
 
