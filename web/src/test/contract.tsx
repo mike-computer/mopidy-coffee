@@ -11,14 +11,14 @@ import { store } from "../core/store";
 import { startTemplates, type TemplateId } from "../core/template";
 import { loaders } from "../templates";
 
-/** Line joins when it is built (task 5.1). */
-const registered: TemplateId[] = ["pour"];
+const registered: TemplateId[] = ["pour", "line"];
 
 export function describeTemplates(
   name: string,
   body: (show: () => Promise<RenderResult>) => void,
+  ids: TemplateId[] = registered,
 ): void {
-  describe.each(registered)(`%s: ${name}`, (id) => {
+  describe.each(ids)(`%s: ${name}`, (id) => {
     beforeEach(() => {
       localStorage.clear();
       localStorage.setItem("mopidy-coffee.template", id);

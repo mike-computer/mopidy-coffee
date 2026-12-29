@@ -98,7 +98,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describeTemplates("the queue is shown in order", (show) => {
+const describeTemplatesOfQueue = (
+  ...[name, body]: Parameters<typeof describeTemplates>
+) => {
+  describeTemplates(name, body, ["pour"]);
+};
+
+describeTemplatesOfQueue("the queue is shown in order", (show) => {
   test("the queue shows what was played and what comes next", async () => {
     const { container } = await show();
     const queue = songs(4);
@@ -198,7 +204,7 @@ describeTemplates("the queue is shown in order", (show) => {
   });
 });
 
-describeTemplates("the connection status is always visible", (show) => {
+describeTemplatesOfQueue("the connection status is always visible", (show) => {
   test("a lost connection keeps the last track and queue", async () => {
     const { container } = await show();
     const queue = songs(3);
@@ -214,7 +220,7 @@ describeTemplates("the connection status is always visible", (show) => {
   });
 });
 
-describeTemplates("long queues stay fast", (show) => {
+describeTemplatesOfQueue("long queues stay fast", (show) => {
   test("a new track updates only the entries that changed", async () => {
     const { container } = await show();
     const queue = songs(1000);

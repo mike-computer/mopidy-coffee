@@ -80,9 +80,12 @@ describeTemplates("the current track is shown", (show) => {
     const info = within(slot(container, "song"));
     expect(info.getByText("Unknown artist")).toBeTruthy();
     expect(slotText(container, "progress")).toBe("0:05");
-    expect(slotText(container, "song")).toBe(
-      "track_0007_final_v2.mp3Unknown artist",
-    );
+    // A look may name the source, which is no part of the track's data.
+    const words = slot(container, "song").cloneNode(true) as HTMLElement;
+    words.querySelectorAll("[data-badge]").forEach((badge) => {
+      badge.remove();
+    });
+    expect(words.textContent).toBe("track_0007_final_v2.mp3Unknown artist");
     expect(container.textContent).not.toMatch(/null|undefined|NaN/);
   });
 

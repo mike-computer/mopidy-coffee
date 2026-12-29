@@ -188,6 +188,9 @@ importers:
       '@fontsource-variable/commissioner':
         specifier: 6.0.1
         version: 6.0.1
+      '@fontsource-variable/geologica':
+        specifier: 6.0.1
+        version: 6.0.1
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -441,6 +444,9 @@ packages:
 
   '@fontsource-variable/commissioner@6.0.1':
     resolution: {integrity: sha512-LYe7UY1g1UJ/oi25oN+fHmvcLeM/18v8rqrYVHDxOXDz0q0oey0WXW5F2WU+wGWNxFse4/y+yUIx3fXtb6OrTw==}
+
+  '@fontsource-variable/geologica@6.0.1':
+    resolution: {integrity: sha512-nVZ6QO0ghTG5O6bJ9v8mjVwcBAw8DyjD85TPYvz6KSwhKqXLdWcqiIAcg/ryjw1q78uAOGtXUjwEET6L0EUrkA==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2522,6 +2528,8 @@ snapshots:
   '@exodus/bytes@1.16.0': {}
 
   '@fontsource-variable/commissioner@6.0.1': {}
+
+  '@fontsource-variable/geologica@6.0.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

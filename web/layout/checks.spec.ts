@@ -378,6 +378,8 @@ const SIZES: Record<"music-fit" | "music-clamp" | "music-line", Size[]> = {
     [28, 41, 2],
     [24, 35, 3],
     [28, 41, 3],
+    // Line's artists on a phone.
+    [20, 29, 2],
     [16, 23, 2],
     // Queue titles are bold.
     [16, 23, 2, 700],
