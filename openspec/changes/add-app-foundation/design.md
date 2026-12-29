@@ -123,7 +123,7 @@ class ActorLane:
 
 `api.py` and `hub.py` use `MopidyFuture` in their types, because ruff bans `pykka` there, also under `TYPE_CHECKING`. The parameter is called `max_wait` because of `ASYNC109` (E22).
 
-`send` runs in the lane's thread, sends one message (or several, combined with `Future.join`) and the thread waits with `.get()`. The coroutine waits with `asyncio.wait_for`. On expiry it raises `MopidyTimeout(sent=not future.cancel())`, and on cancellation it also calls `future.cancel()`.
+`send` runs in the lane's thread, sends one message (or several, combined with `Future.join`) and the thread waits with `.get()`. The coroutine waits with `asyncio.wait(..., timeout=max_wait)`. On expiry it raises `MopidyTimeout(sent=not future.cancel())`, and on cancellation it also calls `future.cancel()`. (Changed during implementation: `asyncio.wait_for` reports its own timeout as `TimeoutError`, which a backend may raise as well.)
 
 | Question | Guarantee |
 | --- | --- |

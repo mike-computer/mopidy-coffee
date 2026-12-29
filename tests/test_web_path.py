@@ -8,7 +8,7 @@ from mopidy.core import CoreProxy
 
 from mopidy_coffee import __version__
 
-from .fakes import running_core
+from .fakes import running_mopidy
 from .mopidy_http import Server, running_server, static_files
 
 IMMUTABLE = "public, max-age=31536000, immutable"
@@ -18,8 +18,8 @@ type Serve = Callable[..., AbstractContextManager[Server]]
 
 @pytest.fixture(scope="module")
 def core() -> Iterator[CoreProxy]:
-    with running_core() as proxy:
-        yield proxy
+    with running_mopidy() as mopidy:
+        yield mopidy.core
 
 
 @pytest.fixture

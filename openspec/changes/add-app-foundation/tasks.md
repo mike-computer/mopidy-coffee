@@ -11,7 +11,7 @@ Test names are the scenario names: `test_the_page_is_served_at_the_root_by_defau
 
 ## 2. Bridge
 
-- [ ] 2.1 Add `pykka >= 4.1` to `dependencies` in `pyproject.toml` and update `uv.lock`. Add `bridge.py` with `ActorLane`, `MopidyTimeout` and `MopidyFuture` (design 2), and `tests/fakes.py` with a real `Core`, fake backends that answer, raise or block until a test event is set, and guaranteed clean-up. Verify with `tests/test_bridge.py`: "A result arrives within the timeout", "An error raised by Mopidy reaches the caller", "A call that was sent times out as sent", "An actor stays occupied after a timeout", "A call that times out before it was sent never happens", "A call cancelled before it was sent never happens", "A stuck backend delays neither core nor other backends".
+- [x] 2.1 Add `pykka >= 4.1` to `dependencies` in `pyproject.toml` and update `uv.lock`. Add `bridge.py` with `ActorLane`, `MopidyTimeout` and `MopidyFuture` (design 2), and `tests/fakes.py` with a real `Core`, fake backends that answer, raise or block until a test event is set, and guaranteed clean-up. Verify with `tests/test_bridge.py`: "A result arrives within the timeout", "An error raised by Mopidy reaches the caller", "A call that was sent times out as sent", "An actor stays occupied after a timeout", "A call that times out before it was sent never happens", "A call cancelled before it was sent never happens", "A stuck backend delays neither core nor other backends".
 
 ## 3. State push
 

@@ -1,24 +1,214 @@
-"""A real Core with small fake actors around it. Everything started here is stopped."""
+"""A real Core with small fake actors around it, and a guaranteed clean-up."""
 
-from collections.abc import Generator
+import asyncio
+import functools
+import threading
+from collections.abc import Awaitable, Callable, Generator, Iterable
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import cast
+from typing import Any, ClassVar, cast
 
 import pykka
+from mopidy import backend
+from mopidy.audio import Audio, AudioListener, AudioProxy
 from mopidy.config import Config
 from mopidy.core import Core, CoreProxy
+from mopidy.mixer import MixerActor, MixerProxy
+from mopidy.models import SearchResult, Track
+from mopidy.types import DurationMs, Percentage, Uri, UriScheme
+
+# Longer than anything may take, and shorter than pytest's own limit.
+LIMIT = 10
+
+
+def in_event_loop[**P](test: Callable[P, Awaitable[None]]) -> Callable[P, None]:
+    """Run an async test in a fresh event loop, for at most LIMIT seconds."""
+
+    @functools.wraps(test)
+    def run(*args: P.args, **kwargs: P.kwargs) -> None:
+        async def limited() -> None:
+            async with asyncio.timeout(LIMIT):
+                await test(*args, **kwargs)
+
+        asyncio.run(limited())
+
+    return run
+
+
+class Gate:
+    """A door in an actor's way. While it is closed, the actor stands still."""
+
+    def __init__(self) -> None:
+        self._open = threading.Event()
+        self._open.set()
+        self._reached = threading.Event()
+
+    def close(self) -> None:
+        self._reached.clear()
+        self._open.clear()
+
+    def open(self) -> None:
+        self._open.set()
+
+    def pass_through(self) -> None:
+        self._reached.set()
+        self._open.wait()
+
+    def wait_until_reached(self) -> None:
+        """Wait until an actor has come to the gate since it was closed."""
+        assert self._reached.wait(LIMIT), "no actor came to the gate"
+
+
+@dataclass
+class Controls:
+    """What a test sets and sees of the fake actors."""
+
+    search_gate: Gate = field(default_factory=Gate)
+    audio_gate: Gate = field(default_factory=Gate)
+    mixer_gate: Gate = field(default_factory=Gate)
+    tracks: dict[str, Track] = field(default_factory=dict)
+    searches: list[str] = field(default_factory=list)
+    position_ms: int = 0
+    volume: int | None = 50
+
+
+class FakeLibrary(backend.LibraryProvider):
+    def __init__(self, backend: "FakeBackend", controls: Controls) -> None:
+        super().__init__(backend)
+        self._controls = controls
+
+    def lookup(self, uri: Uri) -> list[Track]:
+        return [self._controls.tracks.get(uri, Track(uri=uri, name=uri))]
+
+    def search(
+        self, query: Any, uris: Iterable[Uri] | None = None, exact: bool = False
+    ) -> SearchResult:
+        [text] = query["any"]
+        if text == "fail":
+            raise LookupError(text)
+        self._controls.searches.append(text)
+        if text.startswith("slow"):
+            self._controls.search_gate.pass_through()
+        return SearchResult(uri=Uri(f"fake:search:{text}"))
+
+
+class FakeBackend(backend.BackendActor):
+    """Answers at once, except for searches that start with "slow" or "fail"."""
+
+    uri_schemes: ClassVar = [UriScheme("fake")]
+
+    def __init__(self, controls: Controls) -> None:
+        super().__init__()
+        self.library = FakeLibrary(self, controls)
+
+
+class OtherBackend(FakeBackend):
+    uri_schemes: ClassVar = [UriScheme("other")]
+
+
+class FakeAudio(pykka.ThreadingActor, Audio):
+    """Reports each change to core as Mopidy's GStreamer audio does."""
+
+    def __init__(self, controls: Controls) -> None:
+        super().__init__()
+        self._controls = controls
+        self._pending_uri: str | None = None
+
+    def get_position(self) -> DurationMs:
+        self._controls.audio_gate.pass_through()
+        return DurationMs(self._controls.position_ms)
+
+    def set_position(self, position: DurationMs) -> bool:
+        self._controls.position_ms = position
+        AudioListener.send("position_changed", position=position)
+        return True
+
+    def set_source_setup_callback(self, callback: Any) -> None:
+        pass
+
+    def prepare_change(self) -> bool:
+        return True
+
+    def set_uri(self, uri: str, live_stream: bool = False, download: bool = False):
+        self._pending_uri = uri
+
+    def start_playback(self) -> bool:
+        if self._pending_uri:
+            self._controls.position_ms = 0
+            AudioListener.send("stream_changed", uri=self._pending_uri)
+            self._pending_uri = None
+        return True
+
+    def pause_playback(self) -> bool:
+        return True
+
+    def stop_playback(self) -> bool:
+        AudioListener.send("stream_changed", uri=None)
+        return True
+
+
+class FakeMixer(MixerActor):
+    name = "fake"
+
+    def __init__(self, controls: Controls) -> None:
+        super().__init__()
+        self._controls = controls
+
+    def get_volume(self) -> Percentage | None:
+        self._controls.mixer_gate.pass_through()
+        volume = self._controls.volume
+        return None if volume is None else Percentage(volume)
+
+    def set_volume(self, volume: Percentage) -> bool:
+        self._controls.volume = volume
+        self.trigger_volume_changed(volume)
+        return True
+
+    def get_mute(self) -> bool | None:
+        return False
+
+
+@dataclass
+class FakeMopidy:
+    core: CoreProxy
+    controls: Controls
+    backend: backend.BackendProxy
+    other_backend: backend.BackendProxy
+
+    def add(self, *uris: str) -> list[int]:
+        added = self.core.tracklist.add(uris=[Uri(uri) for uri in uris])
+        return [tl_track.tlid for tl_track in added.get(timeout=LIMIT)]
 
 
 @contextmanager
-def running_core() -> Generator[CoreProxy]:
+def running_mopidy(*, audio: bool = True, mixer: bool = True) -> Generator[FakeMopidy]:
+    controls = Controls()
     with TemporaryDirectory() as directory:
         config = Config(
             {"core": {"data_dir": Path(directory), "max_tracklist_length": 10_000}}
         )
-        core = Core.start(config, backends=[])
         try:
-            yield cast(CoreProxy, core.proxy())
+            audio_proxy = (
+                cast(AudioProxy, FakeAudio.start(controls).proxy()) if audio else None
+            )
+            mixer_proxy = (
+                cast(MixerProxy, FakeMixer.start(controls).proxy()) if mixer else None
+            )
+            backends = [
+                cast(backend.BackendProxy, actor.start(controls).proxy())
+                for actor in (FakeBackend, OtherBackend)
+            ]
+            core = Core.start(
+                config, mixer=mixer_proxy, backends=backends, audio=audio_proxy
+            )
+            yield FakeMopidy(cast(CoreProxy, core.proxy()), controls, *backends)
         finally:
-            pykka.ActorRegistry.stop_all(timeout=5)
+            for gate in (
+                controls.search_gate,
+                controls.audio_gate,
+                controls.mixer_gate,
+            ):
+                gate.open()
+            pykka.ActorRegistry.stop_all(timeout=LIMIT)
