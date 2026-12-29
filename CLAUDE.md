@@ -134,6 +134,7 @@ Mopidy 4 moved most modules to private paths (`mopidy/core/_library.py`, `mopidy
 
 ## Workflow
 
+- **Common cases first.** The user does not want rare cases handled right away. Build what happens in normal use, and let the rest end in the generic error message without logic or tests of its own. Always handle, however rare: lost data, a security hole, one session blocking others, a UI that gets stuck. Note other rare cases in one line under "Later" in `openspec/ROADMAP.md`.
 - Behaviour changes go through **OpenSpec** first: propose, `openspec validate <id> --strict`, implement task by task, verify, archive. One change per capability (search, playback, queue, mixer, ...). Refactors, tooling and dependency bumps skip it.
 - Each design includes a failure-mode table: backend slow, failing or missing; core busy; client disconnects mid-request; concurrent sessions; empty or partial results.
 - Tests come first, are seen to fail, and are named after the spec scenario they cover. Unit tests use fake backends and never need a running Mopidy. Changes to search or the bridge need a test showing that a slow backend delays neither core calls nor other sessions.
