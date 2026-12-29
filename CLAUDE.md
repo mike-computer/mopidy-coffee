@@ -33,7 +33,7 @@ make setup        # install dependencies from the lockfiles, and the git hooks
 make check        # THE gate: format, lint, types, unit tests and unused code for both halves
 make lessons      # which checks failed most often, across all worktrees
 make wheel        # compile the frontend, build the wheel, check its contents
-uv run pytest tests/test_web.py::WebAppTest::test_root_serves_the_built_frontend # one Python test
+uv run pytest tests/test_web_path.py::test_the_page_is_served_at_the_root_by_default # one Python test
 pnpm -C web exec vitest run src/App.test.tsx -t "test name" # one frontend test
 uv run ruff check --fix && uv run ruff format && pnpm -C web format # fix style
 docker compose -f dev/mopidy/compose.yaml up -d --build --wait # real Mopidy 4 with this checkout, on port 6690
