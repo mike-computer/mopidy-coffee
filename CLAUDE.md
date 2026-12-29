@@ -105,7 +105,7 @@ Other clients (Iris, MPD, MCP servers) can still block core or the IOLoop. This 
 
 ### Templates
 
-Each user picks a UI template on their own device; everyone still controls the same queue. Templates differ in composition, not just colour. The reference for each is `design/concepts/<n>-<name>/`. Pour (the default) and Line ship in 0.1.0; Sleeves, Order rail and Deck follow.
+Each user picks a UI template on their own device; everyone still controls the same queue. Templates differ in composition, not just colour. The reference for each is `design/concepts/<n>-<name>/`. Build only Pour (the default) and Line. Sleeves, Order rail and Deck are on hold: do not start them, or write specs or code for them, until the user asks.
 
 - The shared core owns state, actions, requests, search and error handling. A template only renders it and never talks to the API itself.
 - Templates own the player, the queue and the search popup. Other pages use one shared layout that takes the template's design tokens.
