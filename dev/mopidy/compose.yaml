@@ -20,7 +20,7 @@ services:
         - CMD
         - python3
         - -c
-        - import urllib.request; urllib.request.urlopen("http://localhost:6680/coffee/api/version")
+        - import urllib.request; urllib.request.urlopen("http://localhost:6680/api/version")
       interval: 5s
       start_period: 30s
       start_interval: 1s

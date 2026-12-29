@@ -37,7 +37,7 @@ uv run pytest tests/test_web_path.py::test_the_page_is_served_at_the_root_by_def
 pnpm -C web exec vitest run src/App.test.tsx -t "test name" # one frontend test
 uv run ruff check --fix && uv run ruff format && pnpm -C web format # fix style
 docker compose -f dev/mopidy/compose.yaml up -d --build --wait # real Mopidy 4 with this checkout, on port 6690
-pnpm -C web dev   # Vite dev server, proxying /coffee/api to that Mopidy
+pnpm -C web dev   # Vite dev server, proxying /api to that Mopidy
 pnpm -C web e2e   # Playwright against that Mopidy
 ```
 
