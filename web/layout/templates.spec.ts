@@ -1,0 +1,545 @@
+/**
+ * The layouts of the looks, in a real browser: design.md, decision 8. Each
+ * screen is loaded once, and then gets one odd track or queue after another.
+ */
+import { expect, type Page, test } from "@playwright/test";
+
+import type { State } from "../src/api/messages";
+import { entry, snapshot, state } from "../src/test/messages.ts";
+import {
+  oddQueues,
+  type OddTrack,
+  oddTracks,
+  vietnameseLetters,
+} from "../src/test/odd-music.ts";
+import {
+  boxes,
+  contrastProblems,
+  laidOutEntries,
+  layoutProblems,
+  longAnimations,
+  missingLetters,
+  moved,
+  queueRoomProblems,
+  shortenedTexts,
+  tapProblems,
+} from "./checks.ts";
+import { installPlayer, push } from "./player.ts";
+
+/** Line joins in task 5.3. The value is the family of the look's own font. */
+const looks = { pour: "Commissioner Variable" };
+
+/** The player's parts, which lie in different fixed layers. */
+const PLAYER = "[data-player]";
+
+const LONGEST_FAILURE = "No answer from Mopidy. It may still happen.";
+
+/** Ten tracks whose screenshots are kept for review. */
+const SHOWN = [
+  "a plain song",
+  "one character",
+  "very long",
+  "no spaces",
+  "Vietnamese",
+  "Arabic",
+  "emoji",
+  "only an address",
+  "a live stream",
+  "many artists",
+];
+
+function playing(
+  current: OddTrack | null,
+  queue: State["queue"] = current ? [current] : [],
+  values: Partial<State> = {},
+) {
+  return snapshot({
+    state: state({
+      playback: {
+        state: current ? "paused" : "stopped",
+        current,
+        positionMs: 61_000,
+        streamTitle: current?.streamTitle ?? null,
+      },
+      queue,
+      ...values,
+    }),
+  });
+}
+
+/** Wait until what was pushed is drawn. */
+const drawn = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
+
+async function send(page: Page, message: unknown): Promise<void> {
+  await push(page, message);
+  await drawn(page);
+}
+
+async function open(page: Page, look: string, hash = ""): Promise<void> {
+  await page.addInitScript((id) => {
+    localStorage.setItem("mopidy-coffee.template", id);
+  }, look);
+  await installPlayer(page);
+  await page.goto(`./${hash}`);
+  await expect(page.locator('[data-slot="song"]')).toBeAttached();
+  await page.evaluate(() => document.fonts.ready);
+}
+
+const isDesktop = (page: Page) => {
+  const { width, height } = page.viewportSize()!;
+  return width >= 1200 && height >= 560;
+};
+
+const queueHeading = (page: Page) =>
+  page.getByRole("heading", { name: "Queue", exact: true });
+const queueLink = (page: Page) => page.getByRole("link", { name: /^Queue/ });
+const closeQueue = (page: Page) =>
+  page.getByRole("button", { name: "Close queue" });
+
+const failures = (page: Page) => layoutProblems(page, { acrossLayers: PLAYER });
+
+/**
+ * No control sends a command yet, so none can fail. The plate of a failed
+ * command is made from the classes that the app gives its message plate.
+ */
+async function showFailedCommand(page: Page): Promise<void> {
+  await send(page, playing(oddTracks["a plain song"]!));
+  await page.evaluate(() => window.sources?.at(-1)?.onerror?.());
+  const plate = page.locator('[data-slot="notice"] > div');
+  await expect(plate).toContainText("Reconnecting");
+  const classes = await plate.getAttribute("class");
+  await send(page, playing(oddTracks["a plain song"]!));
+  await plate.evaluate(
+    (element, [classes, text]) => {
+      element.setAttribute("class", classes);
+      element.querySelector('[role="status"]')!.textContent = text;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Dismiss";
+      button.className =
+        "min-h-11 min-w-11 shrink-0 px-2 font-semibold underline";
+      element.append(button);
+    },
+    [classes!, LONGEST_FAILURE] as const,
+  );
+}
+
+for (const [look, family] of Object.entries(looks)) {
+  test(
+    `${look}: no odd track breaks a layout`,
+    { tag: "@edge" },
+    async ({ page }, { project }) => {
+      test.slow();
+      const views = isDesktop(page) ? [""] : ["", "#/queue"];
+      for (const view of views) {
+        await open(page, look, view);
+        for (const [name, track] of Object.entries(oddTracks)) {
+          const queue = [track, { ...track, tlid: 1000 }];
+          await send(page, playing(track, queue));
+          const where = `${name} ${view || "player"}`;
+          expect.soft(await failures(page), where).toEqual([]);
+          if (SHOWN.includes(name)) {
+            const file = `${look}-${project.name}-${view ? "queue" : "player"}-${name.replaceAll(" ", "-")}.png`;
+            await page.screenshot({ path: `layout-screenshots/${file}` });
+          }
+          // The dialog of the details, over the same screen.
+          if (name === "very long" || name === "many artists") {
+            await page
+              .locator('[data-slot="song"] button')
+              .click({ position: { x: 5, y: 5 } });
+            expect.soft(await failures(page), `details of ${name}`).toEqual([]);
+            await page.getByRole("button", { name: "Close" }).last().click();
+          }
+        }
+        await page.goto("about:blank");
+      }
+    },
+  );
+
+  test(`${look}: no odd queue breaks a layout`, async ({ page }) => {
+    test.slow();
+    const views = isDesktop(page) ? [""] : ["", "#/queue"];
+    for (const view of views) {
+      await open(page, look, view);
+      for (const [name, queue] of Object.entries(oddQueues)) {
+        await send(page, playing(queue[0] ?? null, queue));
+        expect.soft(await failures(page), `${name} ${view}`).toEqual([]);
+      }
+      await page.goto("about:blank");
+    }
+  });
+
+  test(
+    `${look}: at least two queue entries are visible`,
+    { tag: "@edge" },
+    async ({ page }) => {
+      await open(page, look, "#/queue");
+      const queue = Array.from({ length: 20 }, (_, i) => entry(i + 1));
+      await send(page, playing(queue[0]!, queue));
+      expect(await queueRoomProblems(page)).toEqual([]);
+
+      await page.evaluate(() => window.sources?.at(-1)?.onerror?.());
+      await expect(page.getByRole("status")).toHaveText("Reconnecting…");
+      expect(await queueRoomProblems(page)).toEqual([]);
+    },
+  );
+
+  test(`${look}: changing the track does not move the controls`, async ({
+    page,
+  }) => {
+    const views = isDesktop(page) ? [""] : ["", "#/queue"];
+    for (const view of views) {
+      await open(page, look, view);
+      await send(page, playing(oddTracks["a plain song"]!));
+      const first = await boxes(page);
+      expect(Object.keys(first).length).toBeGreaterThan(3);
+      for (const [name, track] of [
+        ...Object.entries(oddTracks),
+        ["nothing", null] as const,
+      ]) {
+        await send(page, playing(track));
+        expect.soft(moved(first, await boxes(page)), name).toEqual([]);
+      }
+      await page.goto("about:blank");
+    }
+  });
+
+  test(`${look}: a message does not move the controls`, async ({ page }) => {
+    const views = isDesktop(page) ? [""] : ["", "#/queue"];
+    const track = oddTracks["a plain song"]!;
+    for (const view of views) {
+      await open(page, look, view);
+      const status = page.getByRole("status");
+      await send(page, playing(track));
+      const live = await boxes(page);
+      const same = async (name: string) => {
+        expect.soft(moved(live, await boxes(page)), name).toEqual([]);
+        expect.soft(await failures(page), name).toEqual([]);
+      };
+
+      await send(page, { ...playing(track), busy: true });
+      await expect(status).toHaveText("Mopidy is busy");
+      await same("busy");
+
+      await page.evaluate(() => window.sources?.at(-1)?.onerror?.());
+      await expect(status).toHaveText("Reconnecting…");
+      await same("reconnecting");
+
+      await showFailedCommand(page);
+      await same("a failed command");
+
+      await page.goto("about:blank");
+      await open(page, look, view);
+      await expect(status).toHaveText("Connecting…");
+      await drawn(page);
+      const connecting = await boxes(page);
+      await send(page, snapshot({ state: null }));
+      await expect(status).toHaveText("Waiting for Mopidy…");
+      expect.soft(moved(connecting, await boxes(page)), "waiting").toEqual([]);
+      await send(page, playing(track));
+      await expect(status).toHaveText("");
+      // Without a state the queue's link and title's button are not there.
+      expect.soft(moved(live, await boxes(page)), "live again").toEqual([]);
+      await page.goto("about:blank");
+    }
+  });
+
+  test(`${look}: every control can be tapped`, async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, "for touch screens");
+    const long = oddTracks["very long"]!;
+    const queue = [long, entry(2), entry(3)];
+
+    await open(page, look);
+    await send(page, playing(long, queue));
+    expect.soft(await tapProblems(page), "player").toEqual([]);
+
+    await page.locator('[data-slot="song"] button').click();
+    expect.soft(await tapProblems(page), "song details").toEqual([]);
+    await page.getByRole("button", { name: "Close" }).last().click();
+
+    await page.getByRole("button", { name: "Change look" }).click();
+    expect.soft(await tapProblems(page), "looks").toEqual([]);
+    await page.getByRole("button", { name: "Close" }).last().click();
+
+    await queueLink(page).click();
+    await expect(queueHeading(page)).toBeVisible();
+    expect.soft(await tapProblems(page), "queue").toEqual([]);
+
+    await showFailedCommand(page);
+    expect.soft(await tapProblems(page), "a failed command").toEqual([]);
+  });
+
+  test(`${look}: every shortened text is readable in full`, async ({
+    page,
+  }) => {
+    test.slow();
+    await open(page, look, isDesktop(page) ? "" : "#/queue");
+    let shortened = 0;
+    for (const [name, track] of Object.entries(oddTracks)) {
+      // The current entry and another one, both of this track.
+      await send(page, playing(track, [track, { ...track, tlid: 1000 }]));
+      const views = isDesktop(page) ? [""] : ["", "#/queue"];
+      for (const view of views) {
+        await page.evaluate((hash) => {
+          window.location.hash = hash;
+        }, view);
+        await drawn(page);
+        const texts = await shortenedTexts(page);
+        shortened += texts.length;
+        // Not the one line of the shrunk player, which shortens any title.
+        if (!view && ["a plain song", "a middle-sized title"].includes(name)) {
+          expect.soft(texts, name).not.toContain(track.title);
+        }
+        // The player's details have everything, also what is on air. The
+        // entry's own have all that its row shows.
+        const openers = [
+          ['[data-slot="song"] button', "body"],
+          ['[data-tlid="1000"] button', '[data-tlid="1000"]'],
+        ] as const;
+        for (const [selector, root] of openers) {
+          const inside = await shortenedTexts(page, root);
+          const opener = page.locator(selector);
+          if (inside.length === 0 || !(await opener.isVisible())) continue;
+          await opener.click();
+          const dialog = page.getByRole("dialog");
+          const full = (await dialog.textContent()) ?? "";
+          for (const text of inside) {
+            expect.soft(full, `${name} ${view}`).toContain(text);
+          }
+          expect
+            .soft(await shortenedTexts(page, "dialog"), `details of ${name}`)
+            .toEqual([]);
+          await dialog.getByRole("button", { name: "Close" }).click();
+        }
+      }
+    }
+    expect(shortened).toBeGreaterThan(10);
+  });
+
+  test(`${look}: every colour scheme has enough contrast`, async ({ page }) => {
+    test.slow();
+    await open(page, look);
+    const tracks = Array.from({ length: 40 }, (_, i) =>
+      entry(i + 1, { album: `Album ${String(i)}` }),
+    );
+    const seen = new Set<string>();
+    const themeColour = page.locator('meta[name="theme-color"]');
+    for (const [i, track] of tracks.entries()) {
+      await send(page, playing(track, [tracks[(i + 39) % 40]!, track]));
+      const colour = (await themeColour.getAttribute("content"))!;
+      if (seen.has(colour)) continue;
+      seen.add(colour);
+      // Past the fade from the colours before.
+      await page.waitForFunction(() => document.getAnimations().length === 0);
+      const check = async (view: string) => {
+        expect
+          .soft(await contrastProblems(page), `${colour} ${view}`)
+          .toEqual([]);
+      };
+      // axe cannot judge a line that a dialog has half scrolled away, and does
+      // not know that a modal dialog hides what is behind it. Neither changes
+      // the dialog's colours: it gets a tall screen with nothing behind.
+      const checkDialog = async (view: string) => {
+        const screen = page.viewportSize()!;
+        await page.setViewportSize({ width: screen.width, height: 1200 });
+        const behind = await page.addStyleTag({
+          content: "main { visibility: hidden !important }",
+        });
+        await check(view);
+        await behind.evaluate((style: Element) => {
+          style.remove();
+        });
+        await page.setViewportSize(screen);
+        await page.getByRole("button", { name: "Close" }).last().click();
+      };
+      await check("player");
+      await page.locator('[data-slot="song"] button').click();
+      await checkDialog("song details");
+      await page.getByRole("button", { name: "Change look" }).click();
+      await checkDialog("looks");
+      if (!isDesktop(page)) {
+        await queueLink(page).click();
+        await expect(queueHeading(page)).toBeFocused();
+        await check("queue");
+        await closeQueue(page).click();
+      }
+    }
+    expect(seen.size).toBe(8);
+  });
+
+  test(`${look}: only visible entries are laid out`, async ({ page }) => {
+    await open(page, look, "#/queue");
+    const queue = oddQueues["1000 tracks"]!.map((track) => ({
+      ...track,
+      title: `Track ${String(track.tlid)}`,
+    }));
+    await send(page, playing(queue[0]!, queue));
+
+    const laidOut = await laidOutEntries(page);
+    expect(laidOut).toBeGreaterThan(1);
+    expect(laidOut).toBeLessThan(100);
+
+    const last = page.locator('[data-tlid="1000"]');
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    await expect(last).toContainText("Track 1000");
+  });
+
+  test(`${look}: the page requests nothing from other servers`, async ({
+    page,
+    baseURL,
+  }) => {
+    const elsewhere: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (/^(blob|data):$/.test(url.protocol)) return;
+      if (url.origin !== new URL(baseURL!).origin) elsewhere.push(url.href);
+    });
+    await open(page, look);
+    for (const track of Object.values(oddTracks)) {
+      await send(page, playing(track));
+    }
+    await page.evaluate(() => document.fonts.ready);
+
+    expect(elsewhere).toEqual([]);
+  });
+
+  test(`${look}: Vietnamese is drawn in the template's font`, async ({
+    page,
+  }) => {
+    await open(page, look);
+    await send(page, playing(oddTracks["every Vietnamese letter"]!));
+
+    const title = page.locator('[data-slot="song"] h2');
+    expect(
+      await title.evaluate((element) => getComputedStyle(element).fontFamily),
+    ).toContain(family);
+    expect(await missingLetters(page, family, vietnameseLetters)).toEqual([]);
+  });
+
+  test(`${look}: reduced motion stops all movement`, async ({ page }) => {
+    await open(page, look);
+    await send(page, playing(entry(1, { album: "One" })));
+    await push(page, playing(entry(2, { album: "Two" })));
+    expect(await longAnimations(page)).toEqual([]);
+
+    if (isDesktop(page)) return;
+    await queueLink(page).click();
+    expect(await longAnimations(page)).toEqual([]);
+  });
+
+  for (const reducedMotion of ["reduce", "no-preference"] as const) {
+    test(`${look}: opening and closing the queue moves the focus, motion: ${reducedMotion}`, async ({
+      page,
+    }) => {
+      test.skip(isDesktop(page), "the queue is always open");
+      await page.emulateMedia({ reducedMotion });
+      await open(page, look);
+      await send(page, playing(entry(1), [entry(1), entry(2)]));
+      /** Where Tab goes, as the part of the page that has the focus. */
+      const tabbed = async () => {
+        const places = new Set<string>();
+        for (let i = 0; i < 12; i++) {
+          await page.keyboard.press("Tab");
+          places.add(
+            await page.evaluate(() => {
+              const { activeElement } = document;
+              if (!activeElement || activeElement === document.body) return "";
+              return (
+                activeElement
+                  .closest(
+                    "[data-tlid], [aria-labelledby]:not(li), [data-slot]",
+                  )
+                  ?.getAttribute("data-slot") ??
+                (activeElement.closest("[data-tlid]") ? "entry" : null) ??
+                (activeElement.closest("[aria-labelledby]") ? "queue" : "slab")
+              );
+            }),
+          );
+        }
+        places.delete("");
+        return [...places].sort();
+      };
+      expect(await tabbed()).toEqual(["name", "slab", "song"]);
+
+      await queueLink(page).focus();
+      await page.keyboard.press("Enter");
+      await expect(queueHeading(page)).toBeFocused();
+      expect(await tabbed()).toEqual(["entry", "queue", "song"]);
+
+      await closeQueue(page).focus();
+      await page.keyboard.press("Enter");
+      await expect(queueLink(page)).toBeFocused();
+    });
+  }
+
+  test(`${look}: a queue that is always open works at every address`, async ({
+    page,
+  }) => {
+    test.skip(!isDesktop(page), "only where the queue is always shown");
+    await open(page, look);
+    await send(page, playing(entry(1), [entry(1), entry(2)]));
+    for (const hash of ["#/", "#/queue"]) {
+      await page.evaluate((to) => {
+        window.location.hash = to;
+      }, hash);
+      const row = page.locator('[data-tlid="2"] button');
+      await row.focus();
+      await expect(row, hash).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await expect(row, hash).toBeFocused();
+      await row.click();
+      await expect(page.getByRole("dialog")).toContainText("Song 2");
+      await page.getByRole("button", { name: "Close" }).last().click();
+    }
+  });
+
+  test(`${look}: the back button closes the queue`, async ({ page }) => {
+    test.skip(isDesktop(page), "the queue is always open");
+    await open(page, look);
+    await queueLink(page).click();
+    await expect(queueHeading(page)).toBeVisible();
+
+    await page.goBack();
+
+    await expect(queueHeading(page)).toBeHidden();
+    await expect(queueLink(page)).toBeVisible();
+  });
+
+  test(`${look}: closing the queue leaves no extra history`, async ({
+    page,
+  }) => {
+    test.skip(isDesktop(page), "the queue is always open");
+    await open(page, look);
+    await queueLink(page).click();
+    await closeQueue(page).click();
+    await expect(queueHeading(page)).toBeHidden();
+
+    await page.goBack();
+
+    // Before the page: the queue does not open again.
+    await expect(page).toHaveURL("about:blank");
+  });
+
+  test(`${look}: the queue can be opened by its address`, async ({ page }) => {
+    test.skip(isDesktop(page), "the queue is always open");
+    await open(page, look, "#/queue");
+    await expect(queueHeading(page)).toBeVisible();
+
+    await closeQueue(page).click();
+
+    await expect(queueHeading(page)).toBeHidden();
+    await expect(queueLink(page)).toBeVisible();
+  });
+}

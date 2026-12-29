@@ -312,6 +312,12 @@ Refinements made while writing the checks (`web/layout/checks.ts`):
 - "The next fixed part" of "Two entries" is what would take a tap: an empty `notice` with `pointer-events: none` does not count.
 - "Accents" loads the concepts' font files, which are the files of the packages (decision 11), and needs the classes to win over the test page's reset, as they do in the app.
 
+Added while building the checks of the templates:
+
+- A shortened box under 2.5 em wide fails as "shortened to a sliver": a flex row squeezed a by-line's album to one cut letter with no ellipsis. Pour's by-line is therefore a grid of `minmax(0, max-content)` columns, which keeps the shorter text whole.
+- "Contrast": axe orders boxes by `z-index` and cannot judge text next to a `::before`, half scrolled away, or with page boxes behind a modal dialog. So contours are real `aria-hidden` elements, and the dialogs are checked on a 1200 px high screen with the page behind them hidden.
+- "Stays": no control sends a command before `add-playback`, so the browser test makes the plate of a failed command from the classes of the app's own message plate. `add-playback` should let a real command fail instead.
+
 Screenshots of ten chosen odd tracks per screen are written to `web/layout-screenshots/`, saved as a CI artifact for review and are not compared. Later changes add their own contract test file with `describeTemplates` and their own spec file in `web/layout/`; existing checks look at all boxes and so cover new controls. `add-covers` adds the odd covers to `odd-music.ts`, `add-playlists` the playlist names, and `add-search-ui` odd results.
 
 ### 9. Text of music
@@ -378,7 +384,7 @@ The packages are `@fontsource-variable/commissioner` (its `full.css`) and `@font
 
 ### 12. Motion
 
-Colour fades, the sign's wipe, the sheet (0.42 s in, 0.26 s out) and pressed buttons. With `prefers-reduced-motion: reduce`, transitions and animations take 0.01 ms, as in the concept. Nothing moves permanently except the train, which steps with the position.
+Colour fades, the sign's wipe, the sheet (0.42 s in, 0.26 s out) and pressed buttons. With `prefers-reduced-motion: reduce` there are no transitions (`transition: none`), and animations take 0.01 ms. The concept's 0.01 ms transitions do not work: they apply to every property, so an inherited `visibility` is still `hidden` when a script focuses the queue's heading. Nothing moves permanently except the train, which steps with the position.
 
 ## Where every wait on Mopidy happens
 

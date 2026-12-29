@@ -49,7 +49,7 @@ export function Song() {
         </button>
       </h2>
       <p className="pour-byline">
-        <MusicText text={artists} lines={1} className="pour-artists" />
+        <MusicText text={artists} lines={1} />
         {album && (
           <>
             <span aria-hidden="true">·</span>

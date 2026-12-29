@@ -64,6 +64,8 @@ export default function Pour() {
         <Messages />
       </div>
       <section data-player className="pour-slab" aria-label="Now playing">
+        {/* A real element: the contrast check cannot judge a pseudo one. */}
+        <div className="pour-edge" aria-hidden="true" />
         <SlabCover />
         <Song />
         <Progress />

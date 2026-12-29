@@ -53,7 +53,7 @@ Start only when `add-app-foundation` is merged. "Design n" means decision n of d
   - Closing hides the sheet with `visibility: hidden` inside the media queries of phone and landscape, delayed by the 0.26 s of the movement. No `inert`.
   - *Pitfalls:* the `memo` comparator uses `sameEntry`, never `tlid` alone. `contain-intrinsic-size` is the exact row height (68 px, current 80 px). Focus rings go inside the row (`outline-offset: -3px`).
   - Extend the contract tests: all scenarios of "The queue is shown in order", "Tapping a queue entry shows its details", "A lost connection keeps the last track and queue", "A new track updates only the entries that changed", "The passing time does not touch the queue".
-- [ ] 4.4 `web/layout/templates.spec.ts`, for Pour until 5.3, using the checks of 3.1.
+- [x] 4.4 `web/layout/templates.spec.ts`, for Pour until 5.3, using the checks of 3.1.
   - Layout: "No odd track breaks a layout", "No odd queue breaks a layout", "At least two queue entries are visible", "Changing the track does not move the controls", "A message does not move the controls", "Every control can be tapped", "Every shortened text is readable in full", "Every colour scheme has enough contrast", "Only visible entries are laid out", "The page requests nothing from other servers", "Vietnamese is drawn in the template's font", "Reduced motion stops all movement".
   - Navigation: "Opening and closing the queue moves the focus", "A queue that is always open works at every address", "The back button closes the queue", "Closing the queue leaves no extra history", "The queue can be opened by its address".
   - Fix Pour until all pass. Do not weaken a check; if one is wrong, change design 8 first.

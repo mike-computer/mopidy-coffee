@@ -168,8 +168,7 @@
     background: var(--pour-ink);
 
     /* The calm edge of the ink, which swells around the drawing. */
-    &::before {
-      content: "";
+    & > .pour-edge {
       position: absolute;
       top: -110px;
       right: 0;
@@ -253,9 +252,17 @@
     display: none;
   }
 
+  /*
+   * A grid shares the line fairly: the shorter of artists and album stays
+   * whole. A flex row would squeeze it to a sliver beside a long one.
+   */
   .pour-byline {
-    display: flex;
+    display: grid;
     flex: none;
+    grid-template-columns: minmax(0, max-content) max-content minmax(
+        0,
+        max-content
+      );
     gap: 0.35em;
     height: 23px;
     margin-top: 4px;
@@ -268,11 +275,7 @@
     }
   }
 
-  .pour-artists {
-    flex: 0 1 auto;
-  }
   .pour-album {
-    flex: 0 1 auto;
     color: var(--pour-tint);
   }
 
@@ -309,6 +312,14 @@
     background: var(--pour-ink-lift);
     font-weight: 700;
     white-space: nowrap;
+    container: pour-queue-link / inline-size;
+  }
+
+  /* A narrow button keeps its words and loses its picture. */
+  @container pour-queue-link (max-width: 150px) {
+    .pour-queue-link .pour-icon {
+      display: none;
+    }
   }
 
   .pour-count {
@@ -341,8 +352,7 @@
     }
   }
 
-  .pour-queue::before {
-    content: "";
+  .pour-queue > .pour-edge {
     position: absolute;
     top: -23px;
     right: 0;
@@ -500,7 +510,7 @@
       grid-template-rows: 95px 70px 70px 52px 58px;
       height: calc(379px + env(safe-area-inset-bottom));
 
-      &::before {
+      & > .pour-edge {
         top: -66px;
         height: 67px;
         mask-size: 1543px 90px;
@@ -603,7 +613,7 @@
       height: 200px;
       padding: 26px 40px 24px 36px;
 
-      &::before {
+      & > .pour-edge {
         top: -176px;
         height: 177px;
         mask-size: 3857px 225px;
@@ -683,7 +693,7 @@
       width: var(--pour-side);
       padding: 0;
 
-      &::before {
+      & > .pour-edge {
         top: 0;
         right: auto;
         bottom: 0;
@@ -808,7 +818,7 @@
       padding-top: 4px;
       padding-bottom: calc(4px + env(safe-area-inset-bottom));
 
-      &::before {
+      & > .pour-edge {
         top: -17px;
         height: 18px;
         mask: var(--pour-edge-top) 0 0 / 1200px 24px repeat-x;

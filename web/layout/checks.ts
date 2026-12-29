@@ -143,6 +143,13 @@ function findLayoutProblems(acrossLayers: string): string[] {
       const own = node.getBoundingClientRect();
       if (scrolls(style)) break;
       if (shortens(style)) {
+        // Too narrow for a letter and an ellipsis, it says nothing.
+        if (
+          node.scrollWidth > node.clientWidth + 1 &&
+          node.clientWidth < 2.5 * parseFloat(style.fontSize)
+        ) {
+          problems.add(`shortened to a sliver: ${name(element)}`);
+        }
         const part = intersect(rect, own);
         if (!part) return null;
         rect = part;
@@ -405,24 +412,26 @@ export function queueRoomProblems(page: Page): Promise<string[]> {
   });
 }
 
-/** The full text of everything that is shortened. */
-export function shortenedTexts(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    [...document.body.querySelectorAll("*")]
-      .filter((element) => {
-        const style = getComputedStyle(element);
-        return (
-          (style.textOverflow === "ellipsis" ||
-            style.getPropertyValue("-webkit-line-clamp") !== "none") &&
-          element.checkVisibility({
-            visibilityProperty: true,
-            opacityProperty: true,
-          }) &&
-          (element.scrollWidth > element.clientWidth + 1 ||
-            element.scrollHeight > element.clientHeight + 1)
-        );
-      })
-      .map((element) => element.textContent),
+/** The full text of everything that is shortened inside `root`. */
+export function shortenedTexts(page: Page, root = "body"): Promise<string[]> {
+  return page.evaluate(
+    (root) =>
+      [...document.querySelector(root)!.querySelectorAll("*")]
+        .filter((element) => {
+          const style = getComputedStyle(element);
+          return (
+            (style.textOverflow === "ellipsis" ||
+              style.getPropertyValue("-webkit-line-clamp") !== "none") &&
+            element.checkVisibility({
+              visibilityProperty: true,
+              opacityProperty: true,
+            }) &&
+            (element.scrollWidth > element.clientWidth + 1 ||
+              element.scrollHeight > element.clientHeight + 1)
+          );
+        })
+        .map((element) => element.textContent),
+    root,
   );
 }
 

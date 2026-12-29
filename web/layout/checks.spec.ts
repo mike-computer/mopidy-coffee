@@ -199,6 +199,17 @@ test("a line clamp shortens deliberately", async ({ page }) => {
   expect(await layoutProblems(page)).toEqual([]);
 });
 
+test("a text shortened to a sliver", async ({ page }) => {
+  const line = (width: string) =>
+    `<p style="width: ${width}; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">Charity Album</p>`;
+
+  await open(page, line("80px"));
+  expect(await layoutProblems(page)).toEqual([]);
+
+  await open(page, line("12px"));
+  expect(await layoutProblems(page)).toEqual(has("shortened to a sliver"));
+});
+
 test("a box that moves", async ({ page }) => {
   await open(
     page,
