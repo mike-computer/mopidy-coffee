@@ -58,6 +58,15 @@ class LastLeft:
     tlid: int | None = None
     at: float = 0.0
 
+def make_play(core: CoreProxy) -> MopidyFuture[None]:
+    """Play the current song, unless it plays: Mopidy would start it again."""
+    playback = core.playback
+    return then(
+        playback.get_state(),
+        lambda state: None if state == PlaybackState.PLAYING else playback.play(),
+    )
+
+
 def go_next(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
     playback = core.playback
 
@@ -68,18 +77,24 @@ def go_next(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
         stuck = last.tlid == left and time.monotonic() - last.at > STUCK_AFTER
         if target is None or stuck:
             last.tlid = None
-            return playback.next()
+            # Mopidy's `next` keeps a pause, and `last` may be from long ago.
+            return then(
+                playback.next(),
+                lambda _: then(
+                    playback.get_current_tlid(),
+                    # Without a current song playback has ended, and stays so.
+                    lambda now: None if now is None else make_play(core),
+                ),
+            )
         return then(playback.play(tlid=target), lambda _: note(last, left))
 
     # The target first: a change in between must not skip one song more.
     reads = [core.tracklist.get_next_tlid, playback.get_current_tlid]
     return then(in_turn(reads), follow)
 
+
 def go_back(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
     playback = core.playback
-
-    def resume(state: PlaybackState) -> MopidyFuture[None] | None:
-        return None if state == PlaybackState.PLAYING else playback.play()
 
     def follow(answers: list[TracklistId | None]) -> MopidyFuture[None] | None:
         target, current = answers
@@ -89,10 +104,11 @@ def go_back(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
         if target != current:
             return playback.play(tlid=target or current)
         # `play` would count the song as played, and consume mode remove it.
-        return then(playback.previous(), lambda _: then(playback.get_state(), resume))
+        return then(playback.previous(), lambda _: make_play(core))
 
     reads = [core.tracklist.get_previous_tlid, playback.get_current_tlid]
     return then(in_turn(reads), follow)
+
 
 def note(last: LastLeft, left: int) -> None:
     if last.tlid != left:
@@ -115,9 +131,9 @@ class LeaveHandler(CommandHandler):
 `web.py` creates one `LastLeft()` and gives it to both routes, with `go_next` and `go_back` as `go`. Only the lane's thread uses it, so it needs no lock.
 
 - **Why `play(target)` and not `next()`:** `next()` starts from the song that is already pending. While a slow song has not started, and in the last seconds of every song, it therefore skips two. `play(target)` names the same song twice.
-- **`next()` when stuck:** if the last song cannot be played, Mopidy reports the old song as playing, without sound, and `target` stays the dead song on every press. The first press on the same entry more than 5 s after the answer then ends playback. If a song needs longer than that to start, this press skips one more song.
+- **`next()` when stuck:** if the last song cannot be played, Mopidy reports the old song as playing, without sound, and `target` stays the dead song on every press. The first press on the same entry more than 5 s after the answer then ends playback. The note of that entry can be old (the same entry is current again with repeat, or because of another client), and `next()` keeps a pause, so a song that is current afterwards is started. If a song needs longer than that to start, this press skips one more song.
 - `target` is `None` at the last song: `next()` ends playback, no song is current and the queue stays. At the first song, previous starts it again.
-- With consume, random or repeat on, the previous song is the current one. `previous()` starts it again and keeps it in the queue, but stays paused, hence `resume`.
+- With consume, random or repeat on, the previous song is the current one. `previous()` starts it again and keeps it in the queue, but stays paused, hence `make_play`.
 - Both start to play, also from pause, as in the concepts.
 - **Limit:** a press after the page already shows the new song means the new song. The comparison covers presses that cross, not a slow finger. *Alternative:* a time window on the server; it would also swallow somebody who skips twice on purpose.
 
@@ -129,7 +145,7 @@ class LeaveHandler(CommandHandler):
 
 **Waiting.** Every wait is `run_command`, in the thread of the core lane, so never on the IOLoop. `make_routes` creates one `ActorLane("core")` and gives it to `StateHub` and to the commands; a second lane would queue behind the first inside core. The 15 s are below the browser's 20 s. `play`, `next` and `seek` make core wait for the song's backend, as in every Mopidy client. Only other core calls wait then, not the page.
 
-The answer only says that Mopidy has done it. What the page shows comes by push, as for everybody else. **One change there:** `follow_up` in `state.py` drops position changes of up to 1000 ms, so one arrow key step would be undone on the page. With `after_event` it uses 250 ms instead.
+The answer only says that Mopidy has done it. What the page shows comes by push, as for everybody else. **One change there:** `follow_up` in `state.py` drops position changes of up to 1000 ms, so one arrow key step would be undone on the page. With `after_event` it pushes any difference: a step on a paused song from 10.8 s to 11 s moves it by only 200 ms.
 
 ## 2. Shared logic in the web core
 
@@ -182,6 +198,10 @@ They have behaviour and names, and take a `className`; all looks are in the temp
 | Track | 8 px, accent on ink-lift with a 1.5 px inset outline | 12 px, full tone on half tone with a 2 px inset outline in full tone |
 | Thumb | 24 px dot | position: the train, 52 x 28 px, white outline around ink; volume: 28 px white knob, ink ring |
 | Volume row | 48 px mute, slider, 28 px number | 44 px mute, slider, 34 px number |
+| Volume row on desktop | 208 px wide, from 1440 px on 238 px, gaps of 4 px: the slider is 124 or 154 px | the 340 px column of the transport |
+| Dock in landscape | - | the position gets at least 120 px and shares the rest with the volume; below 640 px the buttons are 48, 56, 48 px and the position is 120 px |
+| Focus ring of the position | inwards, so that it leaves the times free | the same |
+| Nothing is playing | - | the words start at the logo's edge, without the cover's column |
 
 - **Contrast:** the half tone of Line has only 2.2 to 3.2 against the sign, and Pour's ink-lift 1.6 to 1.8 against the ink. So the outline marks the track: in Line full tone (5.3 and more), in Pour the new variable `--pour-rail`, `mix(tint, ink, 0.5)` in `schemes.ts` (3.2 and more), with the pair `[rail, ink, 3]` in its table. Use `box-shadow: inset`: an `outline` is painted over the thumb.
 - Style `::-webkit-slider-runnable-track` and `-thumb`, and `::-moz-range-track`, `-progress` and `-thumb` in separate rules. A browser drops a whole rule with a selector it does not know.

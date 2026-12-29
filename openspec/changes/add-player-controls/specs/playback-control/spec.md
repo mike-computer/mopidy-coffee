@@ -74,7 +74,7 @@ A next or previous command SHALL name the queue entry it leaves. It SHALL do not
 - **THEN** it is answered 204 and the second song plays on
 
 ### Requirement: Every template has the playback buttons
-Every template SHALL show previous, play or pause, and next as labelled buttons. A button SHALL show that its command is pending and ignore further presses until the answer. It SHALL be marked as disabled when it can do nothing: next and previous without a current song, play also with an empty queue.
+Every template SHALL show previous, play or pause, and next as labelled buttons; while the queue covers the player on a small screen, a template MAY leave out previous. A button SHALL show that its command is pending and ignore further presses until the answer. It SHALL be marked as disabled when it can do nothing: next and previous without a current song, play also with an empty queue.
 
 #### Scenario: The play button follows the player
 - **WHEN** the player is stopped, playing or paused
@@ -100,7 +100,7 @@ Every template SHALL show previous, play or pause, and next as labelled buttons.
 - **THEN** the page's message says so in words, and the button can be used again
 
 ### Requirement: Every template shows the progress and lets the user seek
-Every template SHALL show the elapsed time, the length and a slider called "Song position" that can be moved by touch, mouse and keyboard. A drag SHALL send one seek, on release. The slider SHALL keep the user's position while it is dragged and until the server shows it, but no longer than one second after the answer.
+Every template SHALL show the elapsed time, the length and a slider called "Song position" that can be moved by touch, mouse and keyboard; while the queue covers the player on a small screen, a template MAY leave them out. A drag SHALL send one seek, on release. The slider SHALL keep the user's position while it is dragged and until the server shows it, but no longer than one second after the answer.
 
 #### Scenario: A drag seeks once
 - **WHEN** the user drags the slider over several positions and lets go

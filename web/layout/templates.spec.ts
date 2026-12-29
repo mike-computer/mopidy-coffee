@@ -483,6 +483,55 @@ for (const look of Object.keys(looks) as TemplateId[]) {
     expect.soft(await tapProblems(page), "a failed command").toEqual([]);
   });
 
+  test(`${look}: the sliders are long enough to set and let the page scroll @edge`, async ({
+    page,
+  }) => {
+    await open(page, look);
+    await send(page, playing(oddTracks["a plain song"]!));
+
+    for (const [name, least] of [
+      ["Song position", 120],
+      ["Volume", 110],
+    ] as const) {
+      const slider = page.getByRole("slider", { name });
+      const box = (await slider.boundingBox())!;
+      expect.soft(box.width, name).toBeGreaterThanOrEqual(least);
+      // A finger that starts on a slider can still scroll the page.
+      await expect.soft(slider, name).toHaveCSS("touch-action", "pan-y");
+    }
+  });
+
+  test(`${look}: the focus ring of the position leaves the times free @edge`, async ({
+    page,
+  }) => {
+    await open(page, look);
+    await send(page, playing(oddTracks["a plain song"]!));
+
+    const slider = page.getByRole("slider", { name: "Song position" });
+    await slider.focus();
+
+    const covered = await slider.evaluate((input) => {
+      const style = getComputedStyle(input);
+      const out =
+        parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+      const ring = input.getBoundingClientRect();
+      const times = input.parentElement!.querySelectorAll("span");
+      return [...times].flatMap((time) => {
+        const box = time.getBoundingClientRect();
+        // Half a pixel of a line box holds no letters.
+        const slack = out - 0.5;
+        const overlaps =
+          box.left < ring.right + slack &&
+          box.right > ring.left - slack &&
+          box.top < ring.bottom + slack &&
+          box.bottom > ring.top - slack;
+        return overlaps ? [time.textContent] : [];
+      });
+    });
+    await expect(slider).toHaveCSS("outline-style", "solid");
+    expect(covered).toEqual([]);
+  });
+
   test(`${look}: every shortened text is readable in full`, async ({
     page,
   }) => {
@@ -829,6 +878,18 @@ test("the dialog works with the keyboard", async ({ page }) => {
 
   await expect(dialog).toBeHidden();
   await expect(page.locator('.line [data-opens="templates"]')).toBeFocused();
+});
+
+test("line: with no song, the sign's words start at the logo @edge", async ({
+  page,
+}) => {
+  await open(page, "line");
+  await send(page, playing(null));
+
+  const words = (await page.getByText("Nothing is playing").boundingBox())!;
+  const logo = (await page.locator(".line-name").boundingBox())!;
+
+  expect(Math.abs(words.x - logo.x)).toBeLessThanOrEqual(2);
 });
 
 // A margin once moved each row's piece down and left gaps in the line.

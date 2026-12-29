@@ -368,6 +368,11 @@
     }
   }
 
+  /* Outwards, the ring would cover the times. */
+  .pour-seek:focus-visible {
+    outline-offset: -3px;
+  }
+
   /* Without a length or a song there is nothing to take hold of. */
   .pour-seek:disabled {
     &::-webkit-slider-thumb {
@@ -800,7 +805,7 @@
     }
     .pour-slab {
       right: var(--pour-side);
-      grid-template-columns: minmax(0, 1fr) 20px 214px 178px;
+      grid-template-columns: minmax(0, 1fr) 20px 184px 208px;
       grid-template-areas:
         "song . progress progress"
         "song . transport volume";
@@ -909,9 +914,9 @@
       height: 72px;
     }
     .pour-volume {
+      gap: 4px;
       align-self: center;
-      justify-self: end;
-      width: 170px;
+      margin: 0;
     }
 
     .pour-queue {
@@ -959,10 +964,7 @@
 
   @media (min-width: 1440px) and (min-height: 560px) {
     .pour-slab {
-      grid-template-columns: minmax(0, 1fr) 20px 242px 210px;
-    }
-    .pour-volume {
-      width: 210px;
+      grid-template-columns: minmax(0, 1fr) 20px 214px 238px;
     }
   }
 

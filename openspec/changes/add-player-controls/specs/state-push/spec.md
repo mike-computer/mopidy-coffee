@@ -3,12 +3,17 @@
 ## MODIFIED Requirements
 
 ### Requirement: The playback position stays correct without delaying Mopidy
-The system SHALL send the position as of the moment of sending. While clients are connected it SHALL compare the position with the audio output every 5 seconds and push it only when it is more than 1 second off from what clients were told. After a playback event, such as a seek, it SHALL push the position when it is more than a quarter of a second off. Reading it SHALL NOT make core wait for a backend.
+The system SHALL send the position as of the moment of sending. While clients are connected it SHALL compare the position with the audio output every 5 seconds and push it only when it is more than 1 second off from what clients were told. After a playback event, such as a seek, it SHALL push the position when it differs at all from what clients were told. Reading it SHALL NOT make core wait for a backend.
 
 #### Scenario: A late client gets the current position
 - **GIVEN** a track that has been playing for some time since the last event
 - **WHEN** a client connects
 - **THEN** the snapshot's position includes that time, and is not beyond the track's length
+
+#### Scenario: A short seek on a paused song is pushed
+- **GIVEN** a song paused at 20.8 seconds
+- **WHEN** it is sought to 21 seconds
+- **THEN** clients get an update with the new position
 
 #### Scenario: A position that drifted while buffering is corrected
 - **GIVEN** a playing track whose audio stalled for 3 seconds

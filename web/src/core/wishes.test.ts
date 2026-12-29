@@ -190,6 +190,33 @@ test("a held wish stays when its command fails", async () => {
   expect(volume()).toEqual({ value: 70, held: true });
 });
 
+test("a value set after a wish was dropped while one waited is sent", async () => {
+  receive();
+  drag(41);
+  await answer();
+  // Within the 100 ms between two requests, so this one waits for its turn.
+  drag(42);
+  dropVolume();
+
+  release(60);
+  await pass(500);
+
+  expect(sent()).toEqual([{ volume: 41 }, { volume: 60 }]);
+});
+
+test("a new value gets its own second to be shown", async () => {
+  receive();
+  release(50);
+  await answer();
+  await pass(500);
+  release(60);
+  await answer();
+
+  await pass(600);
+
+  expect(volume()?.value).toBe(60);
+});
+
 test("a wish goes one second after the last answer", async () => {
   receive();
   release(70);

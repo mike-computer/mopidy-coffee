@@ -12,8 +12,6 @@ from mopidy.types import PlaybackState
 type Json = dict[str, Any]
 
 TOLERANCE_MS = 1000
-# After an event: a seek of one second, as with an arrow key, must show.
-EVENT_TOLERANCE_MS = 250
 
 
 def make_entry(tl_track: TlTrack) -> Json:
@@ -111,7 +109,9 @@ def follow_up(
         position = read.position_ms
 
     result = replace(read, position_ms=position)
-    tolerance = EVENT_TOLERANCE_MS if after_event else TOLERANCE_MS
+    # After an event any difference: a short seek that is not pushed would let
+    # the slider fall back.
+    tolerance = 0 if after_event else TOLERANCE_MS
     if (
         same_track
         and (same_track.state, same_track.stream_title)

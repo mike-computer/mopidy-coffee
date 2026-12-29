@@ -17,8 +17,8 @@ import { findAxeViolations } from "../test/axe";
 import { entry, snapshot, state } from "../test/messages";
 import { ControlButton, SeekSlider, VolumeSlider } from "./Controls";
 
-/** How long the server takes to answer. */
-const ANSWER = 30;
+/** How long the server takes to answer: longer than between two requests. */
+const ANSWER = 150;
 
 let sent: { path: string; body: unknown }[];
 let underWay: number;

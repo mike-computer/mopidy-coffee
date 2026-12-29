@@ -147,6 +147,11 @@
     display: none;
   }
 
+  /* Without a song there is no cover to leave a column for. */
+  .line-song > .line-title:only-child {
+    grid-column: 1 / -1;
+  }
+
   .line-song {
     position: relative;
     display: grid;
@@ -376,6 +381,11 @@
   /* The position is a train. */
   .line-seek {
     --thumb: 52px;
+
+    /* Outwards, the ring would cover the times. */
+    &:focus-visible {
+      outline-offset: -3px;
+    }
 
     &::-webkit-slider-thumb {
       background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 52 28'%3E%3Cpath d='M2 2h39l9 9v6l-9 9H2z' fill='%2312151D' stroke='white' stroke-width='3'/%3E%3Cpath d='M8 9h7v8H8zM19 9h7v8h-7zM30 9h7v8h-7z' fill='white'/%3E%3C/svg%3E")
@@ -917,7 +927,8 @@
       line-height: 27px;
     }
     .line-dock {
-      grid-template-columns: 176px minmax(0, 1fr) 160px 52px;
+      /* The train gets at least 120 px, then the volume takes its share. */
+      grid-template-columns: 176px minmax(120px, 1fr) minmax(172px, 1fr) 52px;
       grid-template-areas: "transport progress volume search";
       grid-template-rows: 72px;
       column-gap: 8px;
@@ -926,6 +937,26 @@
     }
     .line-transport {
       margin-left: 0;
+    }
+    .line-volume {
+      column-gap: 4px;
+    }
+    /* A very narrow dock: smaller buttons leave room for the volume. */
+    @media (max-width: 639px) {
+      .line-dock {
+        grid-template-columns: 156px 120px minmax(0, 1fr) 52px;
+      }
+      .line-transport {
+        width: 156px;
+      }
+      .line-tb {
+        width: 48px;
+        height: 48px;
+      }
+      .line-play {
+        width: 56px;
+        height: 56px;
+      }
     }
     /* The times below: beside the slider, the train could hardly move. */
     .line-progress {

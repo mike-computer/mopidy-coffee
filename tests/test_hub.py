@@ -410,6 +410,23 @@ async def test_a_small_seek_is_pushed(mopidy: FakeMopidy) -> None:
 
 
 @in_event_loop
+async def test_a_seek_of_a_fraction_of_a_second_on_a_paused_song_is_pushed(
+    mopidy: FakeMopidy,
+) -> None:
+    # One arrow step from 10.8 s goes to 11 s; unpushed, the slider falls back.
+    hub, client, _, _ = await play(mopidy)
+    mopidy.core.playback.pause().get(timeout=LIMIT)
+    mopidy.controls.position_ms = 20_800
+    hub.on_core_event("seeked")
+    assert (await client.next())["playback"]["positionMs"] == 20_800
+
+    mopidy.controls.position_ms = 21_000
+    hub.on_core_event("seeked")
+
+    assert (await client.next())["playback"]["positionMs"] == 21_000
+
+
+@in_event_loop
 async def test_a_position_that_drifted_while_buffering_is_corrected(
     mopidy: FakeMopidy,
 ) -> None:

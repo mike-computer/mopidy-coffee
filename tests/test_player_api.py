@@ -3,6 +3,7 @@
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -170,6 +171,40 @@ def test_next_ends_playback_when_the_last_song_cannot_be_played(
     assert playing(mopidy) == ("stopped", None)
     done(server, "play")
     assert playing(mopidy) == ("playing", first)
+
+
+def test_next_plays_after_a_pause_on_an_entry_that_was_left_before(
+    mopidy: FakeMopidy, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(player_api, "STUCK_AFTER", 0)
+    first, second, _ = queue(mopidy, *SONGS)
+    start(mopidy, first)
+    done(server, "next", {"tlid": first})
+    # Current again in another way, as with repeat or another client.
+    start(mopidy, first)
+    done(server, "pause")
+
+    done(server, "next", {"tlid": first})
+
+    assert playing(mopidy) == ("playing", second)
+
+
+def test_pressing_next_again_does_not_put_off_the_way_out(
+    mopidy: FakeMopidy, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = [0.0]
+    monkeypatch.setattr(player_api, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    _, second, _ = queue(mopidy, "fake:1", "fake:2", "fake:dead")
+    start(mopidy, second)
+    done(server, "next", {"tlid": second})
+    now[0] = player_api.STUCK_AFTER - 1
+    done(server, "next", {"tlid": second})
+    assert playing(mopidy) == ("playing", second)
+    now[0] = player_api.STUCK_AFTER + 1
+
+    done(server, "next", {"tlid": second})
+
+    assert playing(mopidy) == ("stopped", None)
 
 
 def test_two_people_press_next_together(mopidy: FakeMopidy, server: Server) -> None:

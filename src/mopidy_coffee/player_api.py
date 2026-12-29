@@ -28,6 +28,15 @@ class LastLeft:
     at: float = 0.0
 
 
+def make_play(core: CoreProxy) -> MopidyFuture[None]:
+    """Play the current song, unless it plays: Mopidy would start it again."""
+    playback = core.playback
+    return then(
+        playback.get_state(),
+        lambda state: None if state == PlaybackState.PLAYING else playback.play(),
+    )
+
+
 def go_play(core: CoreProxy) -> MopidyFuture[None]:
     playback = core.playback
 
@@ -36,11 +45,7 @@ def go_play(core: CoreProxy) -> MopidyFuture[None]:
         if current is None:
             # A plain `play()` would do nothing, ever, after a late pause.
             return playback.play(tlid=first)
-        # Mopidy would start a playing song again.
-        return then(
-            playback.get_state(),
-            lambda state: None if state == PlaybackState.PLAYING else playback.play(),
-        )
+        return make_play(core)
 
     reads = [core.tracklist.get_next_tlid, playback.get_current_tlid]
     return then(in_turn(reads), follow)
@@ -56,7 +61,15 @@ def go_next(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
         stuck = last.tlid == left and time.monotonic() - last.at > STUCK_AFTER
         if target is None or stuck:
             last.tlid = None
-            return playback.next()
+            # Mopidy's `next` keeps a pause, and `last` may be from long ago.
+            return then(
+                playback.next(),
+                lambda _: then(
+                    playback.get_current_tlid(),
+                    # Without a current song playback has ended, and stays so.
+                    lambda now: None if now is None else make_play(core),
+                ),
+            )
         return then(playback.play(tlid=target), lambda _: note(last, left))
 
     # The target first: a change in between must not skip one song more.
@@ -67,9 +80,6 @@ def go_next(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
 def go_back(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
     playback = core.playback
 
-    def resume(state: PlaybackState) -> MopidyFuture[None] | None:
-        return None if state == PlaybackState.PLAYING else playback.play()
-
     def follow(answers: list[TracklistId | None]) -> MopidyFuture[None] | None:
         target, current = answers
         if current != left:
@@ -78,7 +88,7 @@ def go_back(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
         if target != current:
             return playback.play(tlid=target or current)
         # `play` would count the song as played, and consume mode remove it.
-        return then(playback.previous(), lambda _: then(playback.get_state(), resume))
+        return then(playback.previous(), lambda _: make_play(core))
 
     reads = [core.tracklist.get_previous_tlid, playback.get_current_tlid]
     return then(in_turn(reads), follow)

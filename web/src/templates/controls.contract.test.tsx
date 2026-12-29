@@ -163,6 +163,8 @@ describeTemplates("every template has the playback buttons", (show) => {
     expect(button("Next song").getAttribute("aria-busy")).toBeNull();
     click("Next song");
     expect(requests).toHaveLength(2);
+    for (let i = 0; i < 5; i++) click("Play");
+    expect(requests).toHaveLength(3);
   });
 
   test("A button that can do nothing is disabled", async () => {
@@ -191,6 +193,8 @@ describeTemplates("every template has the playback buttons", (show) => {
     );
     click("Next song");
     expect(requests).toHaveLength(2);
+    for (let i = 0; i < 5; i++) click("Play");
+    expect(requests).toHaveLength(3);
   });
 });
 
