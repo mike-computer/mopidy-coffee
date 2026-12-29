@@ -4,6 +4,7 @@ import type { RefObject } from "react";
 import { closePage } from "../../core/page";
 import { CloseIcon } from "./icons";
 import { Modes } from "./Modes";
+import { QueueList } from "./QueueList";
 import { QueueTools } from "./QueueTools";
 
 export function Queue({
@@ -28,6 +29,7 @@ export function Queue({
           <CloseIcon />
         </button>
       </header>
+      <QueueList />
     </section>
   );
 }

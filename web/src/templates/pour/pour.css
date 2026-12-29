@@ -331,7 +331,8 @@
     left: 0;
     display: flex;
     flex-direction: column;
-    padding: 0 max(0px, 50vw - 300px);
+    /* The shrunk slab covers the bottom. */
+    padding: 0 max(0px, 50vw - 300px) calc(108px + env(safe-area-inset-bottom));
     background: var(--pour-paper);
     color: var(--pour-ink);
 
@@ -391,6 +392,106 @@
     height: 52px;
     border-radius: 50%;
     cursor: pointer;
+  }
+
+  .pour-list {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding-bottom: 24px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-color: var(--pour-ink-soft) transparent;
+    scrollbar-width: thin;
+  }
+
+  .pour-empty {
+    padding: 40px 20px;
+    font-size: 22px;
+    font-weight: 700;
+  }
+
+  .pour-group {
+    height: 36px;
+    padding: 12px 20px 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  /*
+   * Rows have a fixed height, so that the browser lays out only those near the
+   * visible part and still scrolls exactly.
+   */
+  .pour-row {
+    height: 68px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 68px;
+
+    &[data-state="current"] {
+      height: 80px;
+      contain-intrinsic-size: auto 80px;
+      background: var(--pour-ink);
+      color: var(--pour-paper);
+
+      & :focus-visible {
+        outline-color: var(--pour-accent);
+      }
+      & .pour-row-by {
+        color: var(--pour-tint);
+      }
+    }
+    &[data-state="played"] {
+      & .pour-row-title {
+        font-weight: 550;
+      }
+      & .pour-thumb {
+        opacity: 0.55;
+      }
+    }
+  }
+
+  .pour-row-in {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 100%;
+    padding: 0 8px 0 20px;
+  }
+
+  .pour-row-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    height: 100%;
+    text-align: left;
+    cursor: pointer;
+
+    /* Inside the row: all outside of it is cut off. */
+    &:focus-visible {
+      outline-offset: -3px;
+    }
+  }
+
+  .pour-row-title {
+    font-weight: 700;
+    line-height: 23px;
+  }
+
+  .pour-row-by {
+    display: flex;
+    gap: 0.35em;
+    color: var(--pour-ink-soft);
+    font-size: 14px;
+    white-space: nowrap;
+
+    & > span {
+      line-height: 18px;
+    }
+    & > span[dir] {
+      min-width: 0;
+    }
   }
 
   /* Up to 700 px high: a smaller drawing and lower rows. */
@@ -609,6 +710,13 @@
     .pour-close {
       display: none;
     }
+    .pour-group,
+    .pour-empty {
+      padding-inline: 16px;
+    }
+    .pour-row-in {
+      padding-inline: 16px 8px;
+    }
   }
 
   @media (min-width: 1440px) and (min-height: 560px) {
@@ -624,7 +732,16 @@
   @media (min-width: 620px) and (max-height: 559px) {
     .pour-queue {
       top: calc(56px + env(safe-area-inset-top));
-      padding: 0;
+      padding: 0 0 calc(60px + env(safe-area-inset-bottom));
+    }
+    /* Low headings and rows, so that two entries are seen whole. */
+    .pour-group {
+      height: 24px;
+      padding-top: 2px;
+    }
+    .pour-row[data-state="current"] {
+      height: 68px;
+      contain-intrinsic-size: auto 68px;
     }
     .pour-queue-head {
       grid-template-columns: minmax(0, 1fr) 148px 188px 44px;

@@ -330,7 +330,12 @@ const appCss = () =>
     .map((file) => readFileSync(join(assets, file), "utf8"))
     .join("\n");
 
-type Size = [fontSize: number, lineHeight: number, lines: 1 | 2 | 3];
+type Size = [
+  fontSize: number,
+  lineHeight: number,
+  lines: 1 | 2 | 3,
+  weight?: number,
+];
 
 /** Every text size of design.md, decision 9. */
 const SIZES: Record<"music-fit" | "music-clamp" | "music-line", Size[]> = {
@@ -363,6 +368,8 @@ const SIZES: Record<"music-fit" | "music-clamp" | "music-line", Size[]> = {
     [24, 35, 3],
     [28, 41, 3],
     [16, 23, 2],
+    // Queue titles are bold.
+    [16, 23, 2, 700],
     [17, 25, 3],
   ],
   // By-lines and the second line of queue entries.
@@ -399,8 +406,13 @@ async function box(
   await page.evaluate(() => document.fonts.ready);
 }
 
-const font = (family: string, size: number, lineHeight: number) =>
-  `font-family: ${family}; font-size: ${String(size)}px; line-height: ${String(lineHeight)}px; font-weight: ${size > 20 ? "800" : "400"}`;
+const font = (
+  family: string,
+  size: number,
+  lineHeight: number,
+  weight = size > 20 ? 800 : 400,
+) =>
+  `font-family: ${family}; font-size: ${String(size)}px; line-height: ${String(lineHeight)}px; font-weight: ${String(weight)}`;
 
 const TALL = "ỖẴỂỮ";
 const DEEP = "ỤỰẠỢgyj";
@@ -411,9 +423,9 @@ test.describe("accents are neither cut nor left over", () => {
       test(`${family}, ${name}`, async ({ page }) => {
         const css = appCss() + fonts[family];
         const cut: string[] = [];
-        for (const [size, lineHeight, lines] of sizes) {
+        for (const [size, lineHeight, lines, weight] of sizes) {
           const classes = `${SHORTENING[lines]} ${name}`;
-          const style = font(family, size, lineHeight);
+          const style = font(family, size, lineHeight, weight);
           const texts = lines === 1 ? [TALL, DEEP] : [`${TALL}\n${DEEP}`];
           for (const text of texts) {
             await box(page, css, { text, classes, style });

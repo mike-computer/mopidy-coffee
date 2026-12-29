@@ -183,6 +183,7 @@ Refinements made while building Pour:
 
 - In the title box the title is aligned to the **bottom**, so free room lies between the drawing and the title. Below the title it would tear the by-line away from a one-line title.
 - With the sheet open on a small screen, the artists stand inside the title's button, because one line of title alone is not 44 px high. The by-line is then hidden. Parts hidden in the shrunk slab get `display: none`, which also takes them out of the tab order.
+- In landscape, group headings are 24 px and the current row is 68 px, not 36 and 80. The room of 196 px was counted without the headings: two rows and their two headings need 220 px at the full sizes.
 - The background shows the whole bath and the round drawing only its centre, so there are two blob URLs per recipe, made from one computation. With one drawing for both, the background is a few large bands and has lost the concept's marbling.
 
 #### Line

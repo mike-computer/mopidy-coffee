@@ -49,7 +49,7 @@ Start only when `add-app-foundation` is merged. "Design n" means decision n of d
   - The slab is a grid; give each place its `height` and `width` in `pour.css`, one block per layout. Colours fade through `@property` as in the concept.
   - *Pitfalls:* at 1200 px the song column is only 308 px wide, so title sizes are container queries on `song`, not media queries. The status goes below the name plate on desktop, because beside the search there is no room. Below 700 px of height the drawing is 72 px, or it covers `notice`. Scale the contour mask with it.
   - New `web/src/test/contract.tsx` and `web/src/templates/now-showing.contract.test.tsx`, for Pour until 5.1: all scenarios of "The current track is shown", "The page is complete before any state is known", "Tapping a shortened title shows it in full", "Every template has a place for each shared control", "Every template passes the accessibility check".
-- [ ] 4.3 The queue: `QueueRow.tsx`, groups, sheet, side panel, empty queue (design 5 to 7).
+- [x] 4.3 The queue: `QueueRow.tsx`, groups, sheet, side panel, empty queue (design 5 to 7).
   - Closing hides the sheet with `visibility: hidden` inside the media queries of phone and landscape, delayed by the 0.26 s of the movement. No `inert`.
   - *Pitfalls:* the `memo` comparator uses `sameEntry`, never `tlid` alone. `contain-intrinsic-size` is the exact row height (68 px, current 80 px). Focus rings go inside the row (`outline-offset: -3px`).
   - Extend the contract tests: all scenarios of "The queue is shown in order", "Tapping a queue entry shows its details", "A lost connection keeps the last track and queue", "A new track updates only the entries that changed", "The passing time does not touch the queue".
