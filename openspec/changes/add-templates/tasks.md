@@ -23,7 +23,7 @@ Start only when `add-app-foundation` is merged. "Design n" means decision n of d
   - `App.test.tsx`: replace the placeholder tests by "A look that crashes can be replaced", with a template that throws. React logs the error; expect that call instead of silencing the console.
   - `tests/test_template.py`: "The configuration knows every shipped template" (folder names in `web/src/templates/`).
 - [x] 2.3 `web/src/core/page.ts` (design 6). Test in `web/src/core/page.test.ts`: "The back button closes the queue", "Closing the queue leaves no extra history", "The queue can be opened by its address" (page name only). *Pitfall:* after a hash change, jsdom's `history.state` is `undefined`, a browser's is `null`.
-- [ ] 2.4 `web/src/core/queue.ts`, `core/dialog.ts`, `shared/music.ts`, `shared/use-root-colours.ts`, and `export type { Entry }` in `core/store.ts`. Tests next to each file:
+- [x] 2.4 `web/src/core/queue.ts`, `core/dialog.ts`, `shared/music.ts`, `shared/use-root-colours.ts`, and `export type { Entry }` in `core/store.ts`. Tests next to each file:
   - `splitQueue` for a current entry, none, one that left the queue, repeated tracks, and random on; `sameEntry` with one changed field at a time and with equal artists in a new array;
   - `titleSize` at both sides of each limit of design 9, with capitals, wide characters and emoji; `byLine` with and without a stream title and artists;
   - `drawingIndex`: "Tracks of one album get the same drawing", "Different albums get different drawings".

@@ -1,3 +1,4 @@
+import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
 import type { Entry } from "./store";
@@ -13,4 +14,12 @@ const dialogStore = createStore<{ dialog: Dialog | null }>(() => ({
 
 export function openDialog(dialog: Dialog): void {
   dialogStore.setState({ dialog });
+}
+
+export function closeDialog(): void {
+  dialogStore.setState({ dialog: null });
+}
+
+export function useDialog(): Dialog | null {
+  return useStore(dialogStore, ({ dialog }) => dialog);
 }
