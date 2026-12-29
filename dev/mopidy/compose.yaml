@@ -2,7 +2,9 @@
 # give each its own name and port in the shell or in dev/mopidy/.env:
 #
 #   COMPOSE_PROJECT_NAME=mopidy-coffee-search
-#   MOPIDY_COFFEE_PORT=6691
+#   MOPIDY_COFFEE_PORT=6700
+#
+# Use ports from 6700 up: Chromium blocks 6697 (ERR_UNSAFE_PORT).
 name: ${COMPOSE_PROJECT_NAME:-mopidy-coffee}
 
 services:

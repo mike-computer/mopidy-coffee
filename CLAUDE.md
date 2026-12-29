@@ -64,8 +64,8 @@ pnpm -C web e2e   # Playwright against that Mopidy
 
 - `.python-version` selects Python 3.13, the oldest supported version. Let uv download it: a system Python often lacks the headers PyGObject needs.
 - Also needed: Node 24, `jq` for the Claude hooks, and the pnpm version pinned in `web/package.json`. pnpm refuses releases younger than one day.
-- Playwright uses `/usr/bin/chromium` when it exists.
-- One dev Mopidy per git worktree: set `COMPOSE_PROJECT_NAME` and `MOPIDY_COFFEE_PORT` in the shell or in the gitignored `dev/mopidy/.env`. The Vite proxy and Playwright follow the same port. Stop it with `docker compose -f dev/mopidy/compose.yaml down`.
+- Playwright uses `/usr/bin/chromium` when it exists. Otherwise run `pnpm -C web exec playwright install chromium` once.
+- One dev Mopidy per git worktree: set `COMPOSE_PROJECT_NAME` and `MOPIDY_COFFEE_PORT` in the shell or in the gitignored `dev/mopidy/.env`. Use ports from 6700 up, because Chromium blocks 6697 (`ERR_UNSAFE_PORT`). The Vite proxy and Playwright follow the same port. Stop it with `docker compose -f dev/mopidy/compose.yaml down`.
 - Git hooks are shared by all worktrees of a clone.
 
 ## Architecture
