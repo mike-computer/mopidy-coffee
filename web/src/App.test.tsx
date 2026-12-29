@@ -51,7 +51,13 @@ const words: Record<AppStatus, string> = {
   reconnecting: "Connection lost. Reconnecting…",
 };
 
-const statuses = Object.keys(words) as AppStatus[];
+const statuses: AppStatus[] = [
+  "connecting",
+  "waiting",
+  "live",
+  "busy",
+  "reconnecting",
+];
 
 test("the placeholder page shows live state", () => {
   enter.live();

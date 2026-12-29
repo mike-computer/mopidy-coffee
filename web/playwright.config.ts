@@ -13,6 +13,8 @@ const launchOptions = existsSync(systemChromium)
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: Boolean(process.env.CI),
+  // All tests share one Mopidy, and with it one queue.
+  workers: 1,
   use: { baseURL: `${devMopidyUrl}/`, launchOptions },
   projects: [
     { name: "phone", use: { ...devices["Pixel 7"] } },
