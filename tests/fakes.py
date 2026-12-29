@@ -102,9 +102,11 @@ class FakeBackend(backend.BackendActor):
 
     uri_schemes: ClassVar = [UriScheme("fake")]
 
-    def __init__(self, controls: Controls) -> None:
+    def __init__(self, controls: Controls, audio: AudioProxy | None) -> None:
         super().__init__()
         self.library = FakeLibrary(self, controls)
+        if audio:
+            self.playback = backend.PlaybackProvider(audio, self)
 
 
 class OtherBackend(FakeBackend):
@@ -121,6 +123,8 @@ class FakeAudio(pykka.ThreadingActor, Audio):
 
     def get_position(self) -> DurationMs:
         self._controls.audio_gate.pass_through()
+        if self._controls.position_ms < 0:
+            raise RuntimeError("the audio output is broken")
         return DurationMs(self._controls.position_ms)
 
     def set_position(self, position: DurationMs) -> bool:
@@ -196,6 +200,12 @@ class FakeMopidy:
         added = self.core.tracklist.add(uris=[Uri(uri) for uri in uris])
         return [tl_track.tlid for tl_track in added.get(timeout=LIMIT)]
 
+    def play(self) -> None:
+        """Play the first track, and wait until core has reported it."""
+        self.core.playback.play().get(timeout=LIMIT)
+        # The audio actor has told core by now, so core knows when it answers.
+        assert self.core.playback.get_state().get(timeout=LIMIT) == "playing"
+
 
 @contextmanager
 def running_mopidy(*, audio: bool = True, mixer: bool = True) -> Generator[FakeMopidy]:
@@ -212,7 +222,7 @@ def running_mopidy(*, audio: bool = True, mixer: bool = True) -> Generator[FakeM
                 cast(MixerProxy, FakeMixer.start(controls).proxy()) if mixer else None
             )
             backends = [
-                cast(backend.BackendProxy, actor.start(controls).proxy())
+                cast(backend.BackendProxy, actor.start(controls, audio_proxy).proxy())
                 for actor in (FakeBackend, OtherBackend)
             ]
             core = Core.start(

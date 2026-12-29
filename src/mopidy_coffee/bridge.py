@@ -7,8 +7,10 @@ happens in worker threads and never on the web server's event loop.
 import asyncio
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from typing import cast
 
 import pykka
+from mopidy.audio import Audio, AudioProxy
 
 type MopidyFuture[T] = pykka.Future[T]
 
@@ -54,3 +56,10 @@ class ActorLane:
             # waiting, and ignore a late answer. Does nothing otherwise.
             call.cancel()
             answer.cancel()
+
+
+def find_audio() -> AudioProxy | None:
+    """Mopidy's audio output. Asking it for the position does not involve core."""
+    # Finds subclasses too; Audio itself is only the interface.
+    refs = pykka.ActorRegistry.get_by_class(cast(type[pykka.Actor], Audio))
+    return cast(AudioProxy, refs[0].proxy()) if refs else None

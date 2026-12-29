@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from mopidy.models import Track
-from mopidy.types import Uri
+from mopidy.types import DurationMs, Uri
 
 from mopidy_coffee.bridge import ActorLane, MopidyFuture
 from mopidy_coffee.hub import StateHub
@@ -299,3 +299,232 @@ async def test_a_track_without_metadata_is_pushed_with_a_title(
     state = await Client(start_hub(mopidy)).state()
 
     assert state["queue"][0]["title"] == "b"
+
+
+class Clock:
+    """Stands still, so that a test decides how much time has passed."""
+
+    now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+async def play(
+    mopidy: FakeMopidy, **options: Any
+) -> tuple[StateHub, Client, Clock, Callable[[float, float], None]]:
+    """Play a track of 100 seconds, with a client that already knows it."""
+    uri = Uri("fake:song")
+    mopidy.controls.tracks[uri] = Track(uri=uri, length=DurationMs(100_000))
+    mopidy.add(uri)
+    mopidy.play()
+    clock = Clock()
+    hub = start_hub(mopidy, clock=clock, **options)
+    client = Client(hub)
+    playback = (await client.state())["playback"]
+    assert playback["state"] == "playing"
+    assert playback["positionMs"] == 0
+    await nothing_new(mopidy, hub, client)
+
+    def advance(seconds: float, audio_seconds: float) -> None:
+        clock.now += seconds
+        mopidy.controls.position_ms += round(audio_seconds * 1000)
+
+    return hub, client, clock, advance
+
+
+async def nothing_new(mopidy: FakeMopidy, hub: StateHub, client: Client) -> None:
+    """Check that the reads requested so far push nothing about the playback."""
+    client.updates.clear()
+    assert mopidy.controls.volume is not None
+    mopidy.controls.volume += 1
+    hub.on_core_event("volume_changed")
+    volume = None
+    while volume != mopidy.controls.volume:
+        volume = (await client.until("mixer"))["mixer"]["volume"]
+    assert not any("playback" in update for update in client.updates)
+
+
+@in_event_loop
+async def test_a_late_client_gets_the_current_position(mopidy: FakeMopidy) -> None:
+    hub, _, _, advance = await play(mopidy)
+
+    advance(30, 30)
+    assert (await Client(hub).state())["playback"]["positionMs"] == 30_000
+
+    advance(200, 0)
+    assert (await Client(hub).state())["playback"]["positionMs"] == 100_000
+
+
+@in_event_loop
+async def test_a_position_that_drifted_while_buffering_is_corrected(
+    mopidy: FakeMopidy,
+) -> None:
+    hub, client, _, advance = await play(mopidy)
+
+    advance(10, 7)
+    hub.poll()
+
+    assert (await client.next())["playback"]["positionMs"] == 7_000
+
+
+@in_event_loop
+async def test_a_steady_position_is_not_pushed_again(mopidy: FakeMopidy) -> None:
+    hub, client, _, advance = await play(mopidy)
+
+    advance(10, 10)
+    hub.poll()
+
+    await nothing_new(mopidy, hub, client)
+
+
+@in_event_loop
+async def test_small_drifts_that_add_up_are_corrected(mopidy: FakeMopidy) -> None:
+    hub, client, _, advance = await play(mopidy)
+
+    for _ in range(2):
+        advance(5, 4.6)
+        hub.poll()
+        await nothing_new(mopidy, hub, client)
+    advance(5, 4.6)
+    hub.poll()
+
+    assert (await client.next())["playback"]["positionMs"] == 13_800
+
+
+@in_event_loop
+async def test_a_failed_position_query_does_not_move_the_position(
+    mopidy: FakeMopidy,
+) -> None:
+    hub, client, _, advance = await play(mopidy)
+    advance(60, 60)
+    hub.on_core_event("seeked")
+    await nothing_new(mopidy, hub, client)
+
+    mopidy.controls.position_ms = 0
+    advance(5, 0)
+    hub.poll()
+
+    await nothing_new(mopidy, hub, client)
+    assert (await Client(hub).state())["playback"]["positionMs"] == 65_000
+
+
+@in_event_loop
+async def test_a_restarted_track_starts_at_zero(mopidy: FakeMopidy) -> None:
+    hub, client, _, advance = await play(mopidy)
+    advance(60, 60)
+    hub.poll()
+    await nothing_new(mopidy, hub, client)
+
+    mopidy.controls.position_ms = 0
+    hub.on_core_event("track_playback_started")
+
+    assert (await client.next())["playback"]["positionMs"] == 0
+
+
+@in_event_loop
+async def test_the_position_keeps_running_without_an_answer_from_audio(
+    mopidy: FakeMopidy,
+) -> None:
+    hub, client, _, advance = await play(mopidy, position_timeout=0.05)
+    mopidy.controls.audio_gate.close()
+
+    advance(5, 0)
+    hub.on_core_event("seeked")
+
+    await nothing_new(mopidy, hub, client)
+    assert (await Client(hub).state())["playback"]["positionMs"] == 5_000
+
+
+@in_event_loop
+async def test_a_broken_audio_output_does_not_hide_other_changes(
+    mopidy: FakeMopidy,
+) -> None:
+    hub, client, _, advance = await play(mopidy)
+    mopidy.core.playback.pause().get(timeout=LIMIT)
+
+    advance(5, -1)
+    hub.on_core_event("playback_state_changed")
+
+    playback = (await client.next())["playback"]
+    assert playback["state"] == "paused"
+    assert playback["positionMs"] == 5_000
+
+
+@in_event_loop
+async def test_a_stuck_audio_output_does_not_make_core_wait(
+    mopidy: FakeMopidy,
+) -> None:
+    hub, client, _, _ = await play(mopidy, position_timeout=0.05)
+    reads = mopidy.controls.mixer_reads
+    mopidy.controls.audio_gate.close()
+    mopidy.controls.mixer_gate.close()
+
+    # The options are read after the playback, whose position is stuck.
+    mopidy.core.tracklist.set_repeat(True)
+    hub.poll()
+    assert (await client.next())["options"]["repeat"] is True
+
+    assert mopidy.core.tracklist.get_length().get(timeout=1) == 1
+    assert mopidy.controls.mixer_reads == reads
+
+
+@in_event_loop
+async def test_the_first_client_gets_the_current_volume(mopidy: FakeMopidy) -> None:
+    hub = start_hub(mopidy)
+    client = Client(hub)
+    await client.state()
+    await nothing_new(mopidy, hub, client)
+    client.subscription.close()
+
+    mopidy.controls.volume = 33  # Without an event.
+    client = Client(hub)
+
+    volume = (await client.state())["mixer"]["volume"]
+    while volume != 33:
+        volume = (await client.until("mixer"))["mixer"]["volume"]
+
+
+@in_event_loop
+async def test_the_state_is_read_periodically_while_a_client_is_connected(
+    mopidy: FakeMopidy,
+) -> None:
+    client = Client(start_hub(mopidy, period=0.02))
+    await client.state()
+
+    # Without an event, and after the reads that a first client causes.
+    for repeat in (True, False, True):
+        mopidy.core.tracklist.set_repeat(repeat)
+        assert (await client.until("options"))["options"]["repeat"] is repeat
+
+
+@in_event_loop
+async def test_reading_the_position_does_not_wait_for_a_busy_backend(
+    mopidy: FakeMopidy,
+) -> None:
+    hub, client, _, advance = await play(mopidy)
+    mopidy.controls.search_gate.close()
+    search = mopidy.backend.library.search({"any": ["slow"]})
+    mopidy.controls.search_gate.wait_until_reached()
+
+    advance(0, 42)
+    hub.on_core_event("seeked")
+
+    assert (await client.next())["playback"]["positionMs"] == 42_000
+    assert mopidy.core.tracklist.get_length().get(timeout=1) == 1
+    mopidy.controls.search_gate.open()
+    search.get(timeout=LIMIT)
+
+
+@in_event_loop
+async def test_a_stopped_player_keeps_its_current_track(mopidy: FakeMopidy) -> None:
+    hub, client, _, advance = await play(mopidy)
+    advance(30, 30)
+
+    mopidy.core.playback.stop().get(timeout=LIMIT)
+    hub.on_core_event("playback_state_changed")
+
+    playback = (await client.next())["playback"]
+    assert playback["state"] == "stopped"
+    assert playback["current"]["uri"] == "fake:song"
+    assert playback["positionMs"] == 0

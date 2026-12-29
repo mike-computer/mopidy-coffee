@@ -11,9 +11,10 @@ from collections.abc import Callable, Iterable
 from typing import Literal
 
 from mopidy.core import CoreEvent, CoreProxy
+from mopidy.types import PlaybackState
 
 from . import __version__
-from .bridge import ActorLane, MopidyTimeout
+from .bridge import ActorLane, MopidyTimeout, find_audio
 from .state import Json, Playback, encode, encode_queue, follow_up, make_entry
 
 logger = logging.getLogger(__name__)
@@ -90,11 +91,16 @@ class StateHub:
         core_lane: ActorLane,
         *,
         read_timeout: float = 5,
+        position_timeout: float = 1,
+        period: float = 5,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._core = core
         self._core_lane = core_lane
+        self._audio_lane = ActorLane("audio")
         self._read_timeout = read_timeout
+        self._position_timeout = position_timeout
+        self._period = period
         self._clock = clock
 
         self._busy = False
@@ -106,6 +112,7 @@ class StateHub:
         self._queue_version: int | None = None
 
         self._subscriptions: set[Subscription] = set()
+        self._timer: asyncio.TimerHandle | None = None
         # The sections to read, oldest first, and whether an event is the reason.
         self._dirty: dict[Section, bool] = {}
         self._refreshing: asyncio.Task[None] | None = None
@@ -121,15 +128,38 @@ class StateHub:
         sections = SECTIONS if event is None else SECTIONS_BY_EVENT.get(event, ())
         self._request(sections, after_event=True)
 
+    def poll(self) -> None:
+        """Read what core knows without asking anybody else.
+
+        This corrects the position after buffering, notices that core does not
+        answer, and replaces a listener that has stopped. Never the mixer: core
+        waits for it, and it may hang together with the audio output.
+        """
+        self._request(("playback", "options", "queue"), after_event=False)
+
+    def _poll_periodically(self) -> None:
+        self.poll()
+        self._schedule_poll()
+
+    def _schedule_poll(self) -> None:
+        loop = asyncio.get_running_loop()
+        self._timer = loop.call_later(self._period, self._poll_periodically)
+
     # Clients
 
     def subscribe(self) -> Subscription:
         subscription = Subscription(self)
+        if not self._subscriptions:
+            # Nothing was read periodically while nobody was connected.
+            self._request(SECTIONS, after_event=False)
+            self._schedule_poll()
         self._subscriptions.add(subscription)
         return subscription
 
     def unsubscribe(self, subscription: Subscription) -> None:
         self._subscriptions.discard(subscription)
+        if not self._subscriptions and self._timer:
+            self._timer.cancel()
 
     def make_snapshot(self) -> str:
         state = self._encode_sections(SECTIONS) if self._is_complete() else "null"
@@ -247,16 +277,35 @@ class StateHub:
             ),
             self._read_timeout,
         )
+        position = (
+            None if state == PlaybackState.STOPPED else await self._read_position()
+        )
         read = Playback(
             state=state,
             current=tl_track and make_entry(tl_track),
             stream_title=stream_title,
-            position_ms=0,
+            position_ms=position or 0,
             sampled_at=self._clock(),
         )
         last = self._playback
-        self._playback = follow_up(last, read, sampled=False, after_event=after_event)
+        self._playback = follow_up(
+            last, read, sampled=position is not None, after_event=after_event
+        )
         return self._playback is not last
+
+    async def _read_position(self) -> int | None:
+        """Ask the audio output, because core would wait for the track's backend."""
+        audio = find_audio()
+        if audio is None:
+            return None
+        try:
+            return await self._audio_lane.call(
+                audio.get_position, self._position_timeout
+            )
+        except Exception:
+            # Without it the position just runs on from the last one.
+            logger.debug("Could not read the position", exc_info=True)
+            return None
 
     async def _read_options(self) -> bool:
         tracklist = self._core.tracklist
