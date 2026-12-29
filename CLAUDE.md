@@ -31,6 +31,7 @@ All repository content is in **English**: docs, specs, code comments, test names
 ```bash
 make setup        # install dependencies from the lockfiles, and the git hooks
 make check        # THE gate: format, lint, types, unit tests and unused code for both halves
+make lessons      # which checks failed most often, across all worktrees
 make wheel        # compile the frontend, build the wheel, check its contents
 uv run pytest tests/test_web.py::WebAppTest::test_root_serves_the_built_frontend # one Python test
 pnpm -C web exec vitest run src/App.test.tsx -t "test name" # one frontend test
@@ -40,7 +41,7 @@ pnpm -C web dev   # Vite dev server, proxying /coffee/api to that Mopidy
 pnpm -C web e2e   # Playwright against that Mopidy
 ```
 
-`make check` runs its parts in parallel and prints the output of those that failed; the list is in `scripts/check.py`. Coverage must stay above 75% in both halves.
+`make check` runs its parts in parallel and prints the output of those that failed; the list is in `scripts/check.py`. It also logs each failure to `check-failures.jsonl` in the shared git directory, except in CI. Coverage must stay above 75% in both halves.
 
 ## Layout
 
@@ -50,9 +51,10 @@ pnpm -C web e2e   # Playwright against that Mopidy
 | `tests/` | pytest |
 | `web/src/`, `web/e2e/` | Frontend with its vitest tests beside the code; Playwright specs |
 | `web/eslint.config.js` | Lint, including the import boundaries for `src/templates/<name>`, `src/core` and `src/api` |
-| `scripts/` | Behind `make check`, `make wheel` and the commit message hook |
+| `web/src/test/` | Test setup, and `findAxeViolations` for accessibility checks of rendered UI |
+| `scripts/` | Behind `make check`, `make lessons`, `make wheel` and the commit message hook |
 | `dev/mopidy/` | Docker Compose dev Mopidy: YouTube, test tones in `file:///music`, no real audio output |
-| `.claude/settings.json`, `.claude/hooks/` | Format edited files; run `make check` before finishing |
+| `.claude/settings.json`, `.claude/hooks/` | Format edited files, and gate finishing (see "Standards and lessons") |
 
 ## Environment
 
@@ -128,7 +130,9 @@ Mopidy 4 moved most modules to private paths (`mopidy/core/_library.py`, `mopidy
 ## Standards and lessons
 
 - Coding standards are in `.claude/rules/`: `python.md`, `web.md` and `testing.md`. They load by themselves for matching files; read them explicitly when you work in another worktree. Strictness is medium on purpose: add a rule only when it catches real bugs.
-- `.claude/rules/lessons.md` lists mistakes already made here. When a mistake could happen again, record it in the PR that fixes it: a lint rule or test if one can catch it, otherwise a line in that file.
+- `.claude/rules/lessons.md` lists mistakes already made here. When a mistake could happen again, record it in the PR that fixes it: a lint rule or test if one can catch it, otherwise a line in that file. `make lessons` shows which failures keep coming back.
+- Tools enforce part of the standards: ruff bans Pykka, `mopidy.backend` and private Mopidy modules outside `src/mopidy_coffee/bridge.py`; `tests/test_architecture.py` also finds `core.library`; ESLint checks accessibility, Tailwind classes that do not work, and tests. pytest stops with a stack dump when a test hangs for 20 s.
+- Claude hooks run `make check` when the main session or an `implementer` finishes, and require a `LESSONS:` line from `implementer` and `code-reviewer`. A subagent is sent back at most once, and never when it reports `BLOCKED:`.
 
 ## Multi-agent workflow
 

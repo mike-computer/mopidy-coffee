@@ -18,9 +18,10 @@ paths:
 - Every async view handles loading, empty, error and reconnecting.
 
 **Tailwind 4**
-- Write complete class names. `bg-${color}` is never generated; map values to full class strings, or set a CSS variable for truly dynamic values such as cover colours.
+- ESLint rejects unknown, conflicting and concatenated classes. Map values to full class strings, or set a CSS variable for truly dynamic values such as cover colours.
 - Colours, type and spacing come from the template's tokens: CSS variables per template, exposed through `@theme inline`. No raw hex values in components.
-- Use custom CSS only for what utilities cannot express, next to the component that needs it.
+- Use custom CSS only for what utilities cannot express, in `@layer components` or `@utility`, in a file imported from `src/index.css`. ESLint does not know classes defined elsewhere.
 
 **Accessibility**
+- ESLint and the axe check find missing names, roles and keyboard handlers. The rest is yours.
 - Real `button`, `input` and `dialog` elements before ARIA. Icon buttons have a label, focus is always visible, targets are at least 44 px on touch, and motion respects `prefers-reduced-motion`.
