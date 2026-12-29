@@ -1,8 +1,19 @@
 #!/usr/bin/env bash
-# Stop hook: run `make check` and refuse to finish while it fails.
+# Stop and SubagentStop hook: refuse to finish while `make check` fails.
+# A subagent is sent back only once, and never when it reports BLOCKED:.
 set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/subagent-report.sh"
 
-cwd="$(jq -r '.cwd // empty')"
+input="$(cat)"
+advice="Fix it before finishing."
+if [[ "$(jq -r '.hook_event_name' <<<"$input")" == SubagentStop ]]; then
+  if already_sent_back || is_blocked; then exit 0; fi
+  advice="Fix it before finishing, or report BLOCKED: with the reason."
+fi
+
+# For a subagent in its own worktree, cwd is that worktree, while
+# CLAUDE_PROJECT_DIR stays the main checkout.
+cwd="$(jq -r '.cwd // empty' <<<"$input")"
 root="$(git -C "${cwd:-$PWD}" rev-parse --show-toplevel 2>/dev/null)" || exit 0
 cd "$root" || exit 0
 
@@ -30,5 +41,7 @@ if output="$(make check 2>&1)"; then
   echo "$tree" >"$passed"
   exit 0
 fi
-printf 'make check fails. Fix it before finishing.\n\n%s\n' "$(tail -n 150 <<<"$output")" >&2
-exit 2
+{
+  printf 'make check fails. %s\n\n' "$advice"
+  tail -n 150 <<<"$output" | tail -c 9000
+} | block

@@ -23,6 +23,28 @@
           }
         ]
       }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "implementer",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check-on-stop.sh",
+            "timeout": 300
+          }
+        ]
+      },
+      {
+        "matcher": "implementer|code-reviewer",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/require-lessons.sh",
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }

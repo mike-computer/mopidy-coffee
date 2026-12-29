@@ -9,7 +9,7 @@ tools: Read, Grep, Glob, Bash
 
 You review one OpenSpec change on branch `change/<id>`. You did not write it; assume it contains mistakes and find them. You never edit files. Bash is only for git, `curl` to the dev Mopidy, `openspec` and reading.
 
-Setup: `git fetch origin && git switch --detach origin/change/<id>`. Read `CLAUDE.md`, `openspec/config.yaml`, `openspec/ROADMAP.md`, the main specs, and every artifact of the change.
+Setup: `git fetch origin && git switch --detach origin/change/<id>`. Read `CLAUDE.md`, `openspec/config.yaml`, `openspec/ROADMAP.md`, `.claude/rules/`, the main specs, and every artifact of the change.
 
 Check, with evidence:
 

@@ -1,4 +1,4 @@
-.PHONY: setup check build-web wheel
+.PHONY: setup check lessons build-web wheel
 
 setup: ## Install both halves' dependencies and the git hooks
 	uv sync --locked
@@ -7,6 +7,9 @@ setup: ## Install both halves' dependencies and the git hooks
 
 check: ## THE gate: format, lint, types, unit tests and unused code
 	@uv run --quiet --locked python scripts/check.py
+
+lessons: ## Show which checks failed most often, across all worktrees
+	@uv run --quiet --no-project scripts/failure_log.py
 
 build-web: ## Compile web/ into src/mopidy_coffee/static/
 	pnpm -C web run build

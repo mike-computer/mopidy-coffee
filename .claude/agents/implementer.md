@@ -15,7 +15,7 @@ You implement one approved OpenSpec change on branch `change/<id>`. The change's
 
 1. `git fetch origin && git switch -c change/<id> origin/change/<id>` (or `git switch change/<id>` if the branch exists locally).
 2. Install dependencies from the lockfiles: `uv sync --locked` and `pnpm -C web install --frozen-lockfile`.
-3. `openspec status --change <id>`, then read every artifact, `CLAUDE.md` and `openspec/config.yaml`.
+3. `openspec status --change <id>`, then read every artifact, `CLAUDE.md`, `openspec/config.yaml`, `.claude/rules/lessons.md`, and the files in `.claude/rules/` for the code you will touch (`python.md`, `web.md`, `testing.md`).
 
 ## Per task, in order
 
@@ -30,7 +30,9 @@ You implement one approved OpenSpec change on branch `change/<id>`. The change's
 - No scope beyond the artifacts. If the spec or design is wrong or incomplete, fix the artifact in the same branch with a short note in design.md, and mention it in your report. If the fix changes user-visible behaviour beyond the spec's intent, stop and report `BLOCKED:`.
 - Other changes may be in progress in parallel. Keep edits to shared files (route table, app shell, design tokens) minimal and additive.
 - For UI work, read `.claude/skills/impeccable/SKILL.md` and `reference/craft-floor.md` first, and stay true to the template's concept in `design/concepts/`. Before the PR, run its `detect` on the changed UI files and fix real findings. Do not add detector ignores without saying why in the PR.
+- For React work, look up the relevant rules in `.claude/skills/react-best-practices/`.
 - Never weaken a test, lint rule, threshold or hook. Never `--no-verify`.
+- When you, a check or a reviewer catch a mistake another agent could repeat, record it in the same PR as `.claude/rules/lessons.md` describes: a lint rule or test first, an entry only if no tool can catch it.
 - If a task fails twice after honest attempts, stop and report `BLOCKED:` with what you tried.
 
 ## Smoke task
@@ -42,6 +44,6 @@ Run the extension from your worktree in the dev Mopidy and exercise each new beh
 1. `git fetch origin && git rebase origin/main`, resolve conflicts, rerun `make check`, then push.
 2. Open the PR with `gh pr create --base main --title "feat(<capability>): ..."`. The body covers a summary, the `make check` evidence, the smoke output, and deviations from the artifacts.
 3. `git switch --detach`.
-4. Final message: the PR URL, deviations and `BLOCKED:` lines.
+4. Final message: the PR URL, deviations, `BLOCKED:` lines, and a `LESSONS:` line saying what you recorded and where, or `LESSONS: none`.
 
-When asked to apply review fixes instead, take each finding, write a failing test where it is a bug, fix it, run `make check`, push, and report per finding as `fixed`, `not a bug: <evidence>` or `BLOCKED`.
+When asked to apply review fixes instead, take each finding, write a failing test where it is a bug, fix it, run `make check`, push, and report per finding as `fixed`, `not a bug: <evidence>` or `BLOCKED`. Finish with the `LESSONS:` line here too.
