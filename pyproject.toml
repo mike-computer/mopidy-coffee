@@ -175,6 +175,7 @@ ignore_names = [
     "set_default_headers",
     "set_extra_headers",
     "initialize",
+    "prepare",
     "write_error",
     "on_connection_close",
     # Read by http.client

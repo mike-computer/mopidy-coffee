@@ -50,12 +50,13 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     # In this order, a change is either reported or seen by the first read.
     CoffeeFrontend.notify = partial(io_loop.add_callback, hub.on_core_event)
     io_loop.add_callback(hub.start)
+    checks = {"allowed_origins": frozenset(config["http"]["allowed_origins"])}
     static = {"path": str(STATIC_DIR), "default_filename": "index.html"}
     # Never a catch-all: at "/" it would hide Mopidy and every other web client.
     routes: list[Route] = [
         (absolute_rule(base + r"/(|assets/.*)"), FrontendHandler, static),
-        (absolute_rule(base + r"/api/version"), VersionHandler, {}),
-        (absolute_rule(base + r"/api/events"), EventsHandler, {"hub": hub}),
+        (absolute_rule(base + r"/api/version"), VersionHandler, checks),
+        (absolute_rule(base + r"/api/events"), EventsHandler, {"hub": hub, **checks}),
     ]
     if path == "/coffee":
         return routes  # Mopidy itself redirects "/coffee" to "/coffee/".

@@ -143,7 +143,7 @@ def test_a_client_that_leaves_is_forgotten(server: Server) -> None:
 
 
 def test_only_get_is_supported(server: Server) -> None:
-    response = server.request("POST", "/api/events")
+    response = server.post("/api/events", {})
 
     assert response.status == 405
     assert response.json()["code"] == "method_not_allowed"

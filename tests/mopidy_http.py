@@ -3,7 +3,7 @@
 import http.client
 import json
 import socket
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager
 from email.message import Message
 from importlib.metadata import entry_points
@@ -89,6 +89,17 @@ class Server(NamedTuple):
     def get(self, path: str, headers: Mapping[str, str] | None = None) -> Response:
         return self.request("GET", path, headers)
 
+    def post(
+        self, path: str, body: Any, headers: Mapping[str, str] | None = None
+    ) -> Response:
+        """Send a command as the page does, with more or other headers if given."""
+        page = {
+            "Content-Type": "application/json",
+            "Origin": f"http://127.0.0.1:{self.port}",
+        }
+        text = body if isinstance(body, str) else json.dumps(body)
+        return self.request("POST", path, {**page, **(headers or {})}, text)
+
     @contextmanager
     def events(
         self, path: str = "/api/events", receive_buffer: int | None = None
@@ -126,7 +137,14 @@ def static_files(directory: Path) -> Generator[None]:
 
 @contextmanager
 def running_server(
-    core: CoreProxy, data_dir: Path, *, path: str = "/", default_app: str = "mopidy"
+    core: CoreProxy,
+    data_dir: Path,
+    *,
+    path: str = "/",
+    default_app: str = "mopidy",
+    allowed_origins: Iterable[str] = (),
+    csrf_protection: bool = True,
+    test_routes: Callable[[Config, CoreProxy], list[Any]] | None = None,
 ) -> Generator[Server]:
     coffee, errors = (
         Extension().get_config_schema().deserialize({"enabled": "true", "path": path})
@@ -140,8 +158,8 @@ def running_server(
                 "hostname": "127.0.0.1",
                 "port": 0,
                 "zeroconf": None,
-                "allowed_origins": [],
-                "csrf_protection": True,
+                "allowed_origins": allowed_origins,
+                "csrf_protection": csrf_protection,
                 "default_app": default_app,
             },
         }
@@ -154,6 +172,8 @@ def running_server(
         "http:app", {"name": "iris", "factory": lambda *_: [(r"/", IrisHandler)]}
     )
     Extension().setup(registry)
+    if test_routes:
+        registry.add("http:app", {"name": "test", "factory": test_routes})
 
     actor = http_frontend.start(config=config, core=core)
     thread = actor.proxy().server.get()
