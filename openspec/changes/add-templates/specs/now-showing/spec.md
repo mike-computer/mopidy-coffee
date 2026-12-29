@@ -101,6 +101,16 @@ A template that hides its queue on small screens SHALL show it at the address `#
 - **WHEN** the page is at `#/` and then at `#/queue`
 - **THEN** a queue entry can be focused with Tab and clicked at both
 
+### Requirement: The queue opens at the current song
+A queue can begin with many played songs. When the queue is opened, the current entry SHALL be shown near the top of it, with the words that name it where the template shows them. A queue that is always shown SHALL do this once, when it first arrives. The queue SHALL NOT move at any other time, so that it stays where a user is reading it.
+
+#### Scenario: The queue opens at the current song
+- **GIVEN** a queue of 60 songs of which the 51st is current
+- **WHEN** the queue is opened, or first arrives where it is always shown
+- **THEN** the current entry is visible near the top of the queue, and the focus stays where opening put it
+- **AND** after the user scrolls, a new track or queue does not move the list
+- **AND** opening the queue again shows the current entry again
+
 ### Requirement: The connection status is always visible
 Every template SHALL say in words when it is connecting, waiting for Mopidy, busy or reconnecting, in every view, and announce it to screen readers. While live it SHALL show no message. The last known state SHALL stay visible, and the message SHALL NOT move other parts of the page.
 

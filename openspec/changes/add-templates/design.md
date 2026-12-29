@@ -40,7 +40,7 @@ Later changes MUST use these instead of writing their own.
 | --- | --- |
 | `templates.ts` | `loaders: Record<TemplateId, () => Promise<TemplateModule>>`, the only file that imports templates |
 | `core/template.ts` | `templates` (id, name, one-line description), `TemplateId`, `TemplateModule`, `startTemplates(loaders)`, `chooseTemplate(id)`, `useTemplates()` |
-| `core/page.ts` | `usePage(): string` (`""` or `"queue"`), `closePage()` |
+| `core/page.ts` | `usePage(): string` (`""` or `"queue"`), `closePage()`, `useQueueFocus(heading, opener)`, `useShowCurrent(show)` |
 | `core/dialog.ts` | `openDialog(dialog)`, `closeDialog()`, `useDialog()` with `type Dialog = { kind: "templates" } \| { kind: "song"; entry: Entry; streamTitle: string \| null } \| { kind: "search" }` |
 | `core/queue.ts` | `splitQueue(queue, current, random)` (decision 7) and `sameEntry(a, b)`, which compares every field of `Entry` |
 | `core/notice.ts` | `useNotice(): string \| null`, the text of the newest failed command; `dismissNotice()` forgets all failed ones |
@@ -255,6 +255,8 @@ The place `notice` holds one plate of up to two lines, 14/19 px, in `--on-surfac
 The closed sheet, and the parts of the player hidden by the open one, get `visibility: hidden` **inside the phone and landscape media queries**. That takes them out of the tab order and the accessibility tree. Never use the `inert` attribute for it: it comes from JavaScript, which does not know the layout, and would also kill the desktop's queue that is always open.
 
 *Alternative:* the sheet as component state. Then the phone's back button leaves the page, which guests do all the time.
+
+**The queue opens at the current song** (added after the first build: after an evening, 50 played songs stand above it). `useShowCurrent(show)` in `core/page.ts` decides when: once when the player's state first arrives, and once each time the page becomes `queue`. Each template's `show` decides how, without smooth scrolling. It scrolls so that the current entry, with its "Playing now" heading where it starts that group, is at the top. The focus on the queue's heading is set with `preventScroll`, or it would scroll back.
 
 ### 7. The queue's entries
 

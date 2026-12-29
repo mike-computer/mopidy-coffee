@@ -106,6 +106,61 @@ const queueLink = (page: Page) => page.getByRole("link", { name: /^Queue/ });
 const closeQueue = (page: Page) =>
   page.getByRole("button", { name: "Close queue" });
 
+/**
+ * How far the queue's list is scrolled, or the page where the queue is a part
+ * of it.
+ */
+function queueScroll(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    let node = document.querySelector("[data-tlid]")!.parentElement!;
+    while (
+      node !== document.documentElement &&
+      !(
+        /auto|scroll/.test(getComputedStyle(node).overflowY) &&
+        node.scrollHeight > node.clientHeight
+      )
+    ) {
+      node = node.parentElement!;
+    }
+    return node.scrollTop;
+  });
+}
+
+async function scrollQueueToStart(page: Page): Promise<void> {
+  await page.locator('[data-tlid="1"]').scrollIntoViewIfNeeded();
+  await drawn(page);
+}
+
+/** The current entry is near the top of what shows the queue. */
+async function expectAtCurrent(page: Page, tlid: number): Promise<void> {
+  const row = page.locator(`[data-tlid="${String(tlid)}"]`);
+  // Not quite 1: the scroll position is in whole pixels.
+  await expect(row).toBeInViewport({ ratio: 0.99 });
+  const below = await row.evaluate((element) => {
+    let node = element.parentElement;
+    while (node && node !== document.body) {
+      const style = getComputedStyle(node);
+      if (
+        /auto|scroll/.test(style.overflowY) &&
+        node.scrollHeight > node.clientHeight
+      ) {
+        break;
+      }
+      node = node.parentElement;
+    }
+    const top =
+      node && node !== document.body ? node.getBoundingClientRect().top : 0;
+    return element.getBoundingClientRect().top - top;
+  });
+  expect(below).toBeGreaterThanOrEqual(-1);
+  expect(below).toBeLessThanOrEqual(40);
+  // Where the heading of its group is shown, it is in sight too.
+  const heading = page.getByRole("heading", { name: "Playing now" });
+  if ((await heading.boundingBox())!.height > 1) {
+    await expect(heading).toBeInViewport({ ratio: 1 });
+  }
+}
+
 const failures = (page: Page) => layoutProblems(page, { acrossLayers: PLAYER });
 
 /**
@@ -193,6 +248,31 @@ for (const [look, family] of Object.entries(looks)) {
       expect(await queueRoomProblems(page)).toEqual([]);
     },
   );
+
+  test(`${look}: the queue opens at the current song`, async ({ page }) => {
+    const queue = Array.from({ length: 60 }, (_, i) => entry(i + 1));
+    const at = (index: number) => send(page, playing(queue[index]!, queue));
+
+    // Opened by its address, before any state is known.
+    await open(page, look, "#/queue");
+    await at(50);
+    await expectAtCurrent(page, 51);
+    if (!isDesktop(page)) await expect(queueHeading(page)).toBeFocused();
+
+    // Where the user has scrolled to, the list stays.
+    await scrollQueueToStart(page);
+    const read = await queueScroll(page);
+    await at(51);
+    await send(page, playing(queue[51]!, queue.slice(1)));
+    expect(await queueScroll(page)).toBe(read);
+
+    if (isDesktop(page)) return;
+    // Every opening starts at the current song again.
+    await closeQueue(page).click();
+    await queueLink(page).click();
+    await expect(queueHeading(page)).toBeFocused();
+    await expectAtCurrent(page, 52);
+  });
 
   test(`${look}: changing the track does not move the controls`, async ({
     page,

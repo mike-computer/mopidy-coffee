@@ -58,6 +58,8 @@ Start only when `add-app-foundation` is merged. "Design n" means decision n of d
   - Navigation: "Opening and closing the queue moves the focus", "A queue that is always open works at every address", "The back button closes the queue", "Closing the queue leaves no extra history", "The queue can be opened by its address".
   - Fix Pour until all pass. Do not weaken a check; if one is wrong, change design 8 first.
 
+- [x] 4.5 The queue opens at the current song (design 6). `useShowCurrent` in `core/page.ts`, Pour's list, and "The queue opens at the current song" in `web/layout/templates.spec.ts`. Line does the same in 5.2.
+
 ## 5. Line (`web/src/templates/line/`)
 
 - [ ] 5.1 The frame without the queue: `sources.ts` (scheme to colour), `schemes.ts`, `index.tsx`, `line.css`, one file per place, the eight pictograms, the font and its licence (design 5, table "Line", and 11).
