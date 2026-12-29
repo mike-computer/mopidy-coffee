@@ -57,6 +57,7 @@ pnpm -C web e2e   # Playwright against that Mopidy
 | `tests/fakes.py`, `tests/mopidy_http.py` | A real Core with fake actors, and Mopidy's real web server, for tests |
 | `tests/` | pytest |
 | `web/src/`, `web/e2e/` | Frontend with its vitest tests beside the code; Playwright specs |
+| `web/layout/` | `make layout`: checks of every template in a real browser, with odd music and without Mopidy |
 | `web/eslint.config.js` | Lint, including the import boundaries for `src/templates/<name>`, `src/core` and `src/api` |
 | `web/src/api/` | Server messages and requests. Only `src/core` uses it |
 | `web/src/core/` | What every template uses: store, connection, playback position, commands, the chosen template, page address, queue order |
