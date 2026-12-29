@@ -23,3 +23,4 @@ Mistakes already made in this repo. Loaded in every session and by every subagen
 
 - **Remove the code a test is for once, and see the test fail.** A test that passes without it proves nothing: in the hub, pending first-client reads picked up the change under test.
 
+- **When you remove code to see a test fail, check that the build succeeded.** A removal that did not compile left the old `static/` in place, so the browser tests ran against it and proved nothing.
