@@ -7,7 +7,7 @@ paths:
 
 # Python and Mopidy
 
-Ruff, ty and pytest enforce the basics, including the ban on Pykka, `mopidy.backend`, `core.library` and private Mopidy modules outside the bridge. Do not work around it with `noqa`. These are the points that need judgement.
+Ruff, ty and pytest enforce the basics, including the bans on Pykka and `mopidy.backend` outside the bridge, and on `core.library` and private Mopidy modules everywhere. Do not work around it with `noqa`. These are the points that need judgement.
 
 - **Waiting on Mopidy.** Only the bridge (`src/mopidy_coffee/bridge.py`) talks to Pykka and the backends. Everything else awaits the bridge. Never call `.get()` on a future, `time.sleep` or blocking I/O in a Tornado handler.
 - **Threads.** State belongs to one thread: Tornado state to the IOLoop, actor state to its actor. Cross over with `io_loop.add_callback` or a Pykka message, not with shared variables.
