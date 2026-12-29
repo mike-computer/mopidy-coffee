@@ -109,6 +109,8 @@ ignore_names = [
     # Called by Tornado
     "get",
     "get_app",
+    "set_default_headers",
+    "set_extra_headers",
     "test_*",
 ]
 
