@@ -21,7 +21,14 @@ def find_problems(wheel: Path) -> list[str]:
             return problems
         html = archive.read(f"{STATIC}index.html").decode()
 
-    assets = re.findall(r'(?:src|href)="/coffee/(assets/[^"]+)"', html)
+    # The web path is configurable, so the page must not contain it.
+    urls = re.findall(r'(?:src|href)="([^"]*assets/[^"]+)"', html)
+    assets = [url.removeprefix("./") for url in urls if url.startswith("./")]
+    problems += [
+        f"index.html refers to {url}, which is not relative to the page"
+        for url in urls
+        if not url.startswith("./")
+    ]
     problems += [
         f"index.html refers to no .{kind} asset"
         for kind in ("js", "css")

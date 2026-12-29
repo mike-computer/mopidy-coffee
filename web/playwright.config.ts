@@ -13,7 +13,7 @@ const launchOptions = existsSync(systemChromium)
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: Boolean(process.env.CI),
-  use: { baseURL: `${devMopidyUrl}/coffee/`, launchOptions },
+  use: { baseURL: `${devMopidyUrl}/`, launchOptions },
   projects: [
     { name: "phone", use: { ...devices["Pixel 7"] } },
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
