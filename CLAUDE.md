@@ -125,6 +125,11 @@ Mopidy 4 moved most modules to private paths (`mopidy/core/_library.py`, `mopidy
 - Before adding a dependency, look up its current version, maintenance and license, and justify it in the change's design.
 - Commits follow Conventional Commits with the capability as scope: `feat(search): stream results per backend`.
 
+## Standards and lessons
+
+- Coding standards are in `.claude/rules/`: `python.md`, `web.md` and `testing.md`. They load by themselves for matching files; read them explicitly when you work in another worktree. Strictness is medium on purpose: add a rule only when it catches real bugs.
+- `.claude/rules/lessons.md` lists mistakes already made here. When a mistake could happen again, record it in the PR that fixes it: a lint rule or test if one can catch it, otherwise a line in that file.
+
 ## Multi-agent workflow
 
 The user fixes the features; the agent team decides technical and visual design. One **lead** session orchestrates the subagents in `.claude/agents/`, owns `openspec/ROADMAP.md`, and is the only one that merges.
