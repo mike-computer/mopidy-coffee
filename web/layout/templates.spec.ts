@@ -222,30 +222,18 @@ async function tabbed(page: Page): Promise<string[]> {
 
 const failures = (page: Page) => layoutProblems(page, { acrossLayers: PLAYER });
 
-/**
- * No control sends a command yet, so none can fail. The plate of a failed
- * command is made from the classes that the app gives its message plate.
- */
+/** Let a press on "Next song" fail, and wait for the message. */
 async function showFailedCommand(page: Page): Promise<void> {
   await send(page, playing(oddTracks["a plain song"]!));
-  await page.evaluate(() => window.sources?.at(-1)?.onerror?.());
-  const plate = page.locator('[data-slot="notice"] > div');
-  await expect(plate).toContainText("Reconnecting");
-  const classes = await plate.getAttribute("class");
-  await send(page, playing(oddTracks["a plain song"]!));
-  await plate.evaluate(
-    (element, [classes, text]) => {
-      element.setAttribute("class", classes);
-      element.querySelector('[role="status"]')!.textContent = text;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = "Dismiss";
-      button.className =
-        "min-h-[44px] min-w-[44px] shrink-0 px-[8px] text-[15px] font-semibold underline";
-      element.append(button);
-    },
-    [classes!, LONGEST_FAILURE] as const,
+  await page.route("**/api/playback/next", (route) =>
+    route.fulfill({
+      status: 504,
+      json: { code: "mopidy_timeout", sent: true },
+    }),
   );
+  await page.getByRole("button", { name: "Next song" }).click();
+  await expect(page.getByRole("status")).toHaveText(LONGEST_FAILURE);
+  await drawn(page);
 }
 
 for (const look of Object.keys(looks) as TemplateId[]) {
@@ -665,12 +653,25 @@ for (const look of Object.keys(looks) as TemplateId[]) {
       await page.emulateMedia({ reducedMotion });
       await open(page, look);
       await send(page, playing(entry(1), [entry(1), entry(2)]));
-      expect(await tabbed(page)).toEqual(["name", "slab", "song"]);
+      expect(await tabbed(page)).toEqual([
+        "name",
+        "progress",
+        "slab",
+        "song",
+        "transport",
+        "volume",
+      ]);
 
       await queueLink(page).focus();
       await page.keyboard.press("Enter");
       await expect(queueHeading(page)).toBeFocused();
-      expect(await tabbed(page)).toEqual(["entry", "queue", "song"]);
+      expect(await tabbed(page)).toEqual([
+        "entry",
+        "queue",
+        "song",
+        "transport",
+        "volume",
+      ]);
 
       await closeQueue(page).focus();
       await page.keyboard.press("Enter");
@@ -685,7 +686,15 @@ for (const look of Object.keys(looks) as TemplateId[]) {
     await open(page, look);
     await send(page, playing(entry(1), [entry(1), entry(2)]));
     // Nothing is hidden: the whole page is one, at every address.
-    expect(await tabbed(page)).toEqual(["entry", "name", "queue", "song"]);
+    expect(await tabbed(page)).toEqual([
+      "entry",
+      "name",
+      "progress",
+      "queue",
+      "song",
+      "transport",
+      "volume",
+    ]);
 
     await visit(page, "#/queue");
     await expect(queueHeading(page)).toBeFocused();
