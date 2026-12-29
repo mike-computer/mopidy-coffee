@@ -1,0 +1,112 @@
+"""From Mopidy's models to the JSON that clients get. Nothing here waits."""
+
+import json
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
+from typing import Any
+from urllib.parse import unquote
+
+from mopidy.models import TlTrack, Track
+from mopidy.types import PlaybackState
+
+type Json = dict[str, Any]
+
+TOLERANCE_MS = 1000
+
+
+def make_entry(tl_track: TlTrack) -> Json:
+    """A queue entry or the current track. Any metadata may be missing."""
+    track = tl_track.track
+    names = {artist.name for artist in track.artists if artist.name}
+    return {
+        "tlid": tl_track.tlid,
+        "uri": track.uri,
+        "title": _make_title(track),
+        "artists": sorted(names, key=lambda name: (name.casefold(), name)),
+        "album": (track.album and track.album.name) or None,
+        "lengthMs": track.length or None,
+    }
+
+
+def _make_title(track: Track) -> str:
+    if track.name and track.name.strip():
+        return track.name
+    file_name = unquote(track.uri.rpartition("/")[2])
+    return file_name if file_name.strip() else track.uri
+
+
+def encode_queue(tl_tracks: Iterable[TlTrack]) -> str:
+    return encode([make_entry(tl_track) for tl_track in tl_tracks])
+
+
+def encode(value: object) -> str:
+    """JSON on one line, in ASCII so that broken file names cannot break it."""
+    return json.dumps(value, separators=(",", ":"))
+
+
+@dataclass(frozen=True)
+class Playback:
+    """What clients were told: the position is as of `sampled_at`."""
+
+    state: PlaybackState
+    current: Json | None
+    stream_title: str | None
+    position_ms: int
+    sampled_at: float
+
+    def position_at(self, now: float) -> int:
+        """The position to expect if the track has played without stalling."""
+        position = self.position_ms
+        if self.state == PlaybackState.PLAYING:
+            position += round((now - self.sampled_at) * 1000)
+        length = self.current["lengthMs"] if self.current else None
+        return min(position, length) if length else position
+
+    def to_json(self, now: float) -> Json:
+        return {
+            "state": self.state.value,
+            "current": self.current,
+            "positionMs": self.position_at(now),
+            "streamTitle": self.stream_title,
+        }
+
+
+def follow_up(
+    last: Playback | None,
+    read: Playback,
+    *,
+    sampled: bool,
+    after_event: bool,
+) -> Playback:
+    """Return what to tell clients next, or `last` itself if nothing is new.
+
+    `read` holds a fresh sample of the position, or any number if `sampled` is
+    false. Small differences are dropped and not stored, so that they add up
+    until they are corrected.
+    """
+    now = read.sampled_at
+    same_track = last if last and last.current == read.current else None
+    expected = same_track.position_at(now) if same_track else 0
+    if read.state == PlaybackState.STOPPED:
+        position = 0
+    elif not sampled or (
+        # The audio output also reports 0 when it cannot answer.
+        read.position_ms == 0
+        and expected > TOLERANCE_MS
+        and not after_event
+        and same_track
+        and same_track.state == read.state
+    ):
+        position = expected
+    else:
+        position = read.position_ms
+
+    result = replace(read, position_ms=position)
+    if (
+        same_track
+        and (same_track.state, same_track.stream_title)
+        == (result.state, result.stream_title)
+        and abs(result.position_at(now) - expected) <= TOLERANCE_MS
+    ):
+        return same_track
+    return result
