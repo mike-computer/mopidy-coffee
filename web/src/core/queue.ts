@@ -26,6 +26,52 @@ export function splitQueue(
   };
 }
 
+/** How an entry stands to the current one; `plain` where the order says nothing. */
+export type RowState = "played" | "current" | "next" | "plain";
+
+export type QueueGroup = {
+  id: "played" | "now" | "next" | "all";
+  title: string;
+  rows: { entry: Entry; state: RowState }[];
+};
+
+/** The groups that every look names, in the queue's order and without empty ones. */
+export function groupQueue(
+  queue: Entry[],
+  current: Entry | null,
+  random: boolean,
+): QueueGroup[] {
+  const split = splitQueue(queue, current, random);
+  const marked = (entries: Entry[], state: RowState) =>
+    entries.map((entry) => ({ entry, state }));
+  const groups: QueueGroup[] = split.ordered
+    ? [
+        {
+          id: "played",
+          title: "Played",
+          rows: marked(split.played, "played"),
+        },
+        {
+          id: "now",
+          title: "Playing now",
+          rows: marked([split.current], "current"),
+        },
+        { id: "next", title: "Next", rows: marked(split.next, "next") },
+      ]
+    : [
+        {
+          id: "all",
+          title: "In the queue",
+          // The current entry is marked also where the order claims nothing.
+          rows: split.entries.map((entry) => ({
+            entry,
+            state: entry.tlid === current?.tlid ? "current" : "plain",
+          })),
+        },
+      ];
+  return groups.filter(({ rows }) => rows.length > 0);
+}
+
 /**
  * Whether two entries show the same. Every message brings new objects, and
  * Mopidy reuses ids after a restart, so neither identity nor `tlid` tells.

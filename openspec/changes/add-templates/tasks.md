@@ -65,7 +65,7 @@ Start only when `add-app-foundation` is merged. "Design n" means decision n of d
 - [x] 5.1 The frame without the queue: `sources.ts` (scheme to colour), `schemes.ts`, `index.tsx`, `line.css`, one file per place, the eight pictograms, the font and its licence (design 5, table "Line", and 11).
   - *Pitfalls:* desktop needs `min-height: 560px` as well as the width. In landscape the search button shows only its icon and needs an `aria-label`. The title column is 248 px at 900 px: container query again.
   - Run the contract tests of 4.2 for both templates. Tests: `sources.test.ts` (known schemes get their colour, unknown ones always the same, `yt` and `youtube` agree) and `schemes.test.ts` as in 4.1.
-- [ ] 5.2 The queue: `QueueRow.tsx`, `route.tsx` (one row's piece of the line), `Train.tsx`, end stop, empty queue. Run the contract tests of 4.3 for both templates. Test in `route.test.tsx`: neighbouring rows meet in the same lane position, for every pair of lanes; the train stands still without a length. *Pitfall:* the comparator also needs the colours of both neighbours.
+- [x] 5.2 The queue: `QueueRow.tsx`, `route.tsx` (one row's piece of the line), `Train.tsx`, end stop, empty queue. Run the contract tests of 4.3 for both templates. Test in `route.test.tsx`: neighbouring rows meet in the same lane position, for every pair of lanes; the train stands still without a length. *Pitfall:* the comparator also needs the colours of both neighbours.
 - [ ] 5.3 Run `web/layout/templates.spec.ts` for both templates until all pass. Add "The dialog works with the keyboard", which needs both looks: choose Line from Pour, press Escape, and the focus is on Line's "Change look".
 
 ## 6. Integration

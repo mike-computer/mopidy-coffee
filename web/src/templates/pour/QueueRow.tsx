@@ -3,13 +3,11 @@ import { memo } from "react";
 
 import { openDialog } from "../../core/dialog";
 import { formatTime } from "../../core/position";
-import { sameEntry } from "../../core/queue";
+import { type RowState, sameEntry } from "../../core/queue";
 import type { Entry } from "../../core/store";
 import { artistsText } from "../../shared/music";
 import { MusicText } from "../../shared/MusicText";
 import { Cover } from "./Cover";
-
-export type RowState = "played" | "current" | "next" | "plain";
 
 export const QueueRow = memo(
   function QueueRow({ entry, state }: { entry: Entry; state: RowState }) {

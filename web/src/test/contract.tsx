@@ -16,9 +16,8 @@ const registered: TemplateId[] = ["pour", "line"];
 export function describeTemplates(
   name: string,
   body: (show: () => Promise<RenderResult>) => void,
-  ids: TemplateId[] = registered,
 ): void {
-  describe.each(ids)(`%s: ${name}`, (id) => {
+  describe.each(registered)(`%s: ${name}`, (id) => {
     beforeEach(() => {
       localStorage.clear();
       localStorage.setItem("mopidy-coffee.template", id);

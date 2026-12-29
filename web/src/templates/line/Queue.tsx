@@ -4,6 +4,7 @@ import type { RefObject } from "react";
 import { useAppState } from "../../core/store";
 import { splitQueue } from "../../core/queue";
 import { Modes } from "./Modes";
+import { QueueList } from "./QueueList";
 import { QueueTools } from "./QueueTools";
 
 const songs = (count: number) =>
@@ -39,6 +40,7 @@ export function Queue({
         <QueueTools />
         <Modes />
       </header>
+      <QueueList />
     </section>
   );
 }

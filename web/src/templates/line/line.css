@@ -355,6 +355,315 @@
     height: 52px;
   }
 
+  .line-map {
+    position: relative;
+  }
+
+  .line-empty {
+    padding: 24px 16px;
+    font-size: 22px;
+    font-weight: 700;
+  }
+
+  .line-group {
+    position: relative;
+    height: 28px;
+    padding: 6px 12px 0 80px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 20px;
+    white-space: nowrap;
+  }
+
+  .line-group:not([data-group="now"]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /*
+   * Rows have a fixed height, so that the browser lays out only those near the
+   * visible part and still scrolls exactly, and so that the line is continuous.
+   */
+  .line-row {
+    height: 80px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 80px;
+
+    &[data-state="played"] {
+      height: 56px;
+      contain-intrinsic-size: auto 56px;
+
+      & .line-row-title {
+        font-weight: 500;
+      }
+      & .line-row-title,
+      & .line-row-by {
+        color: var(--line-muted);
+      }
+      & .line-thumb {
+        opacity: 0.55;
+      }
+    }
+    &[data-state="current"] {
+      height: 100px;
+      contain-intrinsic-size: auto 100px;
+
+      & .line-row-in {
+        --station: 22px;
+      }
+      & .line-card {
+        height: calc(100% - 8px);
+        margin: 4px 8px 4px 72px;
+        padding-right: 8px;
+        border-radius: 8px;
+        background: var(--c);
+        color: var(--on);
+      }
+      & .line-row-by {
+        color: var(--on);
+      }
+      & .line-badge {
+        background: var(--on);
+        color: var(--c);
+      }
+      & .line-row-text:focus-visible {
+        outline-color: var(--on);
+      }
+    }
+  }
+
+  .line-row-in {
+    --station: 50%;
+    /* Or the card's margin would move the whole row, and break the line. */
+    display: flow-root;
+    position: relative;
+    height: 100%;
+  }
+
+  .line-card {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 8px;
+    height: 100%;
+    margin-left: 72px;
+    padding: 0 12px 0 4px;
+  }
+
+  .line-row-text {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    height: 100%;
+    text-align: left;
+    cursor: pointer;
+
+    /* Inside the row: all outside of it is cut off. */
+    &:focus-visible {
+      outline-offset: -3px;
+    }
+  }
+
+  .line-row-title {
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    line-height: 23px;
+  }
+
+  /* A grid keeps the badge and the length whole beside long artists. */
+  .line-row-by {
+    display: grid;
+    grid-template-columns: max-content minmax(0, max-content) max-content;
+    align-items: center;
+    column-gap: 6px;
+    height: 20px;
+    font-size: 14px;
+    white-space: nowrap;
+
+    & > span[dir] {
+      min-width: 0;
+      line-height: 20px;
+    }
+  }
+
+  /* ---------- The route ---------- */
+  .line-route {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+
+    & .line-way {
+      --seg: var(--c);
+      position: absolute;
+    }
+  }
+
+  .line-down {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 72px;
+
+    & .line-track {
+      position: absolute;
+      left: calc(var(--own) - 7px);
+      width: 14px;
+      background: var(--seg);
+    }
+    & .line-in {
+      top: var(--run, 0);
+      height: calc(var(--station) - var(--run, 0px));
+    }
+    & .line-out {
+      top: var(--station);
+      bottom: var(--run, 0);
+    }
+    & .line-jog {
+      position: absolute;
+      left: 0;
+      width: 72px;
+      height: 24px;
+      stroke-width: 14px;
+    }
+    & .line-jog-in {
+      top: 0;
+    }
+    & .line-jog-out {
+      bottom: 0;
+    }
+    & .line-leg {
+      display: none;
+    }
+    & .line-station {
+      top: var(--station);
+      left: var(--own);
+    }
+    & .line-buffer {
+      position: absolute;
+      top: calc(var(--station) - 4px);
+      left: calc(var(--own) - 13px);
+      width: 26px;
+      height: 8px;
+      background: var(--line-ink);
+    }
+  }
+
+  .line-across {
+    display: none;
+  }
+
+  .line-jog {
+    fill: none;
+    stroke: var(--seg);
+    stroke-linejoin: round;
+  }
+
+  .line-station {
+    position: absolute;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border: 4px solid var(--line-ink);
+    border-radius: 50%;
+    background: #ffffff;
+    translate: -50% -50%;
+  }
+
+  /* Passed track is pale: all of a played row, and up to the current station. */
+  .line-row[data-state="played"] {
+    & .line-way {
+      --seg: var(--pale);
+    }
+    & .line-station {
+      border-color: var(--pale);
+    }
+  }
+  .line-row[data-state="current"] {
+    & .line-in,
+    & .line-jog-in {
+      --seg: var(--pale);
+    }
+    & .line-station {
+      width: 26px;
+      height: 26px;
+
+      & > span {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--c);
+      }
+    }
+  }
+
+  /* The train runs from behind its station to the end of the row's track. */
+  .line-run {
+    position: absolute;
+    top: 37px;
+    bottom: var(--down-run);
+    left: var(--down);
+    width: 0;
+    pointer-events: none;
+  }
+
+  .line-covered {
+    position: absolute;
+    top: -2px;
+    left: -7px;
+    width: 14px;
+    height: calc(var(--f) * (100% - 26px) + 2px);
+    background: var(--pale);
+  }
+
+  .line-train {
+    position: absolute;
+    top: calc(var(--f) * (100% - 26px) + 13px);
+    left: 0;
+    width: 26px;
+    height: 16px;
+    fill: #ffffff;
+    rotate: 90deg;
+    translate: -13px -8px;
+
+    & .line-train-body {
+      fill: var(--line-ink);
+      stroke: #ffffff;
+      stroke-width: 2px;
+      paint-order: stroke;
+    }
+  }
+
+  .line-through {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--own) - 7px);
+    width: 14px;
+    background: var(--pale);
+  }
+
+  .line-end {
+    position: relative;
+    height: 64px;
+    padding-left: 72px;
+
+    & .line-route .line-way {
+      --seg: var(--pale);
+    }
+    & p {
+      padding-top: 21px;
+      font-weight: 700;
+    }
+  }
+
   /* Phones on their side: a low sign and a dock of one row. */
   @media (min-width: 620px) and (max-height: 559px) {
     .line-sign {
@@ -405,6 +714,10 @@
     }
     .line-notice {
       bottom: calc(83px + env(safe-area-inset-bottom));
+    }
+    .line-row[data-state="current"] {
+      height: 80px;
+      contain-intrinsic-size: auto 80px;
     }
     .line-queue {
       padding-bottom: calc(139px + env(safe-area-inset-bottom));
@@ -600,6 +913,174 @@
       align-self: center;
       height: 44px;
     }
+
+    .line-map {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden auto;
+      overscroll-behavior: contain;
+      scrollbar-color: var(--line-muted) transparent;
+      scrollbar-width: thin;
+    }
+    .line-empty {
+      padding: 24px 32px;
+    }
+    /* One grid of cells, read from left to right like text. */
+    .line-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(244px, 1fr));
+      grid-auto-rows: 164px;
+      align-content: start;
+
+      & > section,
+      & ol {
+        display: contents;
+      }
+    }
+    .line-row,
+    .line-row[data-state] {
+      height: 164px;
+      contain-intrinsic-size: auto 164px;
+
+      & .line-row-in {
+        --station: 34px;
+      }
+      & .line-card {
+        grid-template-columns: 48px minmax(0, 1fr);
+        column-gap: 8px;
+        height: 110px;
+        margin: 52px 4px 2px;
+        padding: 0 4px 0 8px;
+      }
+    }
+    .line-thumb {
+      width: 48px;
+      height: 48px;
+    }
+    .line-down {
+      display: none;
+    }
+    .line-route .line-way.line-across {
+      display: block;
+      top: 0;
+      right: 0;
+      left: 0;
+      height: 48px;
+    }
+    .line-across {
+      & .line-track {
+        position: absolute;
+        top: calc(var(--own) - 10px);
+        height: 20px;
+        background: var(--seg);
+      }
+      & .line-in {
+        left: var(--run, 0);
+        width: calc(var(--station) - var(--run, 0px));
+      }
+      & .line-out {
+        right: var(--run, 0);
+        left: var(--station);
+      }
+      & .line-jog {
+        position: absolute;
+        top: 0;
+        width: 24px;
+        height: 48px;
+        stroke-width: 20px;
+      }
+      & .line-jog-in {
+        left: 0;
+      }
+      & .line-jog-out {
+        right: 0;
+      }
+      /* From the station down to its entry. */
+      & .line-leg {
+        position: absolute;
+        top: var(--own);
+        bottom: -4px;
+        left: calc(var(--station) - 2px);
+        width: 3px;
+        background: var(--line-ink);
+      }
+      & .line-station {
+        top: var(--own);
+        left: var(--station);
+        width: 22px;
+        height: 22px;
+        border-width: 5px;
+      }
+      & .line-buffer {
+        position: absolute;
+        top: calc(var(--own) - 12px);
+        left: calc(var(--station) - 4px);
+        width: 8px;
+        height: 24px;
+        background: var(--line-ink);
+      }
+    }
+    .line-row[data-state="played"] .line-across .line-leg {
+      background: var(--pale);
+    }
+    .line-row[data-state="current"] .line-across {
+      & .line-leg {
+        left: calc(var(--station) - 5px);
+        width: 10px;
+        background: var(--c);
+      }
+      & .line-station {
+        width: 24px;
+        height: 24px;
+      }
+    }
+    .line-row-title {
+      font-size: 17px;
+      line-height: 25px;
+    }
+    .line-run {
+      top: var(--across);
+      right: var(--across-run);
+      bottom: auto;
+      left: 50px;
+      width: auto;
+      height: 0;
+    }
+    .line-covered {
+      top: -10px;
+      left: -16px;
+      width: calc(var(--f) * (100% - 38px) + 16px);
+      height: 20px;
+    }
+    .line-train {
+      top: 0;
+      left: calc(var(--f) * (100% - 38px) + 19px);
+      width: 38px;
+      height: 20px;
+      rotate: none;
+      translate: -19px -10px;
+    }
+    /* The current entry says it for itself; the words are for readers. */
+    .line-group {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .line-through {
+      display: none;
+    }
+    .line-end {
+      height: 164px;
+      padding: 52px 8px 0 16px;
+
+      & p {
+        padding-top: 0;
+      }
+    }
   }
 
   @media (min-width: 1200px) and (min-height: 560px) {
@@ -632,6 +1113,16 @@
   .line-artists {
     font-size: 26px;
     line-height: 36px;
+  }
+}
+
+/* A played entry is low, and a desktop's cell has room for three lines. */
+.line-row[data-state="played"] .line-row-title {
+  -webkit-line-clamp: 1;
+}
+@media (min-width: 900px) and (min-height: 560px) {
+  .line-row[data-state] .line-row-title {
+    -webkit-line-clamp: 3;
   }
 }
 
