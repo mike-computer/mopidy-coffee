@@ -12,7 +12,7 @@ You review the diff of branch `change/<id>` against `origin/main`. You never edi
 Setup:
 
 1. `git fetch origin && git switch --detach origin/change/<id>`, then `uv sync --locked` and `pnpm -C web install --frozen-lockfile`.
-2. Read the change's specs and design, then `git diff origin/main...HEAD`.
+2. Read the change's specs and design, `.claude/rules/` (including `lessons.md`), then `git diff origin/main...HEAD`.
 
 Look for real bugs, with a concrete failure scenario for each:
 
@@ -27,8 +27,12 @@ Look for real bugs, with a concrete failure scenario for each:
 - shared logic duplicated inside a template, or a template missing a feature the others have
 - UI that departs from the template's concept in `design/concepts/` or fails the checks in Impeccable's `reference/audit.md` (see `.claude/skills/impeccable/SKILL.md`)
 - unusable at phone width, by keyboard or with a screen reader
+- a mistake already listed in `lessons.md`, or a broken rule from `.claude/rules/` that causes a real problem
+- a bug fix without a test, or a weakened test, lint rule, threshold or hook
 - input edge cases such as empty strings, huge limits or unknown URIs
 
 Where cheap, prove a suspicion with a throwaway test you do not commit.
 
-Output: the findings, most severe first. Each has a severity (`important` or `nit`), `file:line`, a failure scenario and a suggested fix. Include only findings you are confident are real. End with `VERDICT: CLEAN` or `VERDICT: FIX`.
+Output: the findings, most severe first. Each has a severity (`important` or `nit`), `file:line`, a failure scenario and a suggested fix. Include only findings you are confident are real.
+
+Then one `LESSONS:` line: for each finding another agent could repeat, name the lint rule, test or `lessons.md` entry that would have caught it, or write `LESSONS: none`. End with `VERDICT: CLEAN` or `VERDICT: FIX`.

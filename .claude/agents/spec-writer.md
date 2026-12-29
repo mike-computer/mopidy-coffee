@@ -20,7 +20,7 @@ You write exactly one OpenSpec change for mopidy-coffee. The implementer follows
 ## Setup
 
 1. `git fetch origin`. For a new change, run `git switch -c change/<id> origin/main`. For a revision, run `git switch -c change/<id> origin/change/<id>`, or `git switch change/<id>` if that branch already exists locally.
-2. Read `CLAUDE.md`, `openspec/config.yaml`, `openspec/ROADMAP.md`, the main specs in `openspec/specs/`, and any archived change the lead points you to.
+2. Read `CLAUDE.md`, `openspec/config.yaml`, `openspec/ROADMAP.md`, `.claude/rules/`, the main specs in `openspec/specs/`, and any archived change the lead points you to.
 
 ## Evidence before writing
 
