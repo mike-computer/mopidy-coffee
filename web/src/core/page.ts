@@ -9,6 +9,8 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
+import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
 
 import { useAppState } from "./store";
 
@@ -62,22 +64,43 @@ export function useQueueFocus(
   }, [open, heading, opener]);
 }
 
+/** How often the current song was asked for while its page was open already. */
+const askedStore = createStore(() => ({ times: 0 }));
+
+/**
+ * For the click of a link to `#/queue` that shows the current song: at that
+ * address already, following the link changes nothing by itself.
+ */
+export function showCurrentAgain(): void {
+  if (read() === "queue") {
+    askedStore.setState(({ times }) => ({ times: times + 1 }));
+  }
+}
+
 /**
  * Say when to show the current song of a long queue: once when the player's
- * state first arrives, for a queue that is always shown, and once each time the
- * queue is opened. Never otherwise, so that the list stays where someone reads.
+ * state first arrives, for a queue that is always shown, once each time the
+ * queue is opened, and when asked for again. Never otherwise, so that the list
+ * stays where someone reads.
  */
 export function useShowCurrent(show: (opened: boolean) => void): void {
   const open = usePage() === "queue";
   const known = useAppState(({ player }) => player !== null);
   const arrived = useRef(false);
   const wasOpen = useRef(false);
+  const asked = useStore(askedStore, ({ times }) => times);
+  const answered = useRef(asked);
   const run = useEffectEvent(show);
   useEffect(() => {
     if (!open) wasOpen.current = false;
-    if (!known || (arrived.current && (!open || wasOpen.current))) return;
-    arrived.current = true;
-    wasOpen.current = open;
-    run(open);
-  }, [open, known]);
+    const again = asked !== answered.current;
+    answered.current = asked;
+    // Without a state the list is empty; the next one arrives anew.
+    if (!known) arrived.current = false;
+    else if (again || !arrived.current || (open && !wasOpen.current)) {
+      arrived.current = true;
+      wasOpen.current = open;
+      run(open);
+    }
+  }, [open, known, asked]);
 }

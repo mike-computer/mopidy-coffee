@@ -16,7 +16,12 @@ export function Queue({
     <section className="pour-queue" aria-labelledby="pour-queue-heading">
       <div className="pour-edge" aria-hidden="true" />
       <header className="pour-queue-head">
-        <h2 id="pour-queue-heading" ref={heading} tabIndex={-1}>
+        <h2
+          id="pour-queue-heading"
+          ref={heading}
+          tabIndex={-1}
+          data-queue-heading
+        >
           Queue
         </h2>
         <QueueTools />

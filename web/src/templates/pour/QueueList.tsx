@@ -11,7 +11,8 @@ function showCurrent(list: HTMLElement): void {
   const row = list.querySelector('[aria-current="true"]');
   if (!row) return;
   // In a group of many, the entry itself; else its heading comes with it.
-  const target = row.previousElementSibling ? row : row.closest("section")!;
+  const above = row.previousElementSibling!;
+  const target = above.hasAttribute("data-tlid") ? row : above;
   list.scrollTop +=
     target.getBoundingClientRect().top - list.getBoundingClientRect().top;
 }
@@ -27,19 +28,20 @@ export function QueueList() {
   return (
     <div ref={list} className="pour-list">
       {queue?.length === 0 && <p className="pour-empty">The queue is empty</p>}
-      {queue &&
-        groupQueue(queue, current, random).map(({ id, title, rows }) => (
-          <section key={id} aria-labelledby={`pour-group-${id}`}>
-            <h3 id={`pour-group-${id}`} className="pour-group">
-              {title}
-            </h3>
-            <ol role="list">
-              {rows.map(({ entry, state }) => (
-                <QueueRow key={entry.tlid} entry={entry} state={state} />
-              ))}
-            </ol>
-          </section>
-        ))}
+      {queue && queue.length > 0 && (
+        // One list: a row that changes its group stays the same element, with
+        // its focus and its drawing, and the headings move around it.
+        <ol role="list">
+          {groupQueue(queue, current, random).flatMap(({ id, title, rows }) => [
+            <li key={id}>
+              <h3 className="pour-group">{title}</h3>
+            </li>,
+            ...rows.map(({ entry, state }) => (
+              <QueueRow key={entry.tlid} entry={entry} state={state} />
+            )),
+          ])}
+        </ol>
+      )}
     </div>
   );
 }

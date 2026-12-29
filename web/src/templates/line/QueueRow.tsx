@@ -19,12 +19,15 @@ export const QueueRow = memo(
     state,
     before,
     after,
+    headed,
   }: {
     entry: Entry;
     state: RowState;
     /** The lines of the neighbours, which the route comes from and goes to. */
     before: number | null;
     after: number | null;
+    /** A heading stands above, through which the route has changed its lane. */
+    headed: boolean;
   }) {
     const { line } = sourceOf(entry.uri);
     return (
@@ -41,7 +44,7 @@ export const QueueRow = memo(
             ...(state === "current" && trainLane(line, after)),
           }}
         >
-          <Route line={line} before={before} after={after} />
+          <Route line={line} before={before} after={after} headed={headed} />
           {state === "current" && <Train />}
           <div className="line-card">
             <Cover entry={entry} size="row" />
@@ -76,5 +79,6 @@ export const QueueRow = memo(
     old.state === next.state &&
     old.before === next.before &&
     old.after === next.after &&
+    old.headed === next.headed &&
     sameEntry(old.entry, next.entry),
 );

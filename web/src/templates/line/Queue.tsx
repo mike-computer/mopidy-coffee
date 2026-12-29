@@ -1,8 +1,9 @@
 /** The queue: a route below the sign. It is always there. */
 import type { RefObject } from "react";
 
-import { useAppState } from "../../core/store";
+import { showCurrentAgain } from "../../core/page";
 import { splitQueue } from "../../core/queue";
+import { useAppState } from "../../core/store";
 import { Modes } from "./Modes";
 import { QueueList } from "./QueueList";
 import { QueueTools } from "./QueueTools";
@@ -10,7 +11,10 @@ import { QueueTools } from "./QueueTools";
 const songs = (count: number) =>
   `${String(count)} ${count === 1 ? "song" : "songs"}`;
 
-/** How much is in the queue: what is to come, where the order tells. */
+/**
+ * How much is in the queue: what is to come, where the order tells. It is a
+ * link that brings the current song to the top, at the queue's address.
+ */
 function Count() {
   const count = useAppState(({ player }) => {
     if (!player) return "";
@@ -20,9 +24,17 @@ function Count() {
       player.options.random,
     );
     if (!split.ordered) return songs(split.entries.length);
-    return split.next.length ? `${String(split.next.length)} to come` : "";
+    return split.next.length
+      ? `${String(split.next.length)} to come`
+      : "Last song";
   });
-  return <p className="line-count">{count}</p>;
+  if (!count) return null;
+  return (
+    <a href="#/queue" className="line-count" onClick={showCurrentAgain}>
+      {count}
+      <span className="sr-only">, show the current song</span>
+    </a>
+  );
 }
 
 export function Queue({
@@ -33,7 +45,12 @@ export function Queue({
   return (
     <section className="line-queue" aria-labelledby="line-queue-heading">
       <header className="line-queue-head">
-        <h2 id="line-queue-heading" ref={heading} tabIndex={-1}>
+        <h2
+          id="line-queue-heading"
+          ref={heading}
+          tabIndex={-1}
+          data-queue-heading
+        >
           Queue
         </h2>
         <Count />

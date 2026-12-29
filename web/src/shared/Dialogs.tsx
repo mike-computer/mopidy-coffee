@@ -18,13 +18,20 @@ export function Dialogs() {
   switch (dialog?.kind) {
     case "templates":
       return (
-        <Modal key="templates" title="Choose a look">
+        // Another look has replaced the control that opened the list of looks.
+        <Modal key="templates" title="Choose a look" orphaned={focusLooks}>
           <Looks />
         </Modal>
       );
     case "song":
       return (
-        <Modal key="song" title="Song details">
+        <Modal
+          key="song"
+          title="Song details"
+          orphaned={() => {
+            focusEntry(dialog.entry.tlid);
+          }}
+        >
           <SongDetails entry={dialog.entry} streamTitle={dialog.streamTitle} />
         </Modal>
       );
@@ -35,22 +42,45 @@ export function Dialogs() {
   }
 }
 
-function Modal({ title, children }: { title: string; children: ReactNode }) {
+function focusLooks(): void {
+  document.querySelector<HTMLElement>('[data-opens="templates"]')?.focus();
+}
+
+/**
+ * The entry's row, else the queue's heading. Without scrolling: the page stays
+ * where the user left it.
+ */
+function focusEntry(tlid: number): void {
+  const target =
+    document.querySelector<HTMLElement>(
+      `[data-tlid="${String(tlid)}"] button`,
+    ) ?? document.querySelector<HTMLElement>("[data-queue-heading]");
+  target?.focus({ preventScroll: true });
+}
+
+function Modal({
+  title,
+  orphaned,
+  children,
+}: {
+  title: string;
+  /** Where the focus goes when the control that opened the dialog is gone. */
+  orphaned: () => void;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
+  // As when it opened: the dialog keeps its subject.
+  const fallback = useRef(orphaned);
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
     const opener = document.activeElement;
+    const orphaned = fallback.current;
     element.showModal();
     return () => {
       // Closed while still in the page, the browser gives the focus back.
       element.close();
-      // Another look has replaced the control that opened the list of looks.
-      if (opener && !opener.isConnected) {
-        document
-          .querySelector<HTMLElement>('[data-opens="templates"]')
-          ?.focus();
-      }
+      if (opener && !opener.isConnected) orphaned();
     };
   }, []);
   return (

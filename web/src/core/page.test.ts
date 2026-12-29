@@ -1,7 +1,9 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
 
-import { closePage, usePage } from "./page";
+import { snapshot } from "../test/messages";
+import { closePage, usePage, useShowCurrent } from "./page";
+import { applyMessage } from "./store";
 
 /** Follow a link, as a user does, and wait until the page has noticed. */
 async function follow(page: { current: string }, name: string) {
@@ -62,4 +64,26 @@ test("the queue can be opened by its address", async () => {
   });
   expect(window.location.hash).toBe("#/");
   expect(window.history.length).toBe(entries);
+});
+
+test("the queue shows the current song again after the state was lost", () => {
+  let shown = 0;
+  renderHook(() => {
+    useShowCurrent(() => {
+      shown += 1;
+    });
+  });
+  const send = (message = snapshot()) => {
+    act(() => {
+      applyMessage(message);
+    });
+  };
+  send();
+  expect(shown).toBe(1);
+
+  // A server that restarts has no state at first, and the list is emptied.
+  send(snapshot({ state: null }));
+  send();
+
+  expect(shown).toBe(2);
 });

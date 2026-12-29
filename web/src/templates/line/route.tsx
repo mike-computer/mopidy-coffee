@@ -59,7 +59,10 @@ function jogPath(way: Way, end: "in" | "out", own: number, other: number) {
     .join("L")}`;
 }
 
-/** One half of a row's track: the straight part and the jog at the edge. */
+/**
+ * One half of a row's track: the straight part and, where the lane changes, the
+ * jog at the edge.
+ */
 function Half({
   way,
   end,
@@ -80,9 +83,11 @@ function Half({
         className={halves[end].track}
         style={{ "--run": `${String(run)}px` } as CSSProperties}
       />
-      <svg className={halves[end].jog} data-jog={`${way}-${end}`}>
-        <path d={jogPath(way, end, own, lanes[way](other))} />
-      </svg>
+      {run > 0 && (
+        <svg className={halves[end].jog} data-jog={`${way}-${end}`}>
+          <path d={jogPath(way, end, own, lanes[way](other))} />
+        </svg>
+      )}
     </>
   );
 }
@@ -115,18 +120,26 @@ export function Route({
   line,
   before,
   after,
+  headed = false,
 }: {
   line: number;
   /** The lines of the neighbours, null at the ends of the queue. */
   before: number | null;
   after: number | null;
+  /** Going down, a heading stands above and has changed the lane already. */
+  headed?: boolean;
 }) {
   return (
     <div className="line-route" aria-hidden="true">
       {(["down", "across"] as const).map((way) => (
         <div key={way} className={classes[way]} style={position(way, line)}>
           {before !== null && (
-            <Half way={way} end="in" line={line} other={before} />
+            <Half
+              way={way}
+              end="in"
+              line={line}
+              other={headed && way === "down" ? line : before}
+            />
           )}
           {after !== null ? (
             <Half way={way} end="out" line={line} other={after} />
@@ -144,20 +157,25 @@ export function Route({
   );
 }
 
+/** The height of a heading between two rows, as in `line.css`. */
+const HEADING = 28;
+
 /**
- * The straight piece beside a heading between two rows, where their two halves
- * of a jog meet.
+ * The piece beside a heading between two rows. It comes in as the jog of the
+ * row above goes out, completes it, and runs straight into the row below, with
+ * its bends inside: at the edges it is as wide as the rows' pieces.
  */
 export function Through({ before, line }: { before: number; line: number }) {
-  const middle = (lanes.down(before) + lanes.down(line)) / 2;
+  const own = lanes.down(line);
+  const middle = (lanes.down(before) + own) / 2;
+  const run = Math.abs(own - middle);
+  const side = Math.sign(own - middle);
   return (
-    <span
-      aria-hidden="true"
-      className="line-through"
-      style={
-        { ...colours(line), "--own": `${String(middle)}px` } as CSSProperties
-      }
-    />
+    <svg aria-hidden="true" className="line-through" style={colours(line)}>
+      <path
+        d={`M${String(middle - side * PAST)} ${String(-PAST)}L${String(middle)} 0L${String(own)} ${String(run)}L${String(own)} ${String(HEADING + PAST)}`}
+      />
+    </svg>
   );
 }
 

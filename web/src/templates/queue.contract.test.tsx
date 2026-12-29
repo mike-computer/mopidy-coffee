@@ -38,13 +38,20 @@ const rows = (container: Element) => [
   ...container.querySelectorAll<HTMLElement>("[data-tlid]"),
 ];
 
+/** The heading that the entry stands below. */
+function groupOf(row: Element): string {
+  let node: Element | null = row;
+  while (node && !node.querySelector(":scope > h3")) {
+    node = node.previousElementSibling;
+  }
+  return node?.textContent ?? "";
+}
+
 /** What the queue says of each entry: its group and how it is marked. */
 function listed(container: Element) {
   return rows(container).map((row) => ({
     tlid: Number(row.dataset.tlid),
-    group:
-      row.closest("[aria-labelledby]:not(li)")?.querySelector("h3")
-        ?.textContent ?? "",
+    group: groupOf(row),
     current: row.getAttribute("aria-current") === "true",
     played:
       within(row).queryByText("Played", { selector: ".sr-only" }) !== null,
@@ -198,6 +205,90 @@ describeTemplates("the queue is shown in order", (show) => {
   });
 });
 
+/** One part of the state, as the server sends a change. */
+function update(part: object): void {
+  act(() => {
+    applyMessage({ type: "update", ...structuredClone(part) });
+  });
+}
+
+describeTemplates("the queue changes in two steps", (show) => {
+  test("the queue and the playback change in two steps", async () => {
+    const { container } = await show();
+    const queue = songs(5);
+    live(queue, queue[0]!);
+    const kept = rows(container).slice(1);
+    const focused = within(kept[2]!).getByRole("button");
+    focused.focus();
+
+    // Consume mode: the new queue first, without the track that still plays.
+    update({ queue: queue.slice(1) });
+    update({
+      playback: {
+        state: "paused",
+        current: queue[1]!,
+        positionMs: 0,
+        streamTitle: null,
+      },
+    });
+
+    const after = rows(container);
+    expect(after).toHaveLength(4);
+    after.forEach((row, i) => {
+      expect(row).toBe(kept[i]);
+    });
+    expect(document.activeElement).toBe(focused);
+    expect(listed(container).map(({ group }) => group)).toEqual([
+      "Playing now",
+      "Next",
+      "Next",
+      "Next",
+    ]);
+    expect(await findAxeViolations(container)).toEqual([]);
+  });
+});
+
+describeTemplates("the focus returns from the song details", (show) => {
+  /** Open the details of an entry, as with the keyboard. */
+  function open(row: HTMLElement): void {
+    const button = within(row).getByRole("button");
+    button.focus();
+    fireEvent.click(button);
+  }
+  const close = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  };
+  const heading = () =>
+    screen.getByRole("heading", { name: "Queue", hidden: true });
+
+  test("the entry has gone while its details were open", async () => {
+    const { container } = await show();
+    const queue = songs(3);
+    live(queue, queue[0]!);
+    open(rows(container)[1]!);
+
+    live([queue[0]!, queue[2]!], queue[0]!);
+    close();
+
+    expect(document.activeElement).toBe(heading());
+  });
+
+  test("the entry was drawn again while its details were open", async () => {
+    const { container } = await show();
+    const queue = songs(3);
+    live(queue, queue[0]!);
+    open(rows(container)[1]!);
+
+    live([], null);
+    live(queue, queue[0]!);
+    close();
+
+    expect(document.activeElement).toBe(
+      within(rows(container)[1]!).getByRole("button"),
+    );
+  });
+});
+
 describeTemplates("the connection status is always visible", (show) => {
   test("a lost connection keeps the last track and queue", async () => {
     const { container } = await show();
@@ -241,7 +332,11 @@ describeTemplates("long queues stay fast", (show) => {
       });
     });
 
-    expect(screen.getByText("0:05")).toBeTruthy();
+    // Only there: a search of the whole page reads all 1,000 rows.
+    const progress = container.querySelector<HTMLElement>(
+      '[data-slot="progress"]',
+    )!;
+    expect(within(progress).getByText("0:05")).toBeTruthy();
     expect(rows(container)).toHaveLength(1000);
     expect([...changed].filter((tlid) => tlid !== "1")).toEqual([]);
   });

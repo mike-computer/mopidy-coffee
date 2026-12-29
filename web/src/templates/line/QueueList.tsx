@@ -21,14 +21,14 @@ function showCurrent(list: HTMLElement, opened: boolean): void {
       row.getBoundingClientRect().top - list.getBoundingClientRect().top;
   }
   if (!opened) return;
-  let target = list.closest("section")!;
+  let target: HTMLElement = list.closest("section")!;
   if (row) {
-    const group = row.closest("section")!;
-    if (row.previousElementSibling) target = row as HTMLElement;
-    else if (group.previousElementSibling) target = group;
+    const above = row.previousElementSibling as HTMLElement;
+    if (above.hasAttribute("data-tlid")) target = row as HTMLElement;
+    else if (above.previousElementSibling) target = above;
   }
-  // A group without a box of its own is laid out as its rows.
-  const shown = target.getClientRects().length ? target : row!;
+  // A heading that only readers get takes no room: then the entry itself.
+  const shown = target.offsetHeight > 1 ? target : (row as HTMLElement);
   shown.scrollIntoView({ block: "start", behavior: "instant" });
 }
 
@@ -48,23 +48,27 @@ export function QueueList() {
       {queue?.length === 0 && <p className="line-empty">The queue is empty</p>}
       {queue && queue.length > 0 && (
         <div className="line-list">
-          {groupQueue(queue, current, random).map(({ id, title, rows }) => {
-            const first = index.get(rows[0]!.entry.tlid)!;
-            // Shown where it parts the current entry from those above it.
-            const shown = id === "now" && first > 0;
-            return (
-              <section key={id} aria-labelledby={`line-group-${id}`}>
-                <h3
-                  id={`line-group-${id}`}
-                  className={shown ? "line-group" : "sr-only"}
-                >
-                  {shown && (
-                    <Through before={lines[first - 1]!} line={lines[first]!} />
-                  )}
-                  {title}
-                </h3>
-                <ol role="list">
-                  {rows.map(({ entry, state }) => {
+          {/* One list: a row that changes its group stays the same element,
+              with its focus, and the headings move around it. */}
+          <ol role="list">
+            {groupQueue(queue, current, random).flatMap(
+              ({ id, title, rows }) => {
+                const first = index.get(rows[0]!.entry.tlid)!;
+                // Shown where it parts the current entry from those above it.
+                const shown = id === "now" && first > 0;
+                return [
+                  <li key={id} className="line-head">
+                    <h3 className={shown ? "line-group" : "sr-only"}>
+                      {shown && (
+                        <Through
+                          before={lines[first - 1]!}
+                          line={lines[first]!}
+                        />
+                      )}
+                      {title}
+                    </h3>
+                  </li>,
+                  ...rows.map(({ entry, state }) => {
                     const at = index.get(entry.tlid)!;
                     return (
                       <QueueRow
@@ -73,13 +77,14 @@ export function QueueList() {
                         state={state}
                         before={lines[at - 1] ?? null}
                         after={lines[at + 1] ?? null}
+                        headed={shown && at === first}
                       />
                     );
-                  })}
-                </ol>
-              </section>
-            );
-          })}
+                  }),
+                ];
+              },
+            )}
+          </ol>
           <div className="line-end">
             <Buffer line={lines.at(-1)!} />
             <p>End of the queue</p>
