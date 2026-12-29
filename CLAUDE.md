@@ -95,7 +95,7 @@ Calling backends directly and waiting in a worker thread left core and the loop 
 
 - The web path is the `coffee/path` config value, `/` by default. Never hardcode it: the frontend uses URLs relative to the page. At `/`, register only our own routes, never a catch-all, so other web clients such as `/iris/` and `/mopidy/` stay reachable.
 - The browser talks only to `<path>/api/*`. It never uses mopidy.js or `/mopidy/ws`, not even for playback or initial state.
-- Never call `.get()` on, or `await`, a Pykka future on the IOLoop. All waiting goes through one bridge helper that uses a worker thread and a timeout.
+- Never call `.get()` on, or `await`, a Pykka future on the IOLoop. All waiting goes through one bridge helper that uses a worker thread and a timeout. A call may go without a timeout only when everyone waiting for its answer has a limit of their own.
 - Library reads (search, browse, lookup, images) go to backend proxies from `pykka.ActorRegistry.get_by_class(mopidy.backend.Backend)`, not through `core.library`, and always through `Source.ask`. Playback, tracklist and mixer go through `core`. One exception: the playback position is read from the audio actor, because core would wait for the track's backend.
 - Search runs through a per-backend scheduler: at most one search in flight per backend, waiting ones held in **our** queue (messages in an actor's mailbox cannot be withdrawn), a newer search from a session replaces its older one, identical queries share one call, and results have a short TTL cache.
 - "Cancel" means dropping queued work and ignoring late results. After a timeout the backend is still busy, so keep its slot taken until the future really resolves.
