@@ -14,6 +14,7 @@ Mistakes already made in this repo. Loaded in every session and by every subagen
 - **Kill only processes you started, by PID.** Two agents ran a broad `pkill chromium` and broke each other's screenshots.
 - **Unset `GIT_*` before running `git` in a temporary repository.** Git hooks set `GIT_DIR`, so tests started by `pre-push` committed to the real branch and set `core.bare` on the shared checkout. pytest is covered by `tests/conftest.py`; scripts are not.
 - **Give each headless browser its own `--user-data-dir` and debugging port.** Agents sharing a port captured each other's pages.
+- **Scroll with a finger by raw `Input.dispatchTouchEvent` events.** `Input.synthesizeScrollGesture` scrolled nothing in headless Chromium, so a slider seemed to swallow the scroll.
 
 ## Repository
 

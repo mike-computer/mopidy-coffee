@@ -2,7 +2,13 @@
 
 A shared jukebox web client for [Mopidy](https://mopidy.com) 4: several people control one queue from their phones.
 
-> Early development. The page shows what is playing and the queue, but cannot control them yet; see the [roadmap](https://github.com/mike-computer/mopidy-coffee/blob/main/openspec/ROADMAP.md).
+> Early development. You can control playback and volume, but not yet search or edit the queue; see the [roadmap](https://github.com/mike-computer/mopidy-coffee/blob/main/openspec/ROADMAP.md).
+
+On every device that has the page open:
+
+- play, pause, previous and next; skipping is a plain action, and two people who press "next" together skip one song
+- drag the progress slider to seek
+- set the volume or mute, and everybody sees it
 
 It has two looks, and each user picks one on their own device while everyone shares the same queue:
 
