@@ -89,3 +89,14 @@ def test_a_page_the_default_look_cannot_be_written_into_fails(
 
     assert result.returncode == 1
     assert 'data-default-template="pour" exactly once' in result.stdout
+
+
+def test_the_wheel_contains_the_font_licences(tmp_path: Path) -> None:
+    font = "mopidy_coffee/static/assets/commissioner-latin-full-normal-Ab1.woff2"
+    licence = "mopidy_coffee-1.dist-info/licenses/licenses/Commissioner-OFL.txt"
+
+    assert check(tmp_path, {**COMPLETE, font: "", licence: ""}).returncode == 0
+
+    result = check(tmp_path, {**COMPLETE, font: ""})
+    assert result.returncode == 1
+    assert "no licence for the font commissioner" in result.stdout

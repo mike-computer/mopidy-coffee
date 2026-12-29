@@ -11,6 +11,24 @@ STATIC = f"{PACKAGE}static/"
 DEFAULT_LOOK = 'data-default-template="pour"'
 
 
+def missing_licences(names: set[str]) -> list[str]:
+    """Each font that is shipped needs its licence: `commissioner-*.woff2` and
+    `licenses/Commissioner-OFL.txt`."""
+    fonts = {
+        name.rsplit("/", 1)[-1].split("-", 1)[0]
+        for name in names
+        if name.startswith(STATIC) and name.endswith(".woff2")
+    }
+    return [
+        f"no licence for the font {font}"
+        for font in sorted(fonts)
+        if not any(
+            name.endswith(f"/licenses/licenses/{font.capitalize()}-OFL.txt")
+            for name in names
+        )
+    ]
+
+
 def find_problems(wheel: Path) -> list[str]:
     with zipfile.ZipFile(wheel) as archive:
         names = set(archive.namelist())
@@ -41,6 +59,7 @@ def find_problems(wheel: Path) -> list[str]:
     problems += [
         f"missing {STATIC}{asset}" for asset in assets if STATIC + asset not in names
     ]
+    problems += missing_licences(names)
     return problems
 
 

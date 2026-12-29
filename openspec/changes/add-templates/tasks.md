@@ -42,7 +42,7 @@ Start only when `add-app-foundation` is merged. "Design n" means decision n of d
 
 ## 4. Pour (`web/src/templates/pour/`)
 
-- [ ] 4.1 Drawings, colours and font.
+- [x] 4.1 Drawings, colours and font.
   - `schemes.ts` (eight recipes, colours and pairs, design 10) and `marbling.ts`, from the concept's `pool.js`. Tests: `marbling.test.ts` (same input, same drawing; each recipe is computed once) and `schemes.test.ts` with `test/contrast.ts`: "Every colour pair in the tables has enough contrast".
   - The font package, `licenses/`, the licence fields of `pyproject.toml` and the font check in `check_wheel.py` (design 11). Test in `tests/test_check_wheel.py`: "The wheel contains the font licences"; run `make wheel`.
 - [ ] 4.2 The frame without the queue: `index.tsx`, `pour.css` and one file per place of design 1, with the sizes of design 5, table "Pour".

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./templates/pour/pour.css";
 
 /*
  * The tokens of the dialogs and the shared pages. Each template sets them under

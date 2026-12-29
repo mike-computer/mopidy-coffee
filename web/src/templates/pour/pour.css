@@ -1,0 +1,54 @@
+@import "@fontsource-variable/commissioner/full.css";
+
+/* The plate colours belong to the album on air and fade with it. */
+@property --pour-ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #0a3a34;
+}
+@property --pour-paper {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fbe8ec;
+}
+@property --pour-tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f9cdd7;
+}
+@property --pour-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f9c63f;
+}
+@property --pour-ink-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #3b5b55;
+}
+@property --pour-ink-lift {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #3d5836;
+}
+
+/* The shared tokens of the dialogs and messages. */
+[data-template="pour"] {
+  --surface: var(--pour-paper);
+  --on-surface: var(--pour-ink);
+  --muted: var(--pour-ink-soft);
+  --wash: var(--pour-tint);
+  --accent: var(--pour-ink);
+  --on-accent: var(--pour-paper);
+  --danger: var(--pour-danger);
+  --focus: var(--pour-ink);
+  --font-body: "Commissioner Variable", system-ui, sans-serif;
+  --radius: 22px;
+  transition:
+    --pour-ink 0.9s ease 0.15s,
+    --pour-paper 0.9s ease 0.15s,
+    --pour-tint 0.9s ease 0.15s,
+    --pour-accent 0.9s ease 0.15s,
+    --pour-ink-soft 0.9s ease 0.15s,
+    --pour-ink-lift 0.9s ease 0.15s;
+}

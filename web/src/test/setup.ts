@@ -13,3 +13,7 @@ HTMLDialogElement.prototype.close = function () {
   this.open = false;
   queueMicrotask(() => this.dispatchEvent(new Event("close")));
 };
+
+// jsdom has no object URLs.
+let objects = 0;
+URL.createObjectURL = () => `blob:test/${String(++objects)}`;
