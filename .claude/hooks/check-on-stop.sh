@@ -5,8 +5,10 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/subagent-report.sh"
 
 input="$(cat)"
+advice="Fix it before finishing."
 if [[ "$(jq -r '.hook_event_name' <<<"$input")" == SubagentStop ]]; then
   if already_sent_back || is_blocked; then exit 0; fi
+  advice="Fix it before finishing, or report BLOCKED: with the reason."
 fi
 
 # For a subagent in its own worktree, cwd is that worktree, while
@@ -39,5 +41,7 @@ if output="$(make check 2>&1)"; then
   echo "$tree" >"$passed"
   exit 0
 fi
-printf 'make check fails. Fix it before finishing, or report BLOCKED: with the reason.\n\n%s\n' "$(tail -n 150 <<<"$output")" >&2
-exit 2
+{
+  printf 'make check fails. %s\n\n' "$advice"
+  tail -n 150 <<<"$output" | tail -c 9000
+} | block
