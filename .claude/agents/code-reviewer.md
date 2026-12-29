@@ -33,6 +33,6 @@ Look for real bugs, with a concrete failure scenario for each:
 
 Where cheap, prove a suspicion with a throwaway test you do not commit.
 
-Output: the findings, most severe first. Each has a severity (`important` or `nit`), `file:line`, a failure scenario and a suggested fix. Include only findings you are confident are real.
+Output: the findings, most severe first. Each has a severity (`important` or `nit`), `file:line`, a failure scenario and a suggested fix. Include only findings you are confident are real. Mark one as `important` only if it is likely in normal use, or loses data, opens a security hole, blocks other sessions or leaves the UI stuck; list other rare cases in one `LATER:` line each, without a fix.
 
 Then one `LESSONS:` line: for each finding another agent could repeat, name the lint rule, test or `lessons.md` entry that would have caught it, or write `LESSONS: none`. End with `VERDICT: CLEAN` or `VERDICT: FIX`.
