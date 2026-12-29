@@ -24,7 +24,7 @@ Test names are the scenario names: `test_the_page_is_served_at_the_root_by_defau
 ## 4. Command requests
 
 - [x] 4.1 Add the request checks to `ApiHandler` (design 8). Verify with `tests/test_api_requests.py`, using a handler defined in the test: all scenarios of "Other websites cannot send commands" and "Commands are JSON objects".
-- [ ] 4.2 Add `CommandHandler` with `read_body` and `run_command`. Verify in `tests/test_api_requests.py`, with test handlers that call `core.tracklist`: all scenarios of "Failures have a stable code" and "A command timeout says what happened", and "The web server answers while core is blocked".
+- [x] 4.2 Add `CommandHandler` with `read_body` and `run_command`. Verify in `tests/test_api_requests.py`, with test handlers that call `core.tracklist`: all scenarios of "Failures have a stable code" and "A command timeout says what happened", and "The web server answers while core is blocked".
 
 ## 5. Frontend core
 

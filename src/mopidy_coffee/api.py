@@ -2,16 +2,22 @@
 
 import asyncio
 import json
+import logging
+from collections.abc import Callable
 from http import HTTPStatus
 from typing import Any
 from urllib.parse import urlsplit
 
+from mopidy.core import CoreProxy
 from tornado.http1connection import HTTP1Connection
 from tornado.iostream import StreamClosedError
 from tornado.web import HTTPError, RequestHandler
 
 from . import __version__
+from .bridge import ActorLane, MopidyFuture, MopidyTimeout
 from .hub import StateHub, Subscription
+
+logger = logging.getLogger(__name__)
 
 # Proxies and the browser's watchdog take a longer silence for a dead connection.
 PING_AFTER = 15.0
@@ -29,9 +35,11 @@ ERROR_CODES = {
 class ApiError(HTTPError):
     """A failure with its own code and message."""
 
-    def __init__(self, status: HTTPStatus, code: str, message: str) -> None:
+    def __init__(
+        self, status: HTTPStatus, code: str, message: str, **details: Any
+    ) -> None:
         super().__init__(status)
-        self.body = {"code": code, "message": message}
+        self.body = {"code": code, "message": message, **details}
 
 
 class ApiHandler(RequestHandler):
@@ -101,9 +109,16 @@ class VersionHandler(ApiHandler):
 
 
 class CommandHandler(ApiHandler):
-    """Base class for everything that changes something."""
+    """Base class for everything that changes something.
 
-    def initialize(self, *, allowed_origins: frozenset[str]) -> None:
+    A subclass validates `read_body()`, awaits `run_command()` and answers 204.
+    """
+
+    def initialize(
+        self, *, core: CoreProxy, core_lane: ActorLane, allowed_origins: frozenset[str]
+    ) -> None:
+        self._core = core
+        self._core_lane = core_lane
         self._allowed_origins = allowed_origins
 
     def read_body(self) -> dict[str, Any]:
@@ -118,6 +133,29 @@ class CommandHandler(ApiHandler):
                 "The body must be a JSON object.",
             )
         return body
+
+    async def run_command[T](
+        self, send: Callable[[CoreProxy], MopidyFuture[T]], max_wait: float = 15
+    ) -> T:
+        """Let core do something, also when the client leaves meanwhile."""
+        try:
+            return await self._core_lane.call(lambda: send(self._core), max_wait)
+        except MopidyTimeout as timeout:
+            raise ApiError(
+                HTTPStatus.GATEWAY_TIMEOUT,
+                "mopidy_timeout",
+                "Mopidy did not answer in time. The command may still take effect."
+                if timeout.sent
+                else "Mopidy was busy. The command was not carried out.",
+                sent=timeout.sent,
+            ) from None
+        except Exception as error:
+            logger.exception("Mopidy Coffee: Mopidy could not carry out a command")
+            raise ApiError(
+                HTTPStatus.BAD_GATEWAY,
+                "mopidy_error",
+                "Mopidy could not carry out the command. Its log says why.",
+            ) from error
 
 
 class EventsHandler(ApiHandler):

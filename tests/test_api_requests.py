@@ -1,15 +1,22 @@
 """The rules for commands, tried with handlers that exist only here."""
 
+import http.client
+import json
+import logging
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 import pytest
+from mopidy.config import Config
+from mopidy.core import CoreProxy
 
 from mopidy_coffee.api import CommandHandler
+from mopidy_coffee.bridge import ActorLane
 
-from .fakes import FakeMopidy, running_mopidy
+from .fakes import LIMIT, FakeMopidy, running_mopidy
 from .mopidy_http import Response, Server, running_server
 
 type Serve = Callable[..., AbstractContextManager[Server]]
@@ -24,6 +31,19 @@ class RecordHandler(CommandHandler):
 
     def post(self) -> None:
         self.received.append(self.read_body())
+        self.set_status(204)
+
+
+class AddHandler(CommandHandler):
+    """Adds a track, as a real command would."""
+
+    async def post(self) -> None:
+        body = self.read_body()
+        uri = body["uri"]
+        await self.run_command(
+            lambda core: core.tracklist.add(uris=[uri]),
+            max_wait=body.get("maxWait", 15),
+        )
         self.set_status(204)
 
 
@@ -42,9 +62,16 @@ def received(monkeypatch: pytest.MonkeyPatch) -> list[object]:
 
 @pytest.fixture
 def serve(mopidy: FakeMopidy, tmp_path: Path, received: list[object]) -> Serve:
-    def make_test_routes(config, core):
-        options = {"allowed_origins": frozenset(config["http"]["allowed_origins"])}
-        return [(r"/record", RecordHandler, options)]
+    def make_test_routes(config: Config, core: CoreProxy) -> list[Any]:
+        options = {
+            "core": core,
+            "core_lane": ActorLane("commands"),
+            "allowed_origins": frozenset(config["http"]["allowed_origins"]),
+        }
+        return [
+            (r"/record", RecordHandler, options),
+            (r"/add", AddHandler, options),
+        ]
 
     return partial(running_server, mopidy.core, tmp_path, test_routes=make_test_routes)
 
@@ -205,3 +232,116 @@ def test_a_command_with_an_oversized_body_is_rejected(
 
     assert_error(response, 413, "body_too_large")
     assert received == []
+
+
+# Failures have a stable code
+
+
+def queued_uris(mopidy: FakeMopidy) -> list[str]:
+    tracks = mopidy.core.tracklist.get_tracks().get(timeout=LIMIT)
+    return [track.uri for track in tracks]
+
+
+def send(server: Server, body: dict[str, str]) -> http.client.HTTPConnection:
+    """Send a command to a blocked core, and return while it waits."""
+    connection = http.client.HTTPConnection("127.0.0.1", server.port, timeout=LIMIT)
+    headers = {"Content-Type": JSON}
+    connection.request("POST", "/test/add", json.dumps(body), headers)
+    # The server handles this one later, so it has received the command by then.
+    assert server.get("/api/version").status == 200
+    return connection
+
+
+def test_a_successful_command_has_an_empty_response(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    response = server.post("/test/add", {"uri": "fake:1"})
+
+    assert response.status == 204
+    assert response.body == b""
+    assert queued_uris(mopidy) == ["fake:1"]
+
+
+def test_a_command_that_mopidy_rejects_is_reported(
+    server: Server, caplog: pytest.LogCaptureFixture
+) -> None:
+    response = server.post("/test/add", {"uri": "not a uri"})
+
+    assert_error(response, 502, "mopidy_error")
+    assert b"not a uri" not in response.body
+    [record] = [r for r in caplog.records if r.name == "mopidy_coffee.api"]
+    assert record.levelno == logging.ERROR
+    assert "Mopidy Coffee" in record.getMessage()
+    assert "not a uri" in caplog.text
+
+
+def test_an_unexpected_error_is_reported_as_json(server: Server) -> None:
+    broken = server.post("/test/add", {"no uri": "secret"})
+    assert_error(broken, 500, "internal_server_error")
+    assert b"uri" not in broken.body
+
+    for method, path in (("PUT", "/test/add"), ("DELETE", "/api/version")):
+        response = server.request(method, path, {"Content-Type": JSON}, "{}")
+        assert_error(response, 405, "method_not_allowed")
+    assert_error(server.get("/test/add"), 405, "method_not_allowed")
+
+
+# A command timeout says what happened
+
+
+def test_a_command_that_never_reached_mopidy_did_not_happen(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    mopidy.block_core()
+    first = send(server, {"uri": "fake:first"})
+
+    response = server.post("/test/add", {"uri": "fake:late", "maxWait": 0.05})
+
+    assert_error(response, 504, "mopidy_timeout")
+    assert response.json()["sent"] is False
+    mopidy.unblock_core()
+    assert first.getresponse().status == 204
+    first.close()
+    assert server.post("/test/add", {"uri": "fake:last"}).status == 204
+    assert queued_uris(mopidy) == ["fake:first", "fake:last"]
+
+
+def test_a_command_that_mopidy_is_still_working_on_may_happen(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    mopidy.block_core()
+
+    response = server.post("/test/add", {"uri": "fake:1", "maxWait": 0.05})
+
+    assert_error(response, 504, "mopidy_timeout")
+    assert response.json()["sent"] is True
+    mopidy.unblock_core()
+    assert queued_uris(mopidy) == ["fake:1"]
+
+
+def test_a_command_continues_when_its_client_leaves(
+    mopidy: FakeMopidy, server: Server, caplog: pytest.LogCaptureFixture
+) -> None:
+    mopidy.block_core()
+    send(server, {"uri": "fake:1"}).close()
+
+    mopidy.unblock_core()
+    assert server.post("/test/add", {"uri": "fake:2"}).status == 204
+
+    assert queued_uris(mopidy) == ["fake:1", "fake:2"]
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+
+def test_the_web_server_answers_while_core_is_blocked(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    mopidy.block_core()
+    waiting = send(server, {"uri": "fake:1"})
+
+    # Still blocked: only the next line lets core go on.
+    assert server.get("/api/version").status == 200
+    mopidy.unblock_core()
+
+    assert waiting.getresponse().status == 204
+    waiting.close()
+    assert queued_uris(mopidy) == ["fake:1"]
