@@ -38,5 +38,6 @@ COPY dev/mopidy/mopidy.conf /etc/mopidy/mopidy.conf
 # Readable for the mopidy user, whatever the mode in the checkout.
 RUN chmod 644 /etc/mopidy/mopidy.conf && useradd --create-home mopidy
 USER mopidy
+RUN /opt/mopidy/bin/mopidy --config /etc/mopidy/mopidy.conf local scan
 EXPOSE 6680
 CMD ["/opt/mopidy/bin/mopidy", "--verbose", "--config", "/etc/mopidy/mopidy.conf"]

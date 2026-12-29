@@ -51,6 +51,8 @@ pnpm -C web e2e   # Playwright against that Mopidy
 | `src/mopidy_coffee/bridge.py` | The only code that waits on Mopidy: one `ActorLane` per actor |
 | `src/mopidy_coffee/hub.py`, `state.py`, `frontend.py` | Live state: the cache and what each client still has to be told, its JSON, and the event listener |
 | `src/mopidy_coffee/api.py` | HTTP handlers. A command is a subclass of `CommandHandler` |
+| `src/mopidy_coffee/sources.py` | One queue and cache per backend. Every library call goes through `Source.ask` |
+| `src/mopidy_coffee/search.py`, `results.py`, `links.py`, `search_api.py` | What a source is asked, the rows made from its answers, pasted links, and `api/search` and `api/open` |
 | `tests/fakes.py`, `tests/mopidy_http.py` | A real Core with fake actors, and Mopidy's real web server, for tests |
 | `tests/` | pytest |
 | `web/src/`, `web/e2e/` | Frontend with its vitest tests beside the code; Playwright specs |
@@ -59,7 +61,7 @@ pnpm -C web e2e   # Playwright against that Mopidy
 | `web/src/core/` | What every template uses: store, connection, playback position, commands |
 | `web/src/test/` | Test setup, sample messages, a fake `EventSource`, and `findAxeViolations` for accessibility checks of rendered UI |
 | `scripts/` | Behind `make check`, `make lessons`, `make wheel` and the commit message hook |
-| `dev/mopidy/` | Docker Compose dev Mopidy: YouTube, test tones in `file:///music`, no real audio output |
+| `dev/mopidy/` | Docker Compose dev Mopidy: YouTube, test tones in `file:///music` and in mopidy-local, no real audio output |
 | `.claude/settings.json`, `.claude/hooks/` | Format edited files, and gate finishing (see "Standards and lessons") |
 
 ## Environment
@@ -94,7 +96,7 @@ Calling backends directly and waiting in a worker thread left core and the loop 
 - The web path is the `coffee/path` config value, `/` by default. Never hardcode it: the frontend uses URLs relative to the page. At `/`, register only our own routes, never a catch-all, so other web clients such as `/iris/` and `/mopidy/` stay reachable.
 - The browser talks only to `<path>/api/*`. It never uses mopidy.js or `/mopidy/ws`, not even for playback or initial state.
 - Never call `.get()` on, or `await`, a Pykka future on the IOLoop. All waiting goes through one bridge helper that uses a worker thread and a timeout.
-- Library reads (search, browse, lookup, images) go to backend proxies from `pykka.ActorRegistry.get_by_class(mopidy.backend.Backend)`, not through `core.library`. Playback, tracklist and mixer go through `core`. One exception: the playback position is read from the audio actor, because core would wait for the track's backend.
+- Library reads (search, browse, lookup, images) go to backend proxies from `pykka.ActorRegistry.get_by_class(mopidy.backend.Backend)`, not through `core.library`, and always through `Source.ask`. Playback, tracklist and mixer go through `core`. One exception: the playback position is read from the audio actor, because core would wait for the track's backend.
 - Search runs through a per-backend scheduler: at most one search in flight per backend, waiting ones held in **our** queue (messages in an actor's mailbox cannot be withdrawn), a newer search from a session replaces its older one, identical queries share one call, and results have a short TTL cache.
 - "Cancel" means dropping queued work and ignoring late results. After a timeout the backend is still busy, so keep its slot taken until the future really resolves.
 - Search results stream per backend as each one finishes. The client cancels by aborting the request, and the server reacts in `on_connection_close`.
