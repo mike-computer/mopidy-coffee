@@ -67,10 +67,16 @@ export function useAppState<T>(selector: (state: AppState) => T): T {
   return useStore(store, selector);
 }
 
+export function selectStatus({
+  connection,
+  busy,
+  player,
+}: AppState): AppStatus {
+  if (connection !== "open") return connection;
+  if (!player) return "waiting";
+  return busy ? "busy" : "live";
+}
+
 export function useAppStatus(): AppStatus {
-  return useAppState(({ connection, busy, player }) => {
-    if (connection !== "open") return connection;
-    if (!player) return "waiting";
-    return busy ? "busy" : "live";
-  });
+  return useAppState(selectStatus);
 }
