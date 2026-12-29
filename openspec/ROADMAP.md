@@ -2,7 +2,7 @@
 
 Owned by the lead session (see "Multi-agent workflow" in `CLAUDE.md`). It is the single source of truth for what is built and in which order. Only the lead edits it.
 
-**Feature list: DRAFT, waiting for the user to confirm it.** No change starts before that. Once confirmed, features change only when the user says so.
+**Feature list confirmed by the user on 2026-12-29.** Features change only when the user says so.
 
 Status values: `todo`, `spec`, `approved`, `impl`, `review`, `merged`, `blocked` (see Open questions).
 
@@ -22,8 +22,46 @@ Each change delivers the shared logic once and its UI in both Pour and Line.
 | --- | --- | --- |
 | `add-playback` | Now playing with artwork and progress; play, pause, next, previous, seek | todo |
 | `add-mixer` | Volume and mute, in sync across clients | todo |
-| `add-queue` | View the queue; play an entry, remove, reorder, clear, shuffle; repeat, random, single and consume modes | todo |
-| `add-search` | Search tracks, artists and albums; results per backend as they arrive; cancel; filter by source; add to the end, play next or play now | todo |
+| `add-queue` | View the queue; play an entry, remove, reorder, clear, shuffle; repeat, random, single and consume modes. Undo after removing, clearing, moving or shuffling. Waiting time per upcoming song ("in 7 min"), hidden when it cannot be known (random on, unknown length) | todo |
+| `add-search-engine` | Server side of search, see "Search" below. Needs only `add-app-foundation`, so it can run alongside `add-templates` | todo |
+| `add-search-ui` | Shared search session in the frontend core and the search screen in Pour and Line, see "Search" below. After `add-search-engine` and `add-templates` | todo |
+| `add-keyboard-shortcuts` | See "Keyboard shortcuts" below. After the other Wave 2 changes | todo |
+
+### Search
+
+Search is the feature users touch most and the main reason for replacing mopidy-party, so it gets the most care.
+
+**Engine (server, `add-search-engine`)**
+
+- One request searches tracks, artists and albums in every source. Results stream per source as they arrive, with a status for each: searching, done, failed, timed out, not supported.
+- Sessions never delay each other, playback or volume. A newer search from the same session replaces the older one; closing or cancelling drops queued work.
+- Artist and album search work on every source, including those that ignore these fields or return only tracks (see "Artist and album search differs per backend" in `CLAUDE.md`).
+- One predictable order: exact and prefix matches first, accents and case ignored (`mua` finds `Mưa`), duplicates within a source merged.
+- A pasted link or URI is looked up directly in the source that owns it.
+- Repeated searches answer from a short-lived cache; one failing source can be retried alone.
+
+**Search session (shared frontend core, `add-search-ui`)**
+
+- Search as you type, with debounce. Late results of an old query never appear.
+- Results already on screen do not jump while other sources are still arriving.
+- Filter by type (all, tracks, artists, albums) and by source without searching again.
+- Track actions: play now, play next, add to end. Add several songs in a row without losing the place. Songs already in the queue are marked, live.
+- Open an artist or album inside search, and go back to the same results and scroll position.
+- Recent searches, stored on the device and clearable.
+- The query, results and filters survive switching template, visiting the queue and reconnecting.
+- Designed states: nothing typed, searching, partial, no results, one source failed, all failed, offline.
+
+**Templates** render this session in their own style and hold no search logic. The contract tests run every item above against each template.
+
+### Keyboard shortcuts
+
+One shortcut registry in the shared core, identical in every template; templates only display it.
+
+- Global: play/pause, next, previous, seek, volume, mute, open search, open queue, shuffle, repeat, undo, close or go back, and `?` for a help sheet listing them all.
+- In search: move through results, add to end, play next, play now, switch type filter, all without the mouse.
+- In the queue: move through entries, play, remove, reorder.
+- Never fire while typing in a field or on a focused control that uses the same key, and never override browser or screen-reader shortcuts.
+- Single-letter shortcuts can be turned off (WCAG 2.1.4). Button tooltips show the shortcut on devices with a keyboard.
 
 ## Wave 3: library (after search)
 
@@ -51,8 +89,8 @@ These pages use one shared layout that takes each template's colours and type.
 
 ## Not planned
 
-Voting, accounts and roles, per-user limits, Mopidy 3, controlling several Mopidy servers, UI translations (English only), a global dark/light mode (each template has its own colours).
+Voting, accounts and roles, per-user limits, Mopidy 3, controlling several Mopidy servers, UI translations (English only), a global dark/light mode (each template has its own colours), a listener count.
 
 ## Open questions for the user
 
-1. Confirm or change the feature list above.
+None.

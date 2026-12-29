@@ -4,7 +4,7 @@ Static prototypes, one per UI template, that the user picked from. Open `index.h
 
 Each folder is the design reference for its template: composition, colour, type, motion and how the queue behaves. The code is throwaway; rebuild it in React instead of porting it.
 
-- `openspec/ROADMAP.md` decides features, not these prototypes. Undo, waiting times ("in 7 min") and the listener count appear here but are not approved features.
+- `openspec/ROADMAP.md` decides features, not these prototypes. The listener count shown here is not a feature; leave it out. Search and shortcuts go further in the roadmap than in these prototypes.
 - Known weak spots to solve in the real templates:
   - **Pour:** performance on real phones; choosing inks from real covers; on the phone, "Play now" and "Play next" are hidden until a row is tapped.
   - **Line:** the second desktop row reads right to left; tall phone rows; more than about five sources need a colour rule.

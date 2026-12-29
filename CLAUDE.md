@@ -18,7 +18,7 @@ The conventions here were distilled from the sibling `mopidy-mcp` repo. Do not r
 
 ## Status
 
-Nothing is scaffolded yet, so the layout and commands below are targets for the `bootstrap` change. The feature list in `openspec/ROADMAP.md` is a draft until the user confirms it; start no change before that. Once `bootstrap` lands, correct whatever differs and delete this section.
+Nothing is scaffolded yet, so the layout and commands below are targets for the `bootstrap` change. Once `bootstrap` lands, correct whatever differs and delete this section.
 
 ## Language
 
@@ -74,6 +74,7 @@ Each user picks a UI template on their own device; everyone still controls the s
 
 - The shared core owns state, actions, requests, search and error handling. A template only renders it and never talks to the API itself.
 - Templates own the player, queue and search screens. Other pages use one shared layout that takes the template's design tokens.
+- Search logic and keyboard shortcuts live only in the shared core, so they behave the same in every template.
 - A template never imports from another template, and is loaded only when chosen.
 - One contract test suite runs against every template. A feature is done only when every shipped template passes it.
 - There is no global dark/light mode.
