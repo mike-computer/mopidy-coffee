@@ -22,7 +22,7 @@ All repository content is in **English**: docs, specs, code comments, test names
 
 ## Stack
 
-- **Extension**: Python >= 3.13, Mopidy >= 4 only. Based on the official template (`gh:mopidy/mopidy-ext-template`): setuptools-scm, `src/` layout, ruff with a curated set of bug-finding rules, ty, pytest. Use uv. Names: dist `mopidy-coffee`, package `mopidy_coffee`, config section and URL prefix `coffee`.
+- **Extension**: Python >= 3.13, Mopidy >= 4 only. Based on the official template (`gh:mopidy/mopidy-ext-template`): setuptools-scm, `src/` layout, ruff with a curated set of bug-finding rules, ty, pytest. Use uv. Names: dist `mopidy-coffee`, package `mopidy_coffee`, config section `coffee`.
 - **Frontend**: React 19, Vite, TypeScript (strict), Tailwind 4 in `web/`; vitest for units, Playwright for end-to-end; pnpm, Prettier, type-aware ESLint (`recommendedTypeChecked`). Keep TypeScript on 6.0.x: typescript-eslint 8.79 does not accept newer versions.
 - `web/` builds into `src/mopidy_coffee/static/`, which is gitignored but must ship in the wheel, because users install with pip and have no Node. `make wheel` builds it both ways (through the sdist and directly) and fails when the frontend is missing; CI runs it.
 
@@ -85,14 +85,15 @@ Calling backends directly and waiting in a worker thread left core and the loop 
 
 ### Resulting rules
 
-- The browser talks only to `/coffee/api/*`. It never uses mopidy.js or `/mopidy/ws`, not even for playback or initial state.
+- The web path is the `coffee/path` config value, `/` by default. Never hardcode it: the frontend uses URLs relative to the page. At `/`, register only our own routes, never a catch-all, so other web clients such as `/iris/` and `/mopidy/` stay reachable.
+- The browser talks only to `<path>/api/*`. It never uses mopidy.js or `/mopidy/ws`, not even for playback or initial state.
 - Never call `.get()` on, or `await`, a Pykka future on the IOLoop. All waiting goes through one bridge helper that uses a worker thread and a timeout.
 - Library reads (search, browse, lookup, images) go to backend proxies from `pykka.ActorRegistry.get_by_class(mopidy.backend.Backend)`, not through `core.library`. Playback, tracklist and mixer go through `core`.
 - Search runs through a per-backend scheduler: at most one search in flight per backend, waiting ones held in **our** queue (messages in an actor's mailbox cannot be withdrawn), a newer search from a session replaces its older one, identical queries share one call, and results have a short TTL cache.
 - "Cancel" means dropping queued work and ignoring late results. After a timeout the backend is still busy, so keep its slot taken until the future really resolves.
 - Search results stream per backend as each one finishes. The client cancels by aborting the request, and the server reacts in `on_connection_close`.
 - State reaches clients by server push (a snapshot, then updates), fed by a `CoreListener` frontend actor. Cross from the actor thread to Tornado only with `io_loop.add_callback`.
-- Mopidy's CSRF protection covers only its own handlers. Mutating `/coffee/api` routes must require `application/json` and check `Origin`.
+- Mopidy's CSRF protection covers only its own handlers. Mutating `<path>/api` routes must require `application/json` and check `Origin`.
 
 Other clients (Iris, MPD, MCP servers) can still block core or the IOLoop. This extension cannot prevent that, so the UI needs pending, timeout and reconnecting states.
 
