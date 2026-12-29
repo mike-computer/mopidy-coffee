@@ -104,6 +104,7 @@ Each user picks a UI template on their own device; everyone still controls the s
 - Search logic and keyboard shortcuts live only in the shared core, so they behave the same in every template.
 - A template never imports from another template, and is loaded only when chosen.
 - One contract test suite runs against every template. A feature is done only when every shipped template passes it.
+- Layouts must survive any music. Every template, and every shared page or popup that shows music, is tested with the shared set of odd tracks and playlists ("Odd music" in `openspec/ROADMAP.md`). A new way to break a layout is added to that set first.
 - There is no global dark/light mode.
 
 ### Artist and album search differs per backend
