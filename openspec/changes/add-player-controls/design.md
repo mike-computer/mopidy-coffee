@@ -2,7 +2,7 @@
 
 ## Context
 
-`CommandHandler`, `ActorLane`, the pushed state, `runCommand`, the message plate and the empty places `progress`, `transport` and `volume` exist. This change fills them. Everything below was tried in a throwaway prototype, on real actors with the fakes, on the dev Mopidy (4.0.5) and in Chromium.
+`CommandHandler`, `ActorLane`, the pushed state, `runCommand`, the message plate and the empty places `progress`, `transport` and `volume` exist. This change fills them. Everything below was tried in a throwaway prototype: on the fakes, on the dev Mopidy (4.0.5) and in Chromium.
 
 Keep it to normal use. What is left out is listed under "Later"; do not add it.
 
@@ -12,7 +12,7 @@ All are `POST`, take a JSON object and answer 204. They share the checks of `api
 
 | `<path>/api/...` | Body | Calls |
 | --- | --- | --- |
-| `playback/play` | `{}` | `playback.play(tlid=None if current else first)`, see below |
+| `playback/play` | `{}` | see below |
 | `playback/pause` | `{}` | `playback.pause()` |
 | `playback/next` | `{"tlid": 7}` | see below |
 | `playback/previous` | `{"tlid": 7}` | see below |
@@ -26,48 +26,116 @@ All are `POST`, take a JSON object and answer 204. They share the checks of `api
 | Mopidy raises, or `seek`, `set_volume` or `set_mute` returns `False` | 502 `mopidy_error` |
 | No answer in time | 504 `mopidy_timeout` with `sent` |
 
-**Next and previous.** The request names the entry it leaves; the server compares it once:
+**One request is one lane call** with the default limit of 15 s. A limit includes the time a call waits in the lane, so shorter limits for parts of a request would fail behind somebody's slow song. For calls that depend on an answer, `bridge.py` gets a helper beside `in_turn`:
 
 ```python
-class NextHandler(CommandHandler):
+def then[T, U](
+    first: MopidyFuture[T], follow: Callable[[T], MopidyFuture[U] | U]
+) -> MopidyFuture[U]:
+    """A call and what follows from its answer, as one lane call.
+
+    `follow` runs in the lane's thread. It returns the next call or the result.
+    """
+
+    def run(answer: T) -> U:
+        result = follow(answer)
+        return result.get() if isinstance(result, pykka.Future) else result
+
+    return first.map(run)
+```
+
+**Next and previous.** The request names the entry it leaves, and the server compares it with the current one. `player_api.py`:
+
+```python
+STUCK_AFTER = 5.0  # So long after the answer, the next song has started or never will.
+
+type Go = Callable[[CoreProxy, int, LastLeft], MopidyFuture[None]]
+
+@dataclass
+class LastLeft:
+    """The entry that was left last, and when Mopidy had answered."""
+
+    tlid: int | None = None
+    at: float = 0.0
+
+def go_next(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
+    playback = core.playback
+
+    def follow(answers: list[TracklistId | None]) -> MopidyFuture[None] | None:
+        target, current = answers
+        if current != left:
+            return None  # Somebody else has already pressed it for this song.
+        stuck = last.tlid == left and time.monotonic() - last.at > STUCK_AFTER
+        if target is None or stuck:
+            last.tlid = None
+            return playback.next()
+        return then(playback.play(tlid=target), lambda _: note(last, left))
+
+    # The target first: a change in between must not skip one song more.
+    reads = [core.tracklist.get_next_tlid, playback.get_current_tlid]
+    return then(in_turn(reads), follow)
+
+def go_back(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
+    playback = core.playback
+
+    def resume(state: PlaybackState) -> MopidyFuture[None] | None:
+        return None if state == PlaybackState.PLAYING else playback.play()
+
+    def follow(answers: list[TracklistId | None]) -> MopidyFuture[None] | None:
+        target, current = answers
+        if current != left:
+            return None
+        last.tlid = None
+        if target != current:
+            return playback.play(tlid=target or current)
+        # `play` would count the song as played, and consume mode remove it.
+        return then(playback.previous(), lambda _: then(playback.get_state(), resume))
+
+    reads = [core.tracklist.get_previous_tlid, playback.get_current_tlid]
+    return then(in_turn(reads), follow)
+
+def note(last: LastLeft, left: int) -> None:
+    if last.tlid != left:
+        last.tlid, last.at = left, time.monotonic()
+
+class LeaveHandler(CommandHandler):
+    """Next and previous: `go` leaves the entry that the request names."""
+
+    def initialize(self, *, go: Go, last: LastLeft, **options: Any) -> None:  # ty: ignore[incompatible-method-override]
+        super().initialize(**options)
+        self._go = go
+        self._last = last
+
     async def post(self) -> None:
         left = read_int(self.read_body(), "tlid", 1)
-        target, current = await self.run_command(
-            lambda core: in_turn(
-                [core.tracklist.get_next_tlid, core.playback.get_current_tlid]
-            ),
-            max_wait=5,
-        )
-        # Otherwise somebody else has already pressed it for this song.
-        if current == left:
-            await self.run_command(
-                lambda core: (
-                    core.playback.play(tlid=target) if target else core.playback.next()
-                ),
-                max_wait=10,
-            )
+        await self.run_command(lambda core: self._go(core, left, self._last))
         self.set_status(204)
 ```
 
-- **Not `core.playback.next()` when there is a target.** Until the next song really starts, core still reports the old one as current, for seconds on a slow source. A second `next()` then skips two songs. `play(tlid=target)` names the same target twice, so one song is skipped. The target is read before the current entry: in the other order a change in between would skip one song too many.
-- `target` is `None` at the last song. Then `next()` ends playback and clears the current song; the queue stays.
-- `PreviousHandler` is the same with `get_previous_tlid` and `play(tlid=target or current)`: the first song starts again. Mopidy's own `previous()` would stop there.
+`web.py` creates one `LastLeft()` and gives it to both routes, with `go_next` and `go_back` as `go`. Only the lane's thread uses it, so it needs no lock.
+
+- **Why `play(target)` and not `next()`:** `next()` starts from the song that is already pending. While a slow song has not started, and in the last seconds of every song, it therefore skips two. `play(target)` names the same song twice.
+- **`next()` when stuck:** if the last song cannot be played, Mopidy reports the old song as playing, without sound, and `target` stays the dead song on every press. The first press on the same entry more than 5 s after the answer then ends playback. If a song needs longer than that to start, this press skips one more song.
+- `target` is `None` at the last song: `next()` ends playback, no song is current and the queue stays. At the first song, previous starts it again.
+- With consume, random or repeat on, the previous song is the current one. `previous()` starts it again and keeps it in the queue, but stays paused, hence `resume`.
 - Both start to play, also from pause, as in the concepts.
 - **Limit:** a press after the page already shows the new song means the new song. The comparison covers presses that cross, not a slow finger. *Alternative:* a time window on the server; it would also swallow somebody who skips twice on purpose.
 
-**Play** reads `first` (`get_next_tlid`) and `current` like next does, with the same limits, and names the first song when none is current. A plain `play()` would leave the page stuck: a pause that arrives just after the last song leaves Mopidy "paused" without a song, and `play()` then does nothing, ever.
+**Play** reads `first` (`get_next_tlid`) and `current` the same way. Without a current song: `play(tlid=first)`; a plain `play()` would do nothing, ever, after a pause that arrived just after the last song. With one: nothing if `get_state()` is `playing`, because Mopidy would start the song again when two people press play; otherwise `play()`.
 
-**Pitfalls.** `true` is an `int` in Python: check `type(value) is int`. Wrap values as `DurationMs(...)` and `Percentage(...)` from `mopidy.types`, or ty complains. `invalid()` moves from `search_api.py` to `api.py`, where `run_command`'s 502 becomes a small `not_done()` for the three `False` answers.
+**Volume:** `then(set_volume(volume), ...)`: if done, `get_mute()`, and if muted `set_mute(False)`. The result is whether all of it was done.
 
-**Waiting.** Every wait is `run_command`, in the thread of the core lane, so never on the IOLoop. `make_routes` creates one `ActorLane("core")` and gives it to `StateHub` and to the commands; a second lane would queue behind the first inside core. The limits of one request add up to 15 s (5 + 10 for play, next and previous, 3 x 5 for the volume), below the browser's 20 s. `play`, `next` and `seek` make core wait for the song's backend, as in every Mopidy client. Only other core calls wait then, not the page.
+**Pitfalls.** `true` is an `int` in Python: check `type(value) is int`. `LeaveHandler.initialize` needs the ignore comment, as Tornado passes route options that way. Wrap values as `DurationMs(...)` and `Percentage(...)` from `mopidy.types`, or ty complains. `invalid()` moves from `search_api.py` to `api.py`, where `run_command`'s 502 becomes a small `not_done()` for the three `False` answers.
 
-The answer only says that Mopidy has done it. What the page shows comes by push, as for everybody else (1 to 12 ms after the answer on the dev Mopidy).
+**Waiting.** Every wait is `run_command`, in the thread of the core lane, so never on the IOLoop. `make_routes` creates one `ActorLane("core")` and gives it to `StateHub` and to the commands; a second lane would queue behind the first inside core. The 15 s are below the browser's 20 s. `play`, `next` and `seek` make core wait for the song's backend, as in every Mopidy client. Only other core calls wait then, not the page.
+
+The answer only says that Mopidy has done it. What the page shows comes by push, as for everybody else. **One change there:** `follow_up` in `state.py` drops position changes of up to 1000 ms, so one arrow key step would be undone on the page. With `after_event` it uses 250 ms instead.
 
 ## 2. Shared logic in the web core
 
 **`core/player.ts`** is the one place that sends these commands; `add-keyboard-shortcuts` will call it too.
 
-- `playOrPause()`, `next()`, `previous()`, `toggleMute()`. Each does nothing while its own command is pending (`store.getState().commands[name]?.status`), and next and previous also without a current song. Command names: `play`, `next`, `previous`, `mute`, `volume`, `seek`.
+- `playOrPause()`, `next()`, `previous()`, `toggleMute()`. Each does nothing while its own command is pending (`store.getState().commands[name]?.status === "pending"`; a failed command has a status too), and next and previous also without a current song. Command names: `play`, `next`, `previous`, `mute`, `volume`, `seek`.
 - `setVolume(value, {held, send})`, `setPosition(ms, {held, send})`, `dropVolume()`, `dropPosition()` for the sliders.
 - Hooks for the templates: `useTransport()` and `useMute()` return the props of the buttons, `useVolume()` returns `{volume, muted}`, and `useProgress()` returns `{position, lengthMs, canSeek}`. The last two put the user's wish in front of the server's value. While a volume is wished, `muted` is false, because setting it unmutes.
 
@@ -77,7 +145,7 @@ The answer only says that Mopidy has done it. What the page shows comes by push,
 2. A wish that is not held goes when the server shows it, when its command fails, or 1 s after the last answer. While a request is under way it stays.
 3. "The server shows it": the volume is equal and not muted. The position is within 1.5 s **and** arrived (`playbackReceivedAt`) after the request was sent, or another song is current. Without the second condition a one-second step counts as reached at once, and quick arrow keys lose steps.
 4. In `set`, start the sending before writing the wish to the store. Otherwise the store's subscriber sees a wish that is not under way, and drops it.
-5. A position belongs to the song at the start of the drag. If that is no longer current on release, drop it and send nothing.
+5. A position belongs to the song at the start of the drag, and counts only while that song is current: `useProgress` ignores it otherwise, and on release it is dropped and not sent.
 
 *Alternative:* local state in the slider. The elapsed time next to it and the keyboard shortcuts need the same value.
 
@@ -95,6 +163,7 @@ They have behaviour and names, and take a `className`; all looks are in the temp
 - `aria-valuetext`: "1 minute 35 of 3 minutes 48", "No length"; "40", "40, muted", "Not available".
 - `style={{"--f": value / max}}` (0 when `max` is 0) lets the CSS fill the track up to the middle of the thumb: `calc(var(--f) * (100% - var(--thumb)) + var(--thumb) / 2)`.
 - React's `onChange` is the browser's `input`: the value while it moves, `held: true`. The end of a drag and every key step is the browser's `change`, which needs `addEventListener` in an effect: `held: false, send: true`. Only the volume also sends while it moves.
+- **A drag that ends where it began** fires no `change`, only `pointerdown`, `input`, `pointerup`, and would hold the slider for ever. So listen for `pointerup` on `window`, wait one task (`setTimeout`), and if `change` has not ended the drag by then, release it with the last `input` value. A press without any `input` sends nothing.
 - **Scrolling:** `touch-action: pan-y`. A finger that goes down on the track fires `input` with the value there at once, so the first `input` after `pointerdown` is shown but not sent. When the page scrolls, the browser fires `pointercancel` and **then `change`**: on `pointercancel` drop the wish, and ignore everything until the next `pointerdown` or `keydown`.
 - Drop the wish when the slider is unmounted.
 - `disabled` when it cannot be used: the position without a length, without a current song or stopped; the volume when it is `null`.
@@ -133,19 +202,20 @@ They have behaviour and names, and take a `className`; all looks are in the temp
 
 | Case | Outcome |
 | --- | --- |
-| Backend slow | The button pulses, more presses are ignored. Other core commands wait in our lane, the page and the state stream do not |
+| Backend slow | The button pulses, more presses are ignored. Other commands wait in our lane, up to 15 s; the page and the state stream do not |
 | Backend fails or cannot do it | 502, "That did not work. Try again."; no logic of its own |
 | Core busy with another client | 504 after at most 15 s: "Mopidy could not do that." or "It may still happen." |
 | Client leaves during a request | The command is still carried out (`api-requests`) |
 | Push connection lost | The status says so; commands still work, and the snapshot after reconnecting shows the result |
-| Two people press next | Section 1 |
+| Two people press next or play | One song is skipped; the song is not started again (section 1) |
+| The last song cannot be played | Pressing next again after 5 s ends playback (section 1) |
 | Two people move the volume | Everybody keeps their own value while dragging; the last command wins and everybody ends up with it |
 | Empty or partial data | No song, no length, no mixer: section 4 |
 
 ## 6. Test support
 
-`tests/fakes.py`: `Controls.mute` with `get_mute` and `set_mute` (which calls `trigger_mute_changed`), and `Controls.holds_start`: `FakeAudio.start_playback` then keeps the URI, and `FakeMopidy.start_held_song()` sends its `stream_changed`. `running_server` starts no listener; a test that waits for a push needs `CoffeeFrontend.start(config={}, core=mopidy.core)`, as in `test_frontend.py`.
+`tests/fakes.py`: `Controls.mute` with `get_mute` and `set_mute` (which calls `trigger_mute_changed`), and `Controls.holds_start`: `FakeAudio.start_playback` then keeps the URI, and `FakeMopidy.start_held_song()` sends its `stream_changed`. `FakePlayback.translate_uri` returns `None` for `fake:dead`, a song that cannot be played. `running_server` starts no listener; a test that waits for a push needs `CoffeeFrontend.start(config={}, core=mopidy.core)`, as in `test_frontend.py`.
 
 ## Later
 
-Left out on purpose; each gets the generic message or Mopidy's own behaviour: backends that cannot seek (Mopidy may then start the next song at the wanted position), slow or refusing mixers, waiting until a slow song is heard, "previous" restarting a song after some seconds, a song that ends at the moment of a seek, and special combinations of repeat, random, single and consume.
+Left out on purpose; each gets the generic message or Mopidy's own behaviour: backends that cannot seek (Mopidy may then start the next song at the wanted position), slow or refusing mixers, waiting until a slow song is heard, "previous" restarting a song after some seconds, "previous" past a song that cannot be played (it cannot go back beyond it), a song that ends at the moment of a seek, and other special combinations of repeat, random, single and consume.

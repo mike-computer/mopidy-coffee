@@ -54,6 +54,11 @@ While the slider is dragged, the volume SHALL be sent as it changes, one command
 - **THEN** the slider stays under the finger
 - **AND** it follows the server again after release
 
+#### Scenario: A drag that ends where it began
+- **GIVEN** the user has dragged the slider from 40 to 60 and back to 40
+- **WHEN** they let go, and the browser reports no change
+- **THEN** the volume 40 is sent, and a later update with the volume 11 is shown
+
 #### Scenario: A failed volume change shows the real volume
 - **GIVEN** the volume is 40
 - **WHEN** the user sets 70 and the command fails

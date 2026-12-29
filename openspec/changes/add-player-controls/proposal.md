@@ -21,7 +21,9 @@ Pour and Line show what is playing, but nobody can control it from Mopidy Coffee
 
 ### Modified Capabilities
 
-None. Pending and failed commands use the existing rules of `api-requests`, `frontend-core` and `now-showing`.
+- `state-push`: after a playback event, position changes of less than a second are pushed too. Without it, one arrow key step on the progress slider would be undone.
+
+Pending and failed commands use the existing rules of `api-requests`, `frontend-core` and `now-showing`.
 
 ## Out of scope
 
@@ -34,7 +36,7 @@ None. Pending and failed commands use the existing rules of `api-requests`, `fro
 
 ## Impact
 
-- **Python**: new `player_api.py`; routes in `web.py`, which shares the hub's core lane with the commands; the helper `invalid` moves from `search_api.py` to `api.py`.
+- **Python**: new `player_api.py`; a helper `then` in `bridge.py`; a smaller tolerance after events in `state.py`; routes in `web.py`, which shares the hub's core lane with the commands; the helper `invalid` moves from `search_api.py` to `api.py`.
 - **Web**: new `core/player.ts`, `core/wishes.ts` and `shared/Controls.tsx`; `core/store.ts` and `core/position.ts` grow; `Transport.tsx`, `Volume.tsx`, `Progress.tsx`, the icons and the styles of both templates.
 - **Tests**: `tests/fakes.py` learns mute and a slow start; three checks in `web/layout/templates.spec.ts` change because there are now more controls to reach.
 - **Existing APIs used** (installed versions): Mopidy 4.0.5 `core.playback`, `core.tracklist.get_next_tlid` and `get_previous_tlid`, `core.mixer`; React 19.3, zustand 5.1.1.

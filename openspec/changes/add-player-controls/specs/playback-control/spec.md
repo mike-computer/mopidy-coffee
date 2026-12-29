@@ -10,6 +10,11 @@ The server SHALL accept `POST <path>/api/playback/play`, `pause`, `next`, `previ
 - **WHEN** play, pause and play are sent
 - **THEN** the first song plays, pauses, and goes on from where it was
 
+#### Scenario: Two people press play together
+- **GIVEN** a song that is playing at 0:07
+- **WHEN** a play command arrives
+- **THEN** it is answered 204 and the song plays on from 0:07
+
 #### Scenario: Play works after a pause without a song
 - **GIVEN** the last song has ended, and a pause has arrived after it
 - **WHEN** play is sent
@@ -30,6 +35,21 @@ The server SHALL accept `POST <path>/api/playback/play`, `pause`, `next`, `previ
 - **GIVEN** the first song is playing at 0:09
 - **WHEN** previous is sent
 - **THEN** it plays from the start
+
+#### Scenario: Previous keeps the song when consume is on
+- **GIVEN** consume is on and the first of three songs is paused at 0:09
+- **WHEN** previous is sent
+- **THEN** the song plays from the start and all three songs are still in the queue
+
+#### Scenario: Next ends playback when the last song cannot be played
+- **GIVEN** next was sent, the last song cannot be played, and Mopidy still reports the song before it
+- **WHEN** next is sent again for the same song more than 5 seconds after the answer
+- **THEN** playback stops, no song is current, and play starts the first song
+
+#### Scenario: Commands wait for a slow song
+- **GIVEN** a next command that is waiting for a slow backend
+- **WHEN** a second next for the same song and a volume command arrive meanwhile
+- **THEN** all three are answered 204 and one song is skipped
 
 #### Scenario: Seeking moves the position
 - **GIVEN** a song of 100 seconds is playing
@@ -101,6 +121,11 @@ Every template SHALL show the elapsed time, the length and a slider called "Song
 - **GIVEN** the slider has the focus at 0:20
 - **WHEN** the user presses the right arrow key three times quickly
 - **THEN** it shows 0:23 and the last seek that is sent is to 0:23
+
+#### Scenario: One arrow key step stays
+- **GIVEN** a paused song at 0:20
+- **WHEN** the user presses the right arrow key once, and Mopidy reports 0:21
+- **THEN** the slider shows 0:21, also after two seconds
 
 #### Scenario: Screen readers hear the position in words
 - **GIVEN** a song of 3:48 at 1:35
