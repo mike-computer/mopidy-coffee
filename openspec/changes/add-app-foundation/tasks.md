@@ -28,7 +28,7 @@ Test names are the scenario names: `test_the_page_is_served_at_the_root_by_defau
 
 ## 5. Frontend core
 
-- [ ] 5.1 Add `zustand` 5.1.1 and `valibot` 1.6.0, `api/messages.ts` and `core/store.ts`. Verify with `web/src/core/store.test.tsx`: "An update changes only its sections", "A snapshot replaces everything", "A volume change does not re-render the queue" (count renders).
+- [x] 5.1 Add `zustand` 5.1.1 and `valibot` 1.6.0, `api/messages.ts` and `core/store.ts`. Verify with `web/src/core/store.test.tsx`: "An update changes only its sections", "A snapshot replaces everything", "A volume change does not re-render the queue" (count renders).
 - [ ] 5.2 Add `api/events.ts`, `core/connection.ts` and `src/test/fake-event-source.ts`, and call `startConnection()` in `main.tsx`. Verify with `web/src/core/connection.test.ts` and fake timers: "API requests are resolved against the page address" (push connection) and all scenarios of "The page always has one connection status", "The connection recovers by itself", "Hidden pages hold no connection" and "The page and the server run the same version".
 - [ ] 5.3 Add `core/position.ts`. Verify with `web/src/core/position.test.tsx` and fake timers: all scenarios of "The playback position moves without re-rendering the page", and `formatTime` for 0, 61 seconds and more than an hour.
 - [ ] 5.4 Add `api/commands.ts` and `core/commands.ts`. Verify with `web/src/core/commands.test.ts` and a fake `fetch`: "API requests are resolved against the page address" (commands), and all scenarios of "Every command has a visible outcome".
