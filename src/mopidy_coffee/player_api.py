@@ -1,4 +1,4 @@
-"""The commands of the player: what `api/playback` does.
+"""The commands of the player: what `api/playback` and `api/mixer` do.
 
 A function here sends what a command needs, as one lane call.
 """
@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from mopidy.core import CoreProxy
-from mopidy.types import DurationMs, PlaybackState, TracklistId
+from mopidy.types import DurationMs, Percentage, PlaybackState, TracklistId
 
 from .api import CommandHandler, invalid, not_done
 from .bridge import MopidyFuture, in_turn, then
@@ -84,6 +84,20 @@ def go_back(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
     return then(in_turn(reads), follow)
 
 
+def set_volume(core: CoreProxy, volume: Percentage) -> MopidyFuture[bool]:
+    """Set the volume and unmute. The result is whether all of it was done."""
+    mixer = core.mixer
+
+    def unmute(done: bool) -> MopidyFuture[bool] | bool:
+        if not done:
+            return False
+        return then(
+            mixer.get_mute(), lambda muted: mixer.set_mute(False) if muted else True
+        )
+
+    return then(mixer.set_volume(volume), unmute)
+
+
 def note(last: LastLeft, left: int) -> None:
     if last.tlid != left:
         last.tlid, last.at = left, time.monotonic()
@@ -111,6 +125,24 @@ class PauseHandler(CommandHandler):
     async def post(self) -> None:
         self.read_body()
         await self.run_command(lambda core: core.playback.pause())
+        self.set_status(204)
+
+
+class VolumeHandler(CommandHandler):
+    async def post(self) -> None:
+        volume = Percentage(read_int(self.read_body(), "volume", 0, 100))
+        if not await self.run_command(lambda core: set_volume(core, volume)):
+            raise not_done()
+        self.set_status(204)
+
+
+class MuteHandler(CommandHandler):
+    async def post(self) -> None:
+        mute = self.read_body().get("mute")
+        if type(mute) is not bool:
+            raise invalid("mute must be true or false.")
+        if not await self.run_command(lambda core: core.mixer.set_mute(mute)):
+            raise not_done()
         self.set_status(204)
 
 

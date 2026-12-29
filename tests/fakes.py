@@ -81,6 +81,7 @@ class Controls:
     held_uri: str | None = None
     position_ms: int = 0
     volume: int | None = 50
+    mute: bool = False
     mixer_reads: int = 0
     mixer_delay: float = 0
 
@@ -218,7 +219,12 @@ class FakeMixer(MixerActor):
         return True
 
     def get_mute(self) -> bool | None:
-        return False
+        return self._controls.mute
+
+    def set_mute(self, mute: bool) -> bool:
+        self._controls.mute = mute
+        self.trigger_mute_changed(mute)
+        return True
 
 
 @dataclass

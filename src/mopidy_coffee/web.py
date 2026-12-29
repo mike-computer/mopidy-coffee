@@ -21,9 +21,11 @@ from .hub import StateHub
 from .player_api import (
     LastLeft,
     LeaveHandler,
+    MuteHandler,
     PauseHandler,
     PlayHandler,
     SeekHandler,
+    VolumeHandler,
     go_back,
     go_next,
 )
@@ -127,6 +129,8 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
         (absolute_rule(player + "next"), LeaveHandler, {"go": go_next, **leave}),
         (absolute_rule(player + "previous"), LeaveHandler, {"go": go_back, **leave}),
         (absolute_rule(player + "seek"), SeekHandler, commands),
+        (absolute_rule(base + "/api/mixer/volume"), VolumeHandler, commands),
+        (absolute_rule(base + "/api/mixer/mute"), MuteHandler, commands),
     ]
     if path == "/coffee":
         return routes  # Mopidy itself redirects "/coffee" to "/coffee/".

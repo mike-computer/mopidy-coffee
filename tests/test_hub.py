@@ -396,6 +396,20 @@ async def test_a_late_client_gets_the_current_position(mopidy: FakeMopidy) -> No
 
 
 @in_event_loop
+async def test_a_small_seek_is_pushed(mopidy: FakeMopidy) -> None:
+    hub, client, _, _ = await play(mopidy)
+    mopidy.core.playback.pause().get(timeout=LIMIT)
+    mopidy.controls.position_ms = 20_000
+    hub.on_core_event("seeked")
+    assert (await client.next())["playback"]["positionMs"] == 20_000
+
+    mopidy.controls.position_ms = 21_000
+    hub.on_core_event("seeked")
+
+    assert (await client.next())["playback"]["positionMs"] == 21_000
+
+
+@in_event_loop
 async def test_a_position_that_drifted_while_buffering_is_corrected(
     mopidy: FakeMopidy,
 ) -> None:

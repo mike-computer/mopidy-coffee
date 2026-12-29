@@ -10,6 +10,7 @@ from mopidy.models import Track
 from mopidy.types import DurationMs, TracklistId, Uri
 
 from mopidy_coffee import player_api
+from mopidy_coffee.frontend import CoffeeFrontend
 
 from .fakes import LIMIT, FakeMopidy, running_mopidy
 from .mopidy_http import Response, Server, running_server
@@ -228,9 +229,11 @@ def test_commands_wait_for_a_slow_song(mopidy: FakeMopidy, server: Server) -> No
         waiting = clients.submit(command, server, "next", {"tlid": first})
         assert mopidy.controls.translating.wait(LIMIT)
         meanwhile = clients.submit(command, server, "next", {"tlid": first})
-        answers = [waiting.result(), meanwhile.result()]
+        volume = clients.submit(server.post, "/api/mixer/volume", {"volume": 30})
+        answers = [waiting.result(), meanwhile.result(), volume.result()]
 
-    assert [answer.status for answer in answers] == [204, 204]
+    assert [answer.status for answer in answers] == [204, 204, 204]
+    assert mopidy.controls.volume == 30
     assert playing(mopidy) == ("playing", second)
 
 
@@ -278,3 +281,72 @@ def test_invalid_playback_commands_are_rejected(
     assert response.json()["code"] == "invalid_request"
     assert playing(mopidy) == ("playing", first)
     assert position(mopidy) == 9_000
+
+
+def mixer(server: Server, name: str, value: object) -> Response:
+    return server.post(f"/api/mixer/{name}", {name: value})
+
+
+def test_the_volume_reaches_every_client(mopidy: FakeMopidy, server: Server) -> None:
+    CoffeeFrontend.start(config={}, core=mopidy.core)
+    with server.events() as one, server.events() as other:
+        assert one.state()["mixer"]["volume"] == 50
+        assert other.state()["mixer"]["volume"] == 50
+
+        assert mixer(server, "volume", 30).status == 204
+
+        for client in (one, other):
+            while client.until("mixer")["mixer"]["volume"] != 30:
+                pass
+
+
+def test_setting_the_volume_unmutes(mopidy: FakeMopidy, server: Server) -> None:
+    mopidy.controls.mute = True
+
+    assert mixer(server, "volume", 30).status == 204
+
+    assert (mopidy.controls.volume, mopidy.controls.mute) == (30, False)
+
+
+def test_muting_keeps_the_volume(mopidy: FakeMopidy, server: Server) -> None:
+    mopidy.controls.volume = 40
+
+    assert mixer(server, "mute", True).status == 204
+    assert (mopidy.controls.volume, mopidy.controls.mute) == (40, True)
+    assert mixer(server, "mute", False).status == 204
+    assert (mopidy.controls.volume, mopidy.controls.mute) == (40, False)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("volume", 101),
+        ("volume", -1),
+        ("volume", 2.5),
+        ("volume", "5"),
+        ("volume", True),
+        ("mute", 1),
+    ],
+)
+def test_invalid_volume_commands_are_rejected(
+    mopidy: FakeMopidy, server: Server, name: str, value: object
+) -> None:
+    response = mixer(server, name, value)
+
+    assert response.status == 400
+    assert response.json()["code"] == "invalid_request"
+    assert (mopidy.controls.volume, mopidy.controls.mute) == (50, False)
+
+
+@pytest.mark.parametrize(("name", "value"), [("volume", 30), ("mute", True)])
+def test_without_a_mixer_volume_commands_are_answered_502(
+    tmp_path: Path, name: str, value: object
+) -> None:
+    with (
+        running_mopidy(mixer=False) as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        response = mixer(server, name, value)
+
+    assert response.status == 502
+    assert response.json()["code"] == "mopidy_error"
