@@ -14,7 +14,10 @@ The extension is enabled by default, and its page is at the root of Mopidy's web
 [coffee]
 enabled = true
 path = /
+template = pour
 ```
+
+`template` is the look of the page on devices where nobody has chosen one: `pour` or `line`. Each user can choose another look on their own device. Any other value disables the extension, and Mopidy logs the valid names.
 
 `path` moves the page. Each part of it may contain letters, digits and `. _ ~ -`, and it must not be `/mopidy` or below it:
 

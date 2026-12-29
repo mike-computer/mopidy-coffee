@@ -9,6 +9,7 @@ SCRIPT = Path(__file__).parent.parent / "scripts" / "check_wheel.py"
 COMPLETE = {
     "mopidy_coffee/ext.conf": "[coffee]",
     "mopidy_coffee/static/index.html": (
+        '<html data-default-template="pour">'
         '<script src="./assets/a.js"></script><link href="./assets/a.css" />'
     ),
     "mopidy_coffee/static/assets/a.js": "",
@@ -68,3 +69,23 @@ def test_one_absolute_file_beside_relative_ones_fails(tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert "/assets/b.js" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "<html>",
+        '<html data-default-template="line">',
+        '<html data-default-template="pour" data-default-template="pour">',
+    ],
+)
+def test_a_page_the_default_look_cannot_be_written_into_fails(
+    tmp_path: Path, tag: str
+) -> None:
+    page = "mopidy_coffee/static/index.html"
+    html = COMPLETE[page].replace('<html data-default-template="pour">', tag)
+
+    result = check(tmp_path, {**COMPLETE, page: html})
+
+    assert result.returncode == 1
+    assert 'data-default-template="pour" exactly once' in result.stdout

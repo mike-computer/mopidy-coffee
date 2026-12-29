@@ -7,6 +7,8 @@ from pathlib import Path
 
 PACKAGE = "mopidy_coffee/"
 STATIC = f"{PACKAGE}static/"
+# The server replaces this in the page with the configured default look.
+DEFAULT_LOOK = 'data-default-template="pour"'
 
 
 def find_problems(wheel: Path) -> list[str]:
@@ -29,6 +31,8 @@ def find_problems(wheel: Path) -> list[str]:
         for url in urls
         if not url.startswith("./")
     ]
+    if html.count(DEFAULT_LOOK) != 1:
+        problems.append(f"index.html must contain {DEFAULT_LOOK} exactly once")
     problems += [
         f"index.html refers to no .{kind} asset"
         for kind in ("js", "css")
