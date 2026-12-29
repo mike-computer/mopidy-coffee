@@ -4,6 +4,7 @@ The log lives in the common git directory: shared by all worktrees, never tracke
 `make check` writes it, `make lessons` prints it.
 """
 
+import fcntl
 import json
 import os
 import subprocess
@@ -13,9 +14,9 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
-MAX_ENTRIES = 1000
 MAX_BYTES = 500_000
 MAX_CODES = 20
+MAX_CODE_LENGTH = 200
 
 
 def _git(*arguments: str) -> str:
@@ -39,17 +40,18 @@ def record(failures: Mapping[str, list[str]]) -> None:
             "time": datetime.now(UTC).isoformat(timespec="seconds"),
             "branch": _git("branch", "--show-current") or "(detached)",
         }
-        lines = [
-            json.dumps({**entry, "check": check, "codes": codes[:MAX_CODES]})
-            for check, codes in failures.items()
-        ]
-        with path.open("a") as log:
-            log.write("".join(f"{line}\n" for line in lines))
-        if path.stat().st_size > MAX_BYTES:
-            kept = path.read_text().splitlines(keepends=True)[-MAX_ENTRIES:]
-            temporary = path.with_suffix(f".{os.getpid()}")
-            temporary.write_text("".join(kept))
-            temporary.replace(path)
+        lines = ""
+        for check, codes in failures.items():
+            short = [code[:MAX_CODE_LENGTH] for code in codes[:MAX_CODES]]
+            lines += json.dumps({**entry, "check": check, "codes": short}) + "\n"
+        with path.open("a+") as log:
+            fcntl.flock(log, fcntl.LOCK_EX)  # Released when the file closes.
+            if path.stat().st_size + len(lines) > MAX_BYTES:
+                log.seek(0)
+                newest = log.read()[-MAX_BYTES // 2 :]
+                log.truncate(0)
+                log.write(newest.partition("\n")[2])  # Drop the line cut in half.
+            log.write(lines)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"note: could not record the failures: {error}", file=sys.stderr)
 

@@ -1,11 +1,14 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import check
 import failure_log
 import pytest
+
+GIT_VARIABLES_AT_COLLECTION = [name for name in os.environ if name.startswith("GIT_")]
 
 
 @pytest.fixture
@@ -71,17 +74,38 @@ def test_outside_a_repository_only_a_note_is_printed(
     assert "could not record the failures" in capsys.readouterr().err
 
 
-def test_the_log_keeps_only_the_newest_entries(
+def test_a_full_log_is_cut_to_its_newest_half(
     log: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(failure_log, "MAX_BYTES", 200)
-    monkeypatch.setattr(failure_log, "MAX_ENTRIES", 2)
+    monkeypatch.setattr(failure_log, "MAX_BYTES", 1000)
 
-    for number in range(5):
+    for number in range(100):
         failure_log.record({"python lint": [f"F{number}"]})
+        assert log.stat().st_size <= 1000
 
-    codes = [json.loads(line)["codes"] for line in log.read_text().splitlines()]
-    assert codes == [["F3"], ["F4"]]
+    codes = [json.loads(line)["codes"][0] for line in log.read_text().splitlines()]
+    assert codes == [f"F{number}" for number in range(100 - len(codes), 100)]
+    assert len(codes) > 1
+
+
+def test_a_long_failure_is_shortened(log: Path) -> None:
+    failure_log.record({"web tests": ["x" * 100_000] * 1000})
+
+    assert log.stat().st_size < 10_000
+
+
+def test_parallel_writers_lose_nothing(log: Path) -> None:
+    script = "import failure_log as f\nfor _ in range(50): f.record({'lint': ['E1']})"
+    writers = [
+        subprocess.Popen(
+            [sys.executable, "-c", script],
+            env={**os.environ, "PYTHONPATH": str(Path(failure_log.__file__).parent)},
+        )
+        for _ in range(4)
+    ]
+
+    assert [writer.wait() for writer in writers] == [0] * 4
+    assert len([json.loads(line) for line in log.read_text().splitlines()]) == 200
 
 
 def test_the_summary_puts_the_most_frequent_failure_first() -> None:
@@ -139,4 +163,4 @@ def test_codes_are_found_in_the_output(
 
 
 def test_tests_cannot_reach_the_repository_of_a_git_hook() -> None:
-    assert [name for name in os.environ if name.startswith("GIT_")] == []
+    assert GIT_VARIABLES_AT_COLLECTION == []
