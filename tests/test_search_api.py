@@ -11,7 +11,7 @@ from unittest import mock
 import pytest
 from mopidy import backend
 from mopidy.models import SearchResult, Track
-from mopidy.types import Uri
+from mopidy.types import Percentage, Uri
 
 from mopidy_coffee import api, search_api
 
@@ -542,3 +542,54 @@ def test_opening_an_album_leaves_the_search_running(tmp_path: Path) -> None:
     assert opened[-1]["reason"] == "complete"
     assert [m.get("status") for m in rest] == ["done", None]
     assert rest[-1]["reason"] == "complete"
+
+
+@contextmanager
+def stuck_source(mopidy: FakeMopidy, server: Server) -> Generator[None]:
+    """Keep "fake" stuck in a search, with those of other sessions waiting for it."""
+    mopidy.controls.search_gate.close()
+    body = {"text": "slow 1", "sources": ["fake"]}
+    with server.stream(SEARCH, {"session": "1", **body}) as first:
+        first.next()
+        mopidy.controls.search_gate.wait_until_reached()
+        with (
+            server.stream(SEARCH, {**body, "session": "2", "text": "slow 2"}) as second,
+            server.stream(SEARCH, {**body, "session": "3", "text": "slow 3"}) as third,
+        ):
+            second.next()
+            third.next()
+            try:
+                yield
+                # Still stuck: nothing else has reached it.
+                assert mopidy.controls.searches.count("slow 1") == 1
+                assert "slow 2" not in mopidy.controls.searches
+            finally:
+                mopidy.controls.search_gate.open()
+
+
+def test_a_slow_source_delays_neither_other_sources_nor_core_nor_the_web_server(
+    tmp_path: Path,
+) -> None:
+    with (
+        serving(tmp_path, hits=hits()) as (mopidy, server),
+        stuck_source(mopidy, server),
+        server.stream(SEARCH, {"session": "quick", "text": "quick"}) as quick,
+    ):
+        quick.next()
+        answered = sorted(quick.next()["id"] for _ in range(2))
+        mopidy.core.mixer.set_volume(Percentage(30)).get(timeout=LIMIT)
+        volume = mopidy.core.mixer.get_volume().get(timeout=LIMIT)
+        version = server.get("/api/version")
+
+    assert answered == ["hits", "other"]
+    assert volume == 30
+    assert version.status == 200
+
+
+def test_a_track_of_another_source_starts_while_a_source_is_stuck(
+    tmp_path: Path,
+) -> None:
+    with serving(tmp_path) as (mopidy, server):
+        mopidy.add("other:1")
+        with stuck_source(mopidy, server):
+            mopidy.play()
