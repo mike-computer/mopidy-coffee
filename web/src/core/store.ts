@@ -8,7 +8,7 @@ type Player = State & {
   playbackReceivedAt: number;
 };
 
-type CommandState =
+export type CommandState =
   | { status: "pending" }
   | { status: "failed"; reason: "failed" | "not-done" | "uncertain" };
 
