@@ -34,8 +34,7 @@ Each change delivers the shared logic once and its UI in both Pour and Line.
 
 | Change | Scope | Status |
 | --- | --- | --- |
-| `add-playback` | Now playing with artwork and progress; play, pause, next, previous, seek | todo |
-| `add-mixer` | Volume and mute, in sync across clients | todo |
+| `add-player-controls` | Now playing with artwork and progress; play, pause, next, previous, seek. Volume and mute, in sync across clients | spec |
 | `add-queue` | View the queue; play an entry, remove, reorder, clear, shuffle; repeat, random, single and consume modes. Undo after removing, clearing, moving or shuffling. Waiting time per upcoming song ("in 7 min"), hidden when it cannot be known (random on, unknown length) | todo |
 | `add-search-engine` | Server side of search, see "Search" below. Needs only `add-app-foundation`, so it can run alongside `add-templates` | merged |
 | `add-search-ui` | Shared search session in the frontend core and the search popup in Pour and Line, see "Search" below. After `add-search-engine` and `add-templates` | todo |
