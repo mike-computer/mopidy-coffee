@@ -1,0 +1,172 @@
+"""One queue and one cache per backend.
+
+A backend handles one message at a time and may take minutes. So each source
+sends it one call at a time and keeps the rest here, where they can still be
+dropped. Everything here runs on the event loop.
+"""
+
+import asyncio
+import logging
+import time
+from collections import OrderedDict
+from collections.abc import Callable, Hashable, Iterable, Sized
+from contextlib import suppress
+from functools import partial
+from typing import Any
+
+from cachetools import TTLCache
+
+from .bridge import (
+    ActorLane,
+    Library,
+    MopidyFuture,
+    describe_library,
+    find_backends,
+    let_others_finish,
+)
+from .results import Names
+
+logger = logging.getLogger(__name__)
+
+MAX_WAITING = 100  # Calls per source.
+CACHE_SIZE = 5000  # Items over all sources, about 20 MB.
+CACHE_SECONDS = 300  # So that a rescanned library shows up soon.
+READY_LIMIT = 5.0
+
+type Cache = TTLCache[tuple[str, Hashable], Sized]
+
+
+class SourceOverloaded(Exception):
+    """Too many calls are waiting for a source."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f"{MAX_WAITING} calls are already waiting for {name}")
+
+
+def weigh(answer: Sized) -> int:
+    """How much room an answer takes; a name is far smaller than an item."""
+    return 1 + len(answer) // 30 if isinstance(answer, Names) else len(answer)
+
+
+class _Call:
+    def __init__(self, send: Callable[[], MopidyFuture[Any]]) -> None:
+        self.send = send
+        self.answer: asyncio.Future[Any] = asyncio.Future()
+        self.callers = 0
+
+
+class Source:
+    """A backend's library. Every call to it must go through `ask`."""
+
+    def __init__(self, library: Library, lane: ActorLane, cache: Cache) -> None:
+        self.library = library
+        self.id: str = library.schemes[0]
+        self.name = library.name
+        self._lane = lane
+        self._cache = cache
+        self._calls: dict[Hashable, _Call] = {}  # Waiting or running.
+        self._waiting: OrderedDict[Hashable, _Call] = OrderedDict()
+        self._worker: asyncio.Task[None] | None = None
+
+    def can(self, *methods: str) -> bool:
+        """Whether the backend has at least one of these methods of its own."""
+        return not self.library.methods.isdisjoint(methods)
+
+    async def ask[T: Sized](
+        self, key: Hashable, send: Callable[[], MopidyFuture[T]]
+    ) -> T:
+        """The cached answer, or that of one call that all who ask share.
+
+        `send` must give something that has a length and is falsy when empty.
+        Waits without a limit, so the caller needs one of its own.
+        """
+        cached: Any = self._cache.get((self.id, key))
+        if cached is not None:
+            return cached
+        call = self._calls.get(key)
+        if call is None:
+            if len(self._waiting) >= MAX_WAITING:
+                raise SourceOverloaded(self.name)
+            call = self._calls[key] = self._waiting[key] = _Call(send)
+            if self._worker is None:
+                self._worker = asyncio.create_task(self._work())
+        call.callers += 1
+        try:
+            return await asyncio.shield(call.answer)
+        finally:
+            call.callers -= 1
+            # By identity: the key may already belong to a newer call.
+            if not call.callers and self._waiting.get(key) is call:
+                del self._calls[key], self._waiting[key]
+
+    async def _work(self) -> None:
+        try:
+            while self._waiting:
+                with suppress(Exception):  # The call itself will say what is wrong.
+                    await self._lane.call(
+                        lambda: let_others_finish(self.library.backend), None
+                    )
+                if self._waiting:  # Its callers may have left meanwhile.
+                    await self._run(*self._waiting.popitem(last=False))
+        finally:
+            self._worker = None
+
+    async def _run(self, key: Hashable, call: _Call) -> None:
+        try:
+            answer = await self._lane.call(call.send, None)
+        except Exception as error:
+            call.answer.set_exception(error)
+            call.answer.exception()  # Perhaps nobody waits for it any more.
+        else:
+            call.answer.set_result(answer)
+            if answer:
+                with suppress(ValueError):  # Larger than the whole cache.
+                    self._cache[self.id, key] = answer
+        finally:
+            del self._calls[key]
+
+
+class Sources:
+    """The source of each backend that has a library."""
+
+    def __init__(self, *, timer: Callable[[], float] = time.monotonic) -> None:
+        self._cache: Cache = TTLCache(
+            CACHE_SIZE, CACHE_SECONDS, timer=timer, getsizeof=weigh
+        )
+        self._found: list[Source] = []
+        self._describing: list[asyncio.Task[None]] = []
+        self._deadline = 0.0
+
+    def start(self) -> None:
+        """Ask each backend about its library. Call once, on the event loop."""
+        self._deadline = asyncio.get_running_loop().time() + READY_LIMIT
+        for backend in find_backends():
+            lane = ActorLane(backend.actor_ref.actor_class.__name__)
+            describe = partial(describe_library, backend)
+            self._describing.append(asyncio.create_task(self._add(lane, describe)))
+
+    async def _add(
+        self, lane: ActorLane, describe: Callable[[], MopidyFuture[Library | None]]
+    ) -> None:
+        try:
+            library = await lane.call(describe, None)
+        except Exception as error:
+            logger.warning(
+                "Mopidy Coffee: a backend could not say what its library can do: %r",
+                error,
+            )
+            return
+        if library:
+            self._found.append(Source(library, lane, self._cache))
+
+    async def ready(self) -> list[Source]:
+        """The sources, sorted by ID. Soon after the start some may be missing."""
+        if self._describing:
+            left = self._deadline - asyncio.get_running_loop().time()
+            await asyncio.wait(self._describing, timeout=max(left, 0))
+        return sorted(self._found, key=lambda source: source.id)
+
+
+def find_owner(sources: Iterable[Source], uri: str) -> Source | None:
+    scheme = uri.partition(":")[0].lower()
+    return next((s for s in sources if scheme in s.library.schemes), None)
