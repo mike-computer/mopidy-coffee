@@ -1,4 +1,4 @@
-.PHONY: setup check lessons build-web wheel
+.PHONY: setup check lessons build-web wheel layout
 
 setup: ## Install both halves' dependencies and the git hooks
 	uv sync --locked
@@ -13,6 +13,9 @@ lessons: ## Show which checks failed most often, across all worktrees
 
 build-web: ## Compile web/ into src/mopidy_coffee/static/
 	pnpm -C web run build
+
+layout: build-web ## Check the layouts in a real browser, without Mopidy
+	pnpm -C web run layout
 
 wheel: build-web ## Build the wheel via the sdist and directly, and check both
 	rm -rf build dist

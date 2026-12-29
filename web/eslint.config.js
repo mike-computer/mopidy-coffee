@@ -18,7 +18,12 @@ const [, nonInteractiveOptions] =
   ];
 
 export default defineConfig(
-  globalIgnores(["coverage", "playwright-report", "test-results"]),
+  globalIgnores([
+    "coverage",
+    "layout-screenshots",
+    "playwright-report",
+    "test-results",
+  ]),
   js.configs.recommended,
   {
     files: ["**/*.{ts,tsx}"],

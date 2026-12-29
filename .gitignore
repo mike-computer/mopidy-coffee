@@ -45,6 +45,7 @@ __pycache__/
 /web/coverage/
 /web/playwright-report/
 /web/test-results/
+/web/layout-screenshots/
 *.tsbuildinfo
 
 # Port and project name of this worktree's dev Mopidy

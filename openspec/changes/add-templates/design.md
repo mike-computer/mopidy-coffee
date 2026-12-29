@@ -297,7 +297,15 @@ Each screen (template, size, view) is loaded once; the test then pushes one odd 
 | Vietnamese font | After `document.fonts.load(font, letters)`, each letter is in the `unicodeRange` of a loaded face of the template's font |
 | Reduced motion | No entry of `document.getAnimations()` runs longer than 10 ms after a track change and after opening the queue |
 
-Screenshots of ten chosen odd tracks per screen are saved as a CI artifact for review and are not compared. Later changes add their own contract test file with `describeTemplates` and their own spec file in `web/layout/`; existing checks look at all boxes and so cover new controls. `add-covers` adds the odd covers to `odd-music.ts`, `add-playlists` the playlist names, and `add-search-ui` odd results.
+Refinements made while writing the checks (`web/layout/checks.ts`):
+
+- "Boxes of different fixed layers are compared too" is an option of the check, a selector for the player's parts: `layoutProblems(page, { acrossLayers })`.
+- A modal dialog is checked on its own; the page behind it is out of reach.
+- What is scrolled out of sight in a list is compared only with the other contents of that list.
+- "The next fixed part" of "Two entries" is what would take a tap: an empty `notice` with `pointer-events: none` does not count.
+- "Accents" loads the concepts' font files, which are the files of the packages (decision 11), and needs the classes to win over the test page's reset, as they do in the app.
+
+Screenshots of ten chosen odd tracks per screen are written to `web/layout-screenshots/`, saved as a CI artifact for review and are not compared. Later changes add their own contract test file with `describeTemplates` and their own spec file in `web/layout/`; existing checks look at all boxes and so cover new controls. `add-covers` adds the odd covers to `odd-music.ts`, `add-playlists` the playlist names, and `add-search-ui` odd results.
 
 ### 9. Text of music
 

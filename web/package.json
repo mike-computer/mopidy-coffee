@@ -10,7 +10,8 @@
     "dev": "vite",
     "build": "tsc --build && vite build",
     "format": "prettier --write .",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "layout": "playwright test --config playwright.layout.config.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

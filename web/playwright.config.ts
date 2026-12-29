@@ -1,14 +1,7 @@
-import { existsSync } from "node:fs";
-
 import { defineConfig, devices } from "@playwright/test";
 
+import { launchOptions } from "./chromium.ts";
 import { devMopidyUrl } from "./dev-mopidy.ts";
-
-// Prefer the system browser, so nothing has to be downloaded.
-const systemChromium = "/usr/bin/chromium";
-const launchOptions = existsSync(systemChromium)
-  ? { executablePath: systemChromium }
-  : {};
 
 export default defineConfig({
   testDir: "e2e",
