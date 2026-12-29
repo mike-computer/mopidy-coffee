@@ -11,6 +11,7 @@ Status values: `todo`, `spec`, `approved`, `impl`, `review`, `merged`, `blocked`
 | Change | Scope | Status |
 | --- | --- | --- |
 | `bootstrap` | Extension and `web/` scaffolding, `make check`, git hooks, CI, wheel content check, Claude format and Stop hooks. Dev Mopidy with test tones and YouTube, runnable per git worktree on its own port so parallel agents do not collide | todo |
+| `add-quality-standards` | Written standards in `.claude/rules/`, lint and test tools that enforce them at medium strictness, and automatic recording of mistakes | impl |
 | `add-app-foundation` | Worker-thread bridge to Mopidy, server push of state with reconnect, and the shared frontend core: state, actions and hooks with no visual design | todo |
 | `add-templates` | Template registry, lazy loading, switcher, choice remembered per device, default from `mopidy.conf` (`pour`). Shells for the first two templates, **Pour** and **Line**. Contract test suite that every template must pass. Covers served through the extension so the browser can read their pixels, with contrast-checked palettes derived from them and a design for missing covers | todo |
 

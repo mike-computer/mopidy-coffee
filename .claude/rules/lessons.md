@@ -1,0 +1,22 @@
+# Lessons
+
+Mistakes already made in this repo. Loaded in every session and by every subagent, so keep it short: at most 30 entries of one or two lines.
+
+**When to add one:** a reviewer, CI, a hook or the user caught a mistake that another agent could repeat. Not for typos or one-off slips.
+
+**How:**
+1. First try to make a tool catch it: a lint rule, a test, or a check script. If one does, the check is the record, and no entry is needed.
+2. Otherwise add `- **<what to do>.** <what went wrong, and why>` under the right heading, in the same PR as the fix.
+3. Merge with an existing entry when possible. Remove entries that a tool now enforces or that no longer apply.
+
+## Working in this sandbox
+
+- **Kill only processes you started, by PID.** Two agents ran a broad `pkill chromium` and broke each other's screenshots.
+- **Give each headless browser its own `--user-data-dir` and debugging port.** Agents sharing a port captured each other's pages.
+
+## Repository
+
+- **Ship the license file with every font or vendored asset.** Three font folders almost reached the public repo without their OFL text.
+
+## Code
+
