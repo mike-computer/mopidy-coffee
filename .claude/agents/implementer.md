@@ -1,7 +1,7 @@
 ---
 name: implementer
 description: Implements an approved OpenSpec change test-first in an isolated worktree, runs the full gate plus a real-Mopidy smoke test, and opens the PR. Also applies review fixes on an existing change branch.
-model: opus
+model: sonnet
 effort: medium
 isolation: worktree
 tools: Read, Grep, Glob, Bash, Write, Edit
