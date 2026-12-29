@@ -4,7 +4,7 @@ Owned by the lead session (see "Multi-agent workflow" in `CLAUDE.md`). It is the
 
 **Feature list confirmed by the user on 2026-12-29.** Features change only when the user says so.
 
-Status values: `todo`, `spec`, `approved`, `impl`, `review`, `merged`, `blocked` (see Open questions).
+Status values: `todo`, `spec`, `approved`, `impl`, `review`, `merged`, `on hold`, `blocked` (see Open questions).
 
 ## Wave 1: foundation (sequential)
 
@@ -96,13 +96,15 @@ These pages use one shared layout that takes each template's colours and type.
 | End-to-end suite | Playwright against the dev Mopidy, including several sessions searching at once | todo |
 | Release | README with screenshots, changelog, PyPI publishing from CI | todo |
 
-## Wave 5: more templates (after 0.1.0, one change each)
+## On hold: more templates
+
+The user wants only Pour and Line for now. Do not start any of these, not even a spec, until the user asks.
 
 | Change | Scope | Status |
 | --- | --- | --- |
-| `add-template-sleeves` | Sleeves | todo |
-| `add-template-order-rail` | Order rail | todo |
-| `add-template-deck` | Deck, including dithered covers | todo |
+| `add-template-sleeves` | Sleeves | on hold |
+| `add-template-order-rail` | Order rail | on hold |
+| `add-template-deck` | Deck, including dithered covers | on hold |
 
 ## Not planned
 
