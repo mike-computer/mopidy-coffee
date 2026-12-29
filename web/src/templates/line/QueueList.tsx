@@ -50,14 +50,15 @@ export function QueueList() {
         <div className="line-list">
           {groupQueue(queue, current, random).map(({ id, title, rows }) => {
             const first = index.get(rows[0]!.entry.tlid)!;
+            // Shown where it parts the current entry from those above it.
+            const shown = id === "now" && first > 0;
             return (
               <section key={id} aria-labelledby={`line-group-${id}`}>
                 <h3
                   id={`line-group-${id}`}
-                  className="line-group"
-                  data-group={id}
+                  className={shown ? "line-group" : "sr-only"}
                 >
-                  {id === "now" && first > 0 && (
+                  {shown && (
                     <Through before={lines[first - 1]!} line={lines[first]!} />
                   )}
                   {title}

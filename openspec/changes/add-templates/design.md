@@ -192,7 +192,7 @@ Refinements made while building Pour:
 | --- | --- | --- | --- |
 | Sign | At the top in the colour of the source; scrolls away with the page | Same, 150 px high | Fixed at the top, 324 px: columns `minmax(0, 1fr) 340px`, gap 40, padding 32 |
 | `name` (bar) | 44 px: logo, "Mopidy Coffee" (`h1`), "Change look" at the right | Same | 48 px, with `notice` and `search` at the right |
-| `song` | Title box 106 px. Below it drawing 76 px beside the artists (20/29 px, two lines; 27 px showed the accents of the hidden third line) and one line with badge and album (15/21 px) | One row of 76 px: drawing 76, title box `1.4fr`, by-line `1fr` (artists in one line) | Drawing 180 px; right of it title box 136 px and one row with artists 26/36 px, badge and album 18/25 px |
+| `song` | Title box 106 px. Below it drawing 76 px beside the artists (20/29 px, two lines; 27 px showed the accents of the hidden third line) and one line with badge and album (15/21 px) | One row of 76 px: drawing 76, title box `1.4fr` (every size in two lines), by-line `1fr` (artists in one line) | Drawing 180 px; right of it title box 136 px and one row with artists 26/36 px, badge and album 18/25 px |
 | Dock | Fixed at the bottom, 172 px: `progress` 44, `transport` 176 x 60 beside `search` 119 x 52, `volume` 44 | **One row, 75 px:** `transport` 176 x 60, `progress`, `volume` 160 x 44, `search` 52 x 52 with an icon only | None. In the sign's right column `transport` 340 x 92 and `volume` 340 x 44; `progress` below both columns, 44 high |
 | `notice` | A black strip 8 px above the dock, left and right 12, 48 px high | Same | In the bar, 48 px high, between name and search (`minmax(0, 420px)`) |
 | `search` on desktop | | | At the right of the bar, 48 px high, 440 px wide, below 1200 px wide 280 px |
@@ -319,6 +319,12 @@ Added while building the checks of the templates:
 - A shortened box under 2.5 em wide fails as "shortened to a sliver": a flex row squeezed a by-line's album to one cut letter with no ellipsis. Pour's by-line is therefore a grid of `minmax(0, max-content)` columns, which keeps the shorter text whole.
 - "Contrast": axe orders boxes by `z-index` and cannot judge text next to a `::before`, half scrolled away, or with page boxes behind a modal dialog. So contours are real `aria-hidden` elements, and the dialogs are checked on a 1200 px high screen with the page behind them hidden.
 - "Stays": no control sends a command before `add-playback`, so the browser test makes the plate of a failed command from the classes of the app's own message plate. `add-playback` should let a real command fail instead.
+
+Added while running them for Line:
+
+- "Contrast": an element with `display: contents` must not keep `position: fixed` or a `z-index` (Line's dock on desktop), because axe reads them and then misjudges what lies on what.
+- A clamped box lower than the lines it is to show fails as "cut through its lines": the low sign showed a third line of a size `s` title cut in half. Line therefore clamps every title to two lines in landscape.
+- "Two entries" holds for Line only because its "Playing now" heading (28 px) is shown just where played entries stand above it; the room of decision 5 did not count headings.
 
 Screenshots of ten chosen odd tracks per screen are written to `web/layout-screenshots/`, saved as a CI artifact for review and are not compared. Later changes add their own contract test file with `describeTemplates` and their own spec file in `web/layout/`; existing checks look at all boxes and so cover new controls. `add-covers` adds the odd covers to `odd-music.ts`, `add-playlists` the playlist names, and `add-search-ui` odd results.
 

@@ -26,8 +26,17 @@ import {
 } from "./checks.ts";
 import { installPlayer, push } from "./player.ts";
 
-/** Line joins in task 5.3. The value is the family of the look's own font. */
-const looks = { pour: "Commissioner Variable" };
+const looks = {
+  pour: {
+    family: "Commissioner Variable",
+    /** From this width on, with 560 px of height, it is the desktop layout. */
+    desktop: 1200,
+    /** On small screens the queue is a sheet with a link and a close button. */
+    sheet: true,
+  },
+  line: { family: "Geologica Variable", desktop: 900, sheet: false },
+};
+type Look = keyof typeof looks;
 
 /** The player's parts, which lie in different fixed layers. */
 const PLAYER = "[data-player]";
@@ -85,7 +94,7 @@ async function send(page: Page, message: unknown): Promise<void> {
   await drawn(page);
 }
 
-async function open(page: Page, look: string, hash = ""): Promise<void> {
+async function open(page: Page, look: Look, hash = ""): Promise<void> {
   await page.addInitScript((id) => {
     localStorage.setItem("mopidy-coffee.template", id);
   }, look);
@@ -95,9 +104,9 @@ async function open(page: Page, look: string, hash = ""): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
-const isDesktop = (page: Page) => {
+const isDesktop = (page: Page, look: Look) => {
   const { width, height } = page.viewportSize()!;
-  return width >= 1200 && height >= 560;
+  return width >= looks[look].desktop && height >= 560;
 };
 
 const queueHeading = (page: Page) =>
@@ -161,6 +170,46 @@ async function expectAtCurrent(page: Page, tlid: number): Promise<void> {
   }
 }
 
+const visit = (page: Page, hash: string) =>
+  page.evaluate((to) => {
+    window.location.hash = to;
+  }, hash);
+
+/** As a user does it: by the link of a sheet, else by the queue's address. */
+async function openQueue(page: Page, look: Look): Promise<void> {
+  if (looks[look].sheet) await queueLink(page).click();
+  else await visit(page, "#/queue");
+  await expect(queueHeading(page)).toBeFocused();
+}
+
+async function leaveQueue(page: Page, look: Look): Promise<void> {
+  if (looks[look].sheet) await closeQueue(page).click();
+  else await visit(page, "#/");
+}
+
+/** Where Tab goes, as the part of the page that has the focus. */
+async function tabbed(page: Page): Promise<string[]> {
+  const places = new Set<string>();
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Tab");
+    places.add(
+      await page.evaluate(() => {
+        const { activeElement } = document;
+        if (!activeElement || activeElement === document.body) return "";
+        return (
+          activeElement
+            .closest("[data-tlid], [aria-labelledby]:not(li), [data-slot]")
+            ?.getAttribute("data-slot") ??
+          (activeElement.closest("[data-tlid]") ? "entry" : null) ??
+          (activeElement.closest("[aria-labelledby]") ? "queue" : "slab")
+        );
+      }),
+    );
+  }
+  places.delete("");
+  return [...places].sort();
+}
+
 const failures = (page: Page) => layoutProblems(page, { acrossLayers: PLAYER });
 
 /**
@@ -189,13 +238,14 @@ async function showFailedCommand(page: Page): Promise<void> {
   );
 }
 
-for (const [look, family] of Object.entries(looks)) {
+for (const look of Object.keys(looks) as Look[]) {
+  const { family, sheet } = looks[look];
   test(
     `${look}: no odd track breaks a layout`,
     { tag: "@edge" },
     async ({ page }, { project }) => {
       test.slow();
-      const views = isDesktop(page) ? [""] : ["", "#/queue"];
+      const views = isDesktop(page, look) ? [""] : ["", "#/queue"];
       for (const view of views) {
         await open(page, look, view);
         for (const [name, track] of Object.entries(oddTracks)) {
@@ -223,7 +273,7 @@ for (const [look, family] of Object.entries(looks)) {
 
   test(`${look}: no odd queue breaks a layout`, async ({ page }) => {
     test.slow();
-    const views = isDesktop(page) ? [""] : ["", "#/queue"];
+    const views = isDesktop(page, look) ? [""] : ["", "#/queue"];
     for (const view of views) {
       await open(page, look, view);
       for (const [name, queue] of Object.entries(oddQueues)) {
@@ -257,7 +307,7 @@ for (const [look, family] of Object.entries(looks)) {
     await open(page, look, "#/queue");
     await at(50);
     await expectAtCurrent(page, 51);
-    if (!isDesktop(page)) await expect(queueHeading(page)).toBeFocused();
+    if (!isDesktop(page, look)) await expect(queueHeading(page)).toBeFocused();
 
     // Where the user has scrolled to, the list stays.
     await scrollQueueToStart(page);
@@ -266,18 +316,19 @@ for (const [look, family] of Object.entries(looks)) {
     await send(page, playing(queue[51]!, queue.slice(1)));
     expect(await queueScroll(page)).toBe(read);
 
-    if (isDesktop(page)) return;
+    if (isDesktop(page, look)) return;
     // Every opening starts at the current song again.
-    await closeQueue(page).click();
-    await queueLink(page).click();
-    await expect(queueHeading(page)).toBeFocused();
+    await leaveQueue(page, look);
+    // Elsewhere, or focusing the heading again would not try to scroll to it.
+    await page.locator(":focus").blur();
+    await openQueue(page, look);
     await expectAtCurrent(page, 52);
   });
 
   test(`${look}: changing the track does not move the controls`, async ({
     page,
   }) => {
-    const views = isDesktop(page) ? [""] : ["", "#/queue"];
+    const views = isDesktop(page, look) ? [""] : ["", "#/queue"];
     for (const view of views) {
       await open(page, look, view);
       await send(page, playing(oddTracks["a plain song"]!));
@@ -295,7 +346,7 @@ for (const [look, family] of Object.entries(looks)) {
   });
 
   test(`${look}: a message does not move the controls`, async ({ page }) => {
-    const views = isDesktop(page) ? [""] : ["", "#/queue"];
+    const views = isDesktop(page, look) ? [""] : ["", "#/queue"];
     const track = oddTracks["a plain song"]!;
     for (const view of views) {
       await open(page, look, view);
@@ -351,8 +402,7 @@ for (const [look, family] of Object.entries(looks)) {
     expect.soft(await tapProblems(page), "looks").toEqual([]);
     await page.getByRole("button", { name: "Close" }).last().click();
 
-    await queueLink(page).click();
-    await expect(queueHeading(page)).toBeVisible();
+    await openQueue(page, look);
     expect.soft(await tapProblems(page), "queue").toEqual([]);
 
     await showFailedCommand(page);
@@ -363,12 +413,12 @@ for (const [look, family] of Object.entries(looks)) {
     page,
   }) => {
     test.slow();
-    await open(page, look, isDesktop(page) ? "" : "#/queue");
+    await open(page, look, isDesktop(page, look) ? "" : "#/queue");
     let shortened = 0;
     for (const [name, track] of Object.entries(oddTracks)) {
       // The current entry and another one, both of this track.
       await send(page, playing(track, [track, { ...track, tlid: 1000 }]));
-      const views = isDesktop(page) ? [""] : ["", "#/queue"];
+      const views = isDesktop(page, look) ? [""] : ["", "#/queue"];
       for (const view of views) {
         await page.evaluate((hash) => {
           window.location.hash = hash;
@@ -409,8 +459,12 @@ for (const [look, family] of Object.entries(looks)) {
   test(`${look}: every colour scheme has enough contrast`, async ({ page }) => {
     test.slow();
     await open(page, look);
+    const sources = ["local", "spotify", "youtube", "soundcloud"];
     const tracks = Array.from({ length: 40 }, (_, i) =>
-      entry(i + 1, { album: `Album ${String(i)}` }),
+      entry(i + 1, {
+        album: `Album ${String(i)}`,
+        uri: `${sources[i] ?? `source${String(i)}`}:${String(i)}`,
+      }),
     );
     const seen = new Set<string>();
     const themeColour = page.locator('meta[name="theme-color"]');
@@ -447,11 +501,10 @@ for (const [look, family] of Object.entries(looks)) {
       await checkDialog("song details");
       await page.getByRole("button", { name: "Change look" }).click();
       await checkDialog("looks");
-      if (!isDesktop(page)) {
-        await queueLink(page).click();
-        await expect(queueHeading(page)).toBeFocused();
+      if (!isDesktop(page, look)) {
+        await openQueue(page, look);
         await check("queue");
-        await closeQueue(page).click();
+        await leaveQueue(page, look);
       }
     }
     expect(seen.size).toBe(8);
@@ -513,8 +566,8 @@ for (const [look, family] of Object.entries(looks)) {
     await push(page, playing(entry(2, { album: "Two" })));
     expect(await longAnimations(page)).toEqual([]);
 
-    if (isDesktop(page)) return;
-    await queueLink(page).click();
+    if (isDesktop(page, look)) return;
+    await openQueue(page, look);
     expect(await longAnimations(page)).toEqual([]);
   });
 
@@ -522,40 +575,16 @@ for (const [look, family] of Object.entries(looks)) {
     test(`${look}: opening and closing the queue moves the focus, motion: ${reducedMotion}`, async ({
       page,
     }) => {
-      test.skip(isDesktop(page), "the queue is always open");
+      test.skip(!sheet || isDesktop(page, look), "only where it is a sheet");
       await page.emulateMedia({ reducedMotion });
       await open(page, look);
       await send(page, playing(entry(1), [entry(1), entry(2)]));
-      /** Where Tab goes, as the part of the page that has the focus. */
-      const tabbed = async () => {
-        const places = new Set<string>();
-        for (let i = 0; i < 12; i++) {
-          await page.keyboard.press("Tab");
-          places.add(
-            await page.evaluate(() => {
-              const { activeElement } = document;
-              if (!activeElement || activeElement === document.body) return "";
-              return (
-                activeElement
-                  .closest(
-                    "[data-tlid], [aria-labelledby]:not(li), [data-slot]",
-                  )
-                  ?.getAttribute("data-slot") ??
-                (activeElement.closest("[data-tlid]") ? "entry" : null) ??
-                (activeElement.closest("[aria-labelledby]") ? "queue" : "slab")
-              );
-            }),
-          );
-        }
-        places.delete("");
-        return [...places].sort();
-      };
-      expect(await tabbed()).toEqual(["name", "slab", "song"]);
+      expect(await tabbed(page)).toEqual(["name", "slab", "song"]);
 
       await queueLink(page).focus();
       await page.keyboard.press("Enter");
       await expect(queueHeading(page)).toBeFocused();
-      expect(await tabbed()).toEqual(["entry", "queue", "song"]);
+      expect(await tabbed(page)).toEqual(["entry", "queue", "song"]);
 
       await closeQueue(page).focus();
       await page.keyboard.press("Enter");
@@ -563,10 +592,27 @@ for (const [look, family] of Object.entries(looks)) {
     });
   }
 
+  test(`${look}: going to the queue's address moves the focus to it`, async ({
+    page,
+  }) => {
+    test.skip(sheet, "a sheet has a test of its own");
+    await open(page, look);
+    await send(page, playing(entry(1), [entry(1), entry(2)]));
+    // Nothing is hidden: the whole page is one, at every address.
+    expect(await tabbed(page)).toEqual(["entry", "name", "song"]);
+
+    await openQueue(page, look);
+    await page.keyboard.press("Tab");
+    await expect(page.locator('[data-tlid="1"] button')).toBeFocused();
+  });
+
   test(`${look}: a queue that is always open works at every address`, async ({
     page,
   }) => {
-    test.skip(!isDesktop(page), "only where the queue is always shown");
+    test.skip(
+      sheet && !isDesktop(page, look),
+      "only where the queue is always shown",
+    );
     await open(page, look);
     await send(page, playing(entry(1), [entry(1), entry(2)]));
     for (const hash of ["#/", "#/queue"]) {
@@ -586,7 +632,7 @@ for (const [look, family] of Object.entries(looks)) {
   });
 
   test(`${look}: the back button closes the queue`, async ({ page }) => {
-    test.skip(isDesktop(page), "the queue is always open");
+    test.skip(!sheet || isDesktop(page, look), "the queue is always shown");
     await open(page, look);
     await queueLink(page).click();
     await expect(queueHeading(page)).toBeVisible();
@@ -600,7 +646,7 @@ for (const [look, family] of Object.entries(looks)) {
   test(`${look}: closing the queue leaves no extra history`, async ({
     page,
   }) => {
-    test.skip(isDesktop(page), "the queue is always open");
+    test.skip(!sheet || isDesktop(page, look), "the queue is always shown");
     await open(page, look);
     await queueLink(page).click();
     await closeQueue(page).click();
@@ -613,7 +659,7 @@ for (const [look, family] of Object.entries(looks)) {
   });
 
   test(`${look}: the queue can be opened by its address`, async ({ page }) => {
-    test.skip(isDesktop(page), "the queue is always open");
+    test.skip(!sheet || isDesktop(page, look), "the queue is always shown");
     await open(page, look, "#/queue");
     await expect(queueHeading(page)).toBeVisible();
 
@@ -623,3 +669,48 @@ for (const [look, family] of Object.entries(looks)) {
     await expect(queueLink(page)).toBeVisible();
   });
 }
+
+// Needs both looks: the control that opened the dialog is replaced.
+test("the dialog works with the keyboard", async ({ page }) => {
+  await open(page, "pour");
+  await send(page, playing(entry(1), [entry(1)]));
+  await page.getByRole("button", { name: "Change look" }).focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog");
+  const line = dialog.getByRole("button", { name: /^Line/ });
+  for (let i = 0; i < 4; i++) {
+    if (await line.evaluate((button) => button === document.activeElement)) {
+      break;
+    }
+    await page.keyboard.press("Tab");
+  }
+  await expect(line).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(line).toHaveAttribute("aria-current", "true");
+
+  await page.keyboard.press("Escape");
+
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.line [data-opens="templates"]')).toBeFocused();
+});
+
+// A margin once moved each row's piece down and left gaps in the line.
+test("line: every row's piece of the route fills its row", async ({ page }) => {
+  await open(page, "line", "#/queue");
+  const queue = Array.from({ length: 6 }, (_, i) =>
+    entry(i + 1, { uri: `${i % 2 ? "local" : "spotify"}:${String(i)}` }),
+  );
+  await send(page, playing(queue[2]!, queue));
+
+  const gaps = await page.evaluate(() =>
+    [...document.querySelectorAll("[data-tlid]")].flatMap((row) => {
+      const outer = row.getBoundingClientRect();
+      const route = row.querySelector(".line-route")!.getBoundingClientRect();
+      return Math.abs(route.top - outer.top) > 0.5 ||
+        Math.abs(route.bottom - outer.bottom) > 0.5
+        ? [row.getAttribute("data-tlid")]
+        : [];
+    }),
+  );
+  expect(gaps).toEqual([]);
+});

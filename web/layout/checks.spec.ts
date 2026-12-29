@@ -199,6 +199,17 @@ test("a line clamp shortens deliberately", async ({ page }) => {
   expect(await layoutProblems(page)).toEqual([]);
 });
 
+test("a line clamp in a box too low for its lines", async ({ page }) => {
+  const title = (height: string) =>
+    `<div style="display: flex; flex-direction: column; height: ${height}"><p style="min-height: 0; width: 100px; line-height: 20px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden">A title that is far too long for three lines of it, so it is shortened</p></div>`;
+
+  await open(page, title("60px"));
+  expect(await layoutProblems(page)).toEqual([]);
+
+  await open(page, title("50px"));
+  expect(await layoutProblems(page)).toEqual(has("cut through its lines"));
+});
+
 test("a text shortened to a sliver", async ({ page }) => {
   const line = (width: string) =>
     `<p style="width: ${width}; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">Charity Album</p>`;

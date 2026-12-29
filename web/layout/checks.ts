@@ -143,6 +143,20 @@ function findLayoutProblems(acrossLayers: string): string[] {
       const own = node.getBoundingClientRect();
       if (scrolls(style)) break;
       if (shortens(style)) {
+        // A squeezed box cuts through the lines that it was to show.
+        const clamp = Number(style.getPropertyValue("-webkit-line-clamp"));
+        if (clamp) {
+          const lineHeight = parseFloat(style.lineHeight);
+          const padding =
+            parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+          const lines = Math.min(
+            clamp,
+            Math.round((node.scrollHeight - padding) / lineHeight),
+          );
+          if (node.clientHeight - padding < lines * lineHeight - 2) {
+            problems.add(`cut through its lines: ${name(element)}`);
+          }
+        }
         // Too narrow for a letter and an ellipsis, it says nothing.
         if (
           node.scrollWidth > node.clientWidth + 1 &&
