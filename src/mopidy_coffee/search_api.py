@@ -1,0 +1,173 @@
+"""`<path>/api/search`: one request asks every source, and answers as a stream.
+
+The first line lists the sources, then each source has one line as soon as it has
+answered, and the last line says that nothing more will come.
+"""
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+from functools import partial
+from http import HTTPStatus
+from typing import Any
+
+from tornado.iostream import StreamClosedError
+
+from .api import ApiError, StreamHandler
+from .links import is_web_address, to_uri
+from .results import Answer, fold, make_rows, make_search_rows
+from .search import Question, can_open_uri, clean
+from .sources import Source, Sources, find_owner
+from .state import Json, encode
+
+logger = logging.getLogger(__name__)
+
+ANSWER_LIMIT = 20.0  # For each source, waiting for its turn included.
+MAX_SESSION = 64
+MAX_TEXT = 2000
+
+
+async def answer(
+    source: Source,
+    ask: Callable[[Question], Awaitable[None]],
+    render: Callable[[Answer], Json],
+) -> Json:
+    """The final message of one source."""
+    question = Question(source)
+    limit = asyncio.timeout(ANSWER_LIMIT)
+    status = "done"
+    try:
+        async with limit:
+            await ask(question)
+    except Exception as error:
+        # A backend may raise TimeoutError itself.
+        status = "timed_out" if limit.expired() else "failed"
+        if status == "failed":
+            logger.warning("Mopidy Coffee: %s could not answer: %r", source.name, error)
+    rows = await asyncio.to_thread(render, question.found)
+    return {"type": "source", "id": source.id, "status": status, **rows}
+
+
+class Request:
+    """A stream that is being answered."""
+
+    def __init__(self) -> None:
+        self.tasks: list[asyncio.Task[Json]] = []
+        self.stopped: asyncio.Future[None] = asyncio.Future()
+
+    def stop(self) -> None:
+        """Send nothing more, and drop what has not reached a backend."""
+        if not self.stopped.done():
+            self.stopped.set_result(None)
+        for task in self.tasks:
+            task.cancel()
+
+
+def invalid(message: str) -> ApiError:
+    return ApiError(HTTPStatus.BAD_REQUEST, "invalid_request", message)
+
+
+def read_text(body: dict[str, Any], field: str, max_length: int = MAX_TEXT) -> str:
+    value = body.get(field)
+    if not isinstance(value, str) or not 0 < len(value) <= max_length:
+        raise invalid(f"{field} must be a text of at most {max_length} characters.")
+    return value
+
+
+class SourceStreamHandler(StreamHandler):
+    """Base class of the requests that ask sources."""
+
+    def initialize(self, *, sources: Sources, allowed_origins: frozenset[str]) -> None:
+        self._allowed_origins = allowed_origins
+        self._sources = sources
+
+    async def stream(
+        self,
+        request: Request,
+        link: bool,
+        listed: list[tuple[Source, bool]],
+        ask: Callable[[Question], Awaitable[None]],
+        render: Callable[[Answer], Json],
+    ) -> None:
+        """Answer for each listed source that supports the question."""
+        self.set_header("Content-Type", "application/x-ndjson")
+        # Otherwise nginx holds lines back until it has more of them.
+        self.set_header("X-Accel-Buffering", "no")
+        described = [
+            {
+                "id": source.id,
+                "name": source.name,
+                "status": "searching" if supported else "not_supported",
+            }
+            for source, supported in listed
+        ]
+        try:
+            await self._send_line({"type": "start", "link": link, "sources": described})
+            if not request.stopped.done():
+                await self._send_answers(request, listed, ask, render)
+        except StreamClosedError:
+            pass  # The client has left, or was too slow.
+        finally:
+            request.stop()
+
+    async def _send_answers(
+        self,
+        request: Request,
+        listed: list[tuple[Source, bool]],
+        ask: Callable[[Question], Awaitable[None]],
+        render: Callable[[Answer], Json],
+    ) -> None:
+        request.tasks = [
+            asyncio.create_task(answer(source, ask, render))
+            for source, supported in listed
+            if supported
+        ]
+        pending = set(request.tasks)
+        while pending and not request.stopped.done():
+            done, _ = await asyncio.wait(
+                {*pending, request.stopped}, return_when=asyncio.FIRST_COMPLETED
+            )
+            for task in pending & done:
+                pending.remove(task)
+                # Stopping cancels the tasks, also while a line is being sent.
+                if not request.stopped.done():
+                    await self._send_line(task.result())
+        if not request.stopped.done():
+            await self._send_line({"type": "end", "reason": "complete"})
+
+    async def _send_line(self, message: Json) -> None:
+        await self.send(encode(message) + "\n")
+
+
+class SearchHandler(SourceStreamHandler):
+    async def post(self) -> None:
+        body = self.read_body()
+        read_text(body, "session", MAX_SESSION)
+        text = read_text(body, "text")
+        cleaned = clean(text)
+        if not fold(cleaned):
+            raise invalid("There is nothing to search for in this text.")
+        sources = await self._sources.ready()
+        wanted = body.get("sources")
+        if wanted is not None:
+            known = [source.id for source in sources]
+            if not isinstance(wanted, list) or any(id not in known for id in wanted):
+                raise invalid("sources must be a list of the IDs of sources.")
+            sources = [source for source in sources if source.id in wanted]
+        # Not the cleaned text: the case of an ID matters.
+        pasted = text.strip()
+        uri = to_uri(pasted)
+        # "" is a link that nobody can open.
+        owner = find_owner(sources, uri) if uri else None
+        # A web address leads nowhere else, also after it was translated. Other
+        # words with a colon, such as "AC:DC", are searched.
+        link = owner is not None or (uri is not None and is_web_address(pasted))
+        if link:
+            listed = [(owner, can_open_uri(owner, uri or ""))] if owner else []
+            ask = partial(Question.open_uri, uri=uri or "")
+            await self.stream(Request(), True, listed, ask, make_rows)
+        else:
+            listed = [(source, source.can("search")) for source in sources]
+            ask = partial(Question.search, text=cleaned)
+            render = partial(make_search_rows, text=cleaned)
+            await self.stream(Request(), False, listed, ask, render)

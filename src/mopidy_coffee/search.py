@@ -9,7 +9,7 @@ from functools import partial
 from mopidy.models import Album, Ref, SearchResult, Track
 from mopidy.types import DistinctField, Query, SearchField, Uri
 
-from .bridge import in_turn
+from .bridge import MopidyFuture, in_turn
 from .results import (
     Answer,
     Names,
@@ -38,6 +38,12 @@ NAMES_PER_FIELD: tuple[tuple[DistinctField, int], ...] = (
 SEARCH_ONLY_ARTISTS = ("youtube:", "yt:")
 # How many of the songs that browsing an artist lists are looked up.
 BROWSED_TRACKS = 25
+
+
+def can_open_uri(source: Source, uri: str) -> bool:
+    if _is_browsed(uri) and source.can("browse"):
+        return True
+    return source.can("lookup", "lookup_many")
 
 
 def _kind(uri: str) -> str:
@@ -93,9 +99,9 @@ class Question:
         self.found = merge(self.found, answer)
 
     async def _browse(self, uri: str, artist: str | None = None) -> None:
-        calls = self._source.library.calls
+        library = self._source.library
         refs = await self._source.ask(
-            ("browse", uri), lambda: calls.browse(Uri(uri)).map(tuple)
+            ("browse", uri), lambda: library.calls.browse(Uri(uri)).map(tuple)
         )
         prefix = f"{artist} - " if artist else ""
         albums = tuple(
@@ -110,10 +116,10 @@ class Question:
             self.found = merge(self.found, from_tracks(found))
 
     async def _lookup(self, uris: tuple[str, ...]) -> tuple[Track, ...]:
-        calls = self._source.library.calls
+        library = self._source.library
         return await self._source.ask(
             ("lookup", uris),
-            lambda: calls.lookup_many([Uri(uri) for uri in uris]).map(
+            lambda: library.calls.lookup_many([Uri(uri) for uri in uris]).map(
                 lambda result: tuple(
                     track for uri in uris for track in result.get(Uri(uri)) or ()
                 )
@@ -160,20 +166,23 @@ class Question:
         )
         if not best:
             return Answer()
-        calls = self._source.library.calls
-        sends = []
-        for field, name in best:
-            query: Query[SearchField] = {field: [name]}
-            sends.append(partial(calls.search, query=query, uris=None, exact=True))
-        return await self._source.ask(
-            ("names", text), lambda: in_turn(sends).map(_join_tracks)
-        )
+        source = self._source
+
+        def send() -> MopidyFuture[Answer]:
+            sends = []
+            for field, name in best:
+                query: Query[SearchField] = {field: [name]}
+                search = source.library.calls.search
+                sends.append(partial(search, query=query, uris=None, exact=True))
+            return in_turn(sends).map(_join_tracks)
+
+        return await source.ask(("names", text), send)
 
     async def _read_names(self, field: DistinctField) -> Names:
-        calls = self._source.library.calls
+        library = self._source.library
         return await self._source.ask(
             ("distinct", field),
-            lambda: calls.get_distinct(field, None).map(from_names),
+            lambda: library.calls.get_distinct(field, None).map(from_names),
         )
 
 

@@ -68,6 +68,48 @@ class EventStream:
         self._socket.close()
 
 
+class LineStream:
+    """A client that posts JSON and reads the answer one line at a time."""
+
+    def __init__(
+        self,
+        port: int,
+        path: str,
+        body: Any,
+        headers: Mapping[str, str] | None = None,
+        receive_buffer: int | None = None,
+    ) -> None:
+        self._socket = socket.socket()
+        self._socket.settimeout(LIMIT)
+        if receive_buffer:
+            self._socket.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, receive_buffer)
+        self._socket.connect(("127.0.0.1", port))
+        self._connection = http.client.HTTPConnection("127.0.0.1", port)
+        self._connection.sock = self._socket
+        page = {
+            "Content-Type": "application/json",
+            "Origin": f"http://127.0.0.1:{port}",
+        }
+        self._connection.request(
+            "POST", path, json.dumps(body), {**page, **(headers or {})}
+        )
+        self.response = self._connection.getresponse()
+
+    def next(self) -> dict[str, Any]:
+        line = self.response.readline()
+        assert line.endswith(b"\n"), f"not a message: {line[:100]!r}"
+        return json.loads(line)
+
+    def rest(self) -> list[dict[str, Any]]:
+        """All further messages, until the server ends the response."""
+        return [json.loads(line) for line in self.response]
+
+    def close(self) -> None:
+        self.response.close()
+        self._connection.close()
+        self._socket.close()
+
+
 class Server(NamedTuple):
     port: int
 
@@ -105,6 +147,20 @@ class Server(NamedTuple):
         self, path: str = "/api/events", receive_buffer: int | None = None
     ) -> Generator[EventStream]:
         stream = EventStream(self.port, path, receive_buffer)
+        try:
+            yield stream
+        finally:
+            stream.close()
+
+    @contextmanager
+    def stream(
+        self,
+        path: str,
+        body: Any,
+        headers: Mapping[str, str] | None = None,
+        receive_buffer: int | None = None,
+    ) -> Generator[LineStream]:
+        stream = LineStream(self.port, path, body, headers, receive_buffer)
         try:
             yield stream
         finally:

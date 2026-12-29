@@ -338,7 +338,7 @@ Sorting is stable, so the source's order decides between equals.
 | Anything else on these hosts, also `/@name`; malformed addresses | `""`. Otherwise Mopidy's stream backend would scan a web page |
 | Other web addresses and URIs | Unchanged |
 
-If a source owns the scheme, only that source is asked. If none does, a web address gets `start` with `"link": true` and no sources, then `end`; anything else is ordinary text ("AC:DC").
+If a source owns the scheme, only that source is asked. If none does, a pasted web address (also one that was translated, such as a `youtu.be` link without mopidy-youtube) gets `start` with `"link": true` and no sources, then `end`; anything else is ordinary text ("AC:DC").
 
 **Pasted addresses.** An address that Mopidy cannot read comes back as a track with nothing but its URI (E16). It is listed with a title made from the address, like any song without metadata. If it is dead, Mopidy marks it as unplayable and goes on to the next song. *Alternative:* hide it. A live stream without tags looks the same and could then never be added.
 

@@ -12,6 +12,8 @@ from .api import EventsHandler, VersionHandler
 from .bridge import ActorLane
 from .frontend import CoffeeFrontend
 from .hub import StateHub
+from .search_api import SearchHandler
+from .sources import Sources
 
 # Built from web/ by `make build-web`; gitignored, but shipped in the wheel.
 STATIC_DIR = Path(__file__).parent / "static"
@@ -50,6 +52,8 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     # In this order, a change is either reported or seen by the first read.
     CoffeeFrontend.notify = partial(io_loop.add_callback, hub.on_core_event)
     io_loop.add_callback(hub.start)
+    sources = Sources()
+    io_loop.add_callback(sources.start)
     checks = {"allowed_origins": frozenset(config["http"]["allowed_origins"])}
     static = {"path": str(STATIC_DIR), "default_filename": "index.html"}
     # Never a catch-all: at "/" it would hide Mopidy and every other web client.
@@ -57,6 +61,11 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
         (absolute_rule(base + r"/(|assets/.*)"), FrontendHandler, static),
         (absolute_rule(base + r"/api/version"), VersionHandler, checks),
         (absolute_rule(base + r"/api/events"), EventsHandler, {"hub": hub, **checks}),
+        (
+            absolute_rule(base + r"/api/search"),
+            SearchHandler,
+            {"sources": sources, **checks},
+        ),
     ]
     if path == "/coffee":
         return routes  # Mopidy itself redirects "/coffee" to "/coffee/".

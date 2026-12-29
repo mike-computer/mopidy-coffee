@@ -1,0 +1,323 @@
+"""Search over HTTP, with Mopidy's web server, a real Core and fake backends."""
+
+from collections.abc import Generator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, cast
+from unittest import mock
+
+import pytest
+from mopidy import backend
+from mopidy.models import SearchResult, Track
+from mopidy.types import Uri
+
+from mopidy_coffee import search_api
+
+from .fakes import FakeMopidy, Gate, running_mopidy
+from .mopidy_http import Server, running_server
+
+SEARCH = "/api/search"
+
+
+class Hits(backend.LibraryProvider):
+    """Finds one track named like the text, and notes what it was asked."""
+
+    calls: list[str]
+
+    def search(self, query: Any, uris: Any = None, exact: bool = False) -> SearchResult:
+        [text] = query["any"]
+        self.calls.append(f"search {text}")
+        return SearchResult(tracks=(Track(uri=Uri("hits:track:1"), name=text),))
+
+    def lookup(self, uri: Uri) -> list[Track]:
+        self.calls.append(f"lookup {uri}")
+        return [Track(uri=uri, name="Looked up")]
+
+
+def hits() -> type[Hits]:
+    return cast(type[Hits], type("Hits", (Hits,), {"calls": []}))
+
+
+class Raising(backend.LibraryProvider):
+    def search(self, query: Any, uris: Any = None, exact: bool = False) -> None:
+        raise RuntimeError("broken")
+
+
+class Nonsense(backend.LibraryProvider):
+    def search(self, query: Any, uris: Any = None, exact: bool = False) -> Any:
+        return ["not a search result"]
+
+
+class LookupOnly(backend.LibraryProvider):
+    def lookup(self, uri: Uri) -> list[Track]:
+        return []
+
+
+@contextmanager
+def serving(
+    tmp_path: Path, **libraries: type[backend.LibraryProvider]
+) -> Generator[tuple[FakeMopidy, Server]]:
+    """Mopidy with the fake backends "fake" and "other", and these libraries."""
+    with (
+        running_mopidy(libraries=libraries) as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        yield mopidy, server
+
+
+def ask(server: Server, text: str, **fields: Any) -> list[dict[str, Any]]:
+    """All messages of a search."""
+    body = {"session": "a", "text": text, **fields}
+    with server.stream(SEARCH, body) as stream:
+        assert stream.response.status == 200
+        return stream.rest()
+
+
+def statuses(messages: list[dict[str, Any]]) -> dict[str, str]:
+    """The last status of each source."""
+    start, *results = messages
+    found = {source["id"]: source["status"] for source in start["sources"]}
+    return found | {m["id"]: m["status"] for m in results if m["type"] == "source"}
+
+
+def results_of(messages: list[dict[str, Any]], source: str) -> dict[str, Any]:
+    [message] = [m for m in messages if m.get("id") == source]
+    return message
+
+
+def test_the_first_message_arrives_before_any_source_has_answered(
+    tmp_path: Path,
+) -> None:
+    with serving(tmp_path, lookup=LookupOnly) as (mopidy, server):
+        mopidy.controls.search_gate.close()
+        with server.stream(SEARCH, {"session": "a", "text": "slow"}) as stream:
+            headers = stream.response.headers
+            start = stream.next()
+
+    assert headers["Content-Type"] == "application/x-ndjson"
+    assert headers["Cache-Control"] == "no-store"
+    assert headers["X-Accel-Buffering"] == "no"
+    assert start == {
+        "type": "start",
+        "link": False,
+        "sources": [
+            {"id": "fake", "name": "fake", "status": "searching"},
+            {"id": "lookup", "name": "lookup", "status": "not_supported"},
+            {"id": "other", "name": "other", "status": "searching"},
+        ],
+    }
+
+
+def test_results_arrive_as_soon_as_their_source_has_answered(tmp_path: Path) -> None:
+    with serving(tmp_path, hits=hits()) as (mopidy, server):
+        mopidy.controls.search_gate.close()
+        with server.stream(SEARCH, {"session": "a", "text": "Slow"}) as stream:
+            stream.next()
+            first = stream.next()
+            mopidy.controls.search_gate.open()
+            others = stream.rest()
+
+    assert first == {
+        "type": "source",
+        "id": "hits",
+        "status": "done",
+        "tracks": [
+            {
+                "uri": "hits:track:1",
+                "title": "slow",
+                "artists": [],
+                "album": None,
+                "lengthMs": None,
+            }
+        ],
+        "artists": [],
+        "albums": [],
+    }
+    assert sorted(m["id"] for m in others[:-1]) == ["fake", "other"]
+
+
+def test_a_source_that_cannot_search_is_reported_as_not_supported(
+    tmp_path: Path,
+) -> None:
+    with serving(tmp_path, lookup=LookupOnly) as (_, server):
+        messages = ask(server, "x")
+
+    assert statuses(messages)["lookup"] == "not_supported"
+    assert "lookup" not in [m.get("id") for m in messages]
+
+
+def test_a_source_that_fails_does_not_affect_the_others(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with serving(tmp_path, raising=Raising, nonsense=Nonsense) as (mopidy, server):
+        ask(server, "x")
+        mopidy.other_backend.actor_ref.stop()
+        messages = ask(server, "y")
+
+    assert statuses(messages) == {
+        "fake": "done",
+        "nonsense": "failed",
+        "other": "failed",
+        "raising": "failed",
+    }
+    assert results_of(messages, "raising")["tracks"] == []
+    assert "Mopidy Coffee: raising could not answer" in caplog.text
+
+
+def test_a_source_that_is_too_slow_is_reported_as_timed_out(tmp_path: Path) -> None:
+    gate = Gate()
+
+    class Stuck(backend.LibraryProvider):
+        def search(
+            self, query: Any, uris: Any = None, exact: bool = False
+        ) -> SearchResult:
+            return SearchResult(tracks=(Track(uri=Uri("stuck:1"), name="mua"),))
+
+        def get_distinct(self, field: Any, query: Any = None) -> set[str]:
+            gate.pass_through()
+            return set()
+
+    with (
+        mock.patch.object(search_api, "ANSWER_LIMIT", 0.2),
+        serving(tmp_path, stuck=Stuck) as (_, server),
+    ):
+        gate.close()
+        try:
+            messages = ask(server, "mua")
+        finally:
+            gate.open()
+
+    stuck = results_of(messages, "stuck")
+    assert stuck["status"] == "timed_out"
+    assert [track["uri"] for track in stuck["tracks"]] == ["stuck:1"]
+
+
+@pytest.mark.parametrize("sources", [None, []])
+def test_a_complete_stream_has_an_end_message(
+    tmp_path: Path, sources: list[str] | None
+) -> None:
+    with serving(tmp_path) as (_, server):
+        messages = ask(server, "x", sources=sources)
+
+    assert messages[-1] == {"type": "end", "reason": "complete"}
+    assert len(messages) == (2 if sources == [] else 4)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"text": "x"},
+        {"session": "", "text": "x"},
+        {"session": "a" * 65, "text": "x"},
+        {"session": 1, "text": "x"},
+        {"session": "a"},
+        {"session": "a", "text": ""},
+        {"session": "a", "text": "x" * 2001},
+        {"session": "a", "text": ["x"]},
+        {"session": "a", "text": "("},
+        {"session": "a", "text": ' " '},
+        {"session": "a", "text": "x", "sources": ["nowhere"]},
+        {"session": "a", "text": "x", "sources": "fake"},
+        {"session": "a", "text": "x", "sources": [1]},
+        {"session": "a", "text": "x", "sources": [["fake"]]},
+    ],
+)
+def test_an_invalid_search_is_rejected(tmp_path: Path, body: dict[str, Any]) -> None:
+    with serving(tmp_path) as (mopidy, server):
+        response = server.post(SEARCH, body)
+
+    assert response.status == 400
+    assert response.json()["code"] == "invalid_request"
+    assert mopidy.controls.searches == []
+
+
+def test_another_website_cannot_search(tmp_path: Path) -> None:
+    with serving(tmp_path) as (mopidy, server):
+        response = server.post(
+            SEARCH, {"session": "a", "text": "x"}, {"Origin": "http://evil.example"}
+        )
+
+    assert response.status == 403
+    assert response.json()["code"] == "forbidden_origin"
+    assert mopidy.controls.searches == []
+
+
+def test_a_repeated_search_is_answered_from_the_cache(tmp_path: Path) -> None:
+    library = hits()
+    with serving(tmp_path, hits=library) as (_, server):
+        first = results_of(ask(server, "x"), "hits")
+        again = results_of(ask(server, "x", session="b"), "hits")
+
+    assert first == again
+    assert library.calls == ["search x"]
+
+
+def test_identical_searches_share_one_call(tmp_path: Path) -> None:
+    with serving(tmp_path) as (mopidy, server):
+        mopidy.controls.search_gate.close()
+        with (
+            server.stream(SEARCH, {"session": "a", "text": "Slow  One"}) as first,
+            server.stream(SEARCH, {"session": "b", "text": "slow one"}) as second,
+        ):
+            first.next()
+            second.next()
+            mopidy.controls.search_gate.open()
+            answers = [first.rest(), second.rest()]
+
+    for messages in answers:
+        assert [m["status"] for m in messages[:-1]] == ["done", "done"]
+    # Once by each of the two backends.
+    assert mopidy.controls.searches == ["slow one", "slow one"]
+
+
+@pytest.mark.parametrize(
+    "uri", ["hits:track:1", "hits:album:1", "hits:playlist:1", " hits:track:1 "]
+)
+def test_a_pasted_uri_is_looked_up_only_in_its_source(tmp_path: Path, uri: str) -> None:
+    library = hits()
+    with serving(tmp_path, hits=library) as (mopidy, server):
+        start, result, end = ask(server, uri)
+
+    assert start["link"] is True
+    assert [source["id"] for source in start["sources"]] == ["hits"]
+    assert [track["title"] for track in result["tracks"]] == ["Looked up"]
+    assert end["reason"] == "complete"
+    assert library.calls == [f"lookup {uri.strip()}"]
+    assert mopidy.controls.searches == []
+
+
+def test_a_web_link_reaches_its_source_as_a_uri(tmp_path: Path) -> None:
+    library = hits()
+    with serving(tmp_path, youtube=library) as (_, server):
+        ask(server, "https://youtu.be/dQw4w9WgXcQ")
+
+    assert library.calls == ["lookup youtube:video:dQw4w9WgXcQ"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "https://youtu.be/dQw4w9WgXcQ",
+        "https://www.youtube.com/@queen",
+        "http://example.org/x.mp3",
+    ],
+)
+def test_a_link_that_no_source_can_open_finds_nothing(
+    tmp_path: Path, text: str
+) -> None:
+    with serving(tmp_path) as (mopidy, server):
+        messages = ask(server, text)
+
+    assert messages == [
+        {"type": "start", "link": True, "sources": []},
+        {"type": "end", "reason": "complete"},
+    ]
+    assert mopidy.controls.searches == []
+
+
+def test_words_with_a_colon_are_searched_in_every_source(tmp_path: Path) -> None:
+    with serving(tmp_path) as (mopidy, server):
+        messages = ask(server, "AC:DC")
+
+    assert messages[0]["link"] is False
+    assert mopidy.controls.searches == ["ac:dc", "ac:dc"]
