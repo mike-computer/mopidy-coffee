@@ -38,7 +38,8 @@ export function useCommand(name: string): CommandState | undefined {
 
 function setCommand(name: string, command: CommandState | undefined): void {
   const commands = { ...store.getState().commands };
+  // Removed first, so that the keys are in the order of the latest change.
+  delete commands[name];
   if (command) commands[name] = command;
-  else delete commands[name];
   store.setState({ commands });
 }

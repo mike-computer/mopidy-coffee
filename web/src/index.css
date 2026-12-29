@@ -1,1 +1,62 @@
 @import "tailwindcss";
+
+/*
+ * The tokens of the dialogs and the shared pages. Each template sets them under
+ * [data-template="<id>"].
+ */
+@theme inline {
+  --color-surface: var(--surface);
+  --color-on-surface: var(--on-surface);
+  --color-muted: var(--muted);
+  --color-wash: var(--wash);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-focus: var(--focus);
+  --font-body: var(--font-body);
+  --radius-look: var(--radius);
+}
+
+/*
+ * The text of music. A box that shortens also cuts, so each makes room for
+ * accents above the line. The line height is a minimum for the text's size,
+ * which any class that sets one overrides.
+ */
+@utility music-line {
+  :where(&) {
+    line-height: 1.35;
+  }
+  padding-top: 0.15em;
+  margin-top: -0.15em;
+}
+
+/* No room below: the accents of the first hidden line would show in it. */
+@utility music-clamp {
+  :where(&) {
+    line-height: 1.43;
+  }
+  padding-top: 0.25em;
+  padding-bottom: 0;
+  margin-top: -0.25em;
+  clip-path: inset(0 0 0.08em);
+}
+
+/* For titles whose size is chosen so that nothing is hidden. */
+@utility music-fit {
+  :where(&) {
+    line-height: 1.2;
+  }
+  padding: 0.25em 0 0.06em;
+  margin: -0.25em 0 -0.06em;
+}
+
+/* "Connecting…" shows only after a moment, so that a normal start is quiet. */
+@utility appear-late {
+  animation: appear-late 0.01ms 0.4s backwards;
+}
+
+@keyframes appear-late {
+  from {
+    visibility: hidden;
+  }
+}

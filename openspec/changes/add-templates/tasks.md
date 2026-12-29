@@ -4,7 +4,7 @@ Start only when `add-app-foundation` is merged. "Design n" means decision n of d
 
 - **Test names** are the scenario names: `test_the_default_look_is_pour` in Python, `"the look changes without a reload"` in TypeScript. Contract and layout tests run once per template, with the template's name in front.
 - Write each test first and see it fail. `make check` passes at the end of every task, `make layout` from task 3.1 on. Never wait with fixed pauses.
-- Reuse `web/src/test/messages.ts` (`entry`, `state`, `snapshot`), `fake-event-source.ts`, `axe.ts`, and the `enter` record of `App.test.tsx`, which brings the store into each status.
+- Reuse `web/src/test/messages.ts` (`entry`, `state`, `snapshot`), `fake-event-source.ts`, `axe.ts`, and `enter.ts` (the `enter` record of the former `App.test.tsx`), which brings the store into each status.
 - Before UI work read `reference/craft-floor.md` of the Impeccable skill, and open `design/concepts/1-pour` and `2-line` in a browser at phone and desktop width.
 
 ## 1. The default look
@@ -27,7 +27,7 @@ Start only when `add-app-foundation` is merged. "Design n" means decision n of d
   - `splitQueue` for a current entry, none, one that left the queue, repeated tracks, and random on; `sameEntry` with one changed field at a time and with equal artists in a new array;
   - `titleSize` at both sides of each limit of design 9, with capitals, wide characters and emoji; `byLine` with and without a stream title and artists;
   - `drawingIndex`: "Tracks of one album get the same drawing", "Different albums get different drawings".
-- [ ] 2.5 The text classes, tokens, dialogs and messages.
+- [x] 2.5 The text classes, tokens, dialogs and messages.
   - `web/src/index.css`: `@utility music-line`, `music-clamp` and `music-fit` with exactly the styles of design 9, and the shared tokens. `shared/MusicText.tsx`.
   - `core/notice.ts` and `shared/Messages.tsx` (design 5, "Messages"). Test in `shared/Messages.test.tsx`: "Each connection problem is said in words", "A failed command is explained until it is dismissed", "A connection problem is shown before a failed command", and the `action` button.
   - `shared/Dialogs.tsx`: look list (design 2) and song details (design 9). Give jsdom a minimal `showModal` and `close` in `src/test/setup.ts`. Test in `shared/Dialogs.test.tsx`: the texts for loading and failure, "The details stay open when the track changes", all fields in full, missing fields left out, nothing rendered for `search`, axe on both.

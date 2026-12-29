@@ -1,9 +1,10 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "./App";
+import { closeDialog } from "./core/dialog";
 import { applyMessage, store, useAppState } from "./core/store";
-import { chooseTemplate, startTemplates } from "./core/template";
+import { startTemplates } from "./core/template";
 import { findAxeViolations } from "./test/axe";
 import { entry, snapshot, state } from "./test/messages";
 
@@ -48,6 +49,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  closeDialog();
   vi.restoreAllMocks();
 });
 
@@ -66,7 +68,10 @@ test("a look that crashes can be replaced", async () => {
   expect(logged).toHaveBeenCalledTimes(1);
   expect(await findAxeViolations(container)).toEqual([]);
 
-  await act(() => chooseTemplate("line"));
+  fireEvent.click(screen.getByRole("button", { name: "Choose another look" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Line/ }));
+  await screen.findByRole("heading", { name: "Black Coffee" });
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
   expect(screen.getByRole("heading").textContent).toBe("Black Coffee");
   expect(screen.getByText("2 queued")).toBeTruthy();

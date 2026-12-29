@@ -220,7 +220,7 @@ The place `notice` holds one plate of up to two lines, 14/19 px, in `--on-surfac
 1. **Connection status**, when it is not `live`: "Connecting…" (visible after 0.4 s, so that a normal start does not flash), "Waiting for Mopidy…", "Mopidy is busy", "Reconnecting…".
 2. **The newest failed command:** `failed` "That did not work. Try again.", `not-done` "Mopidy could not do that.", `uncertain` "No answer from Mopidy. It may still happen." With a 44 px "Dismiss" button.
 
-"Newest" is the last failed key of `commands`. A failure stays until it is dismissed or its command is sent again; while the connection has a problem it waits, because that problem explains it. The text is in one permanent `role="status"` element, the buttons beside it. An optional prop `action` (`{ label, run }`) adds a button for `add-queue`'s Undo.
+"Newest" is the last failed key of `commands`; `runCommand` keeps the keys in the order of their latest change, so that a command that fails again is the newest. A failure stays until it is dismissed or its command is sent again; while the connection has a problem it waits, because that problem explains it. The text is in one permanent `role="status"` element, the buttons beside it. An optional prop `action` (`{ label, run }`) adds a button for `add-queue`'s Undo.
 
 *Alternative:* a second place for failures. At 320 x 568 there is no room for it beside the drawing without covering a control.
 
@@ -301,9 +301,9 @@ Screenshots of ten chosen odd tracks per screen are saved as a CI artifact for r
 
 ### 9. Text of music
 
-`<MusicText text lines className />` renders `dir="auto"`, `text-left`, `wrap-anywhere` and `truncate` (one line) or `line-clamp-<lines>`. `dir="auto"` puts the ellipsis at the reading end of Arabic text, while the block stays aligned with the layout. Line breaks in a title become spaces.
+`<MusicText text lines fit className />` renders `dir="auto"`, `text-left`, `wrap-anywhere` and `truncate` (one line) or `line-clamp-<lines>`, each with its class of the table below (`fit` asks for `music-fit`); without `lines`, as in the song details, nothing is shortened. `dir="auto"` puts the ellipsis at the reading end of Arabic text, while the block stays aligned with the layout. Line breaks in a title become spaces.
 
-**Accents.** A box that shortens also cuts: capital Vietnamese letters stand up to 0.30 em above their line (E10), and in a `line-clamp` box the accents of the first *hidden* line show at the bottom edge. These styles, each an `@utility` in `index.css` so that the class lint knows them, were checked by comparing pixels with the uncut text, in both fonts, at all sizes used here:
+**Accents.** A box that shortens also cuts: capital Vietnamese letters stand up to 0.30 em above their line (E10), and in a `line-clamp` box the accents of the first *hidden* line show at the bottom edge. These styles, each an `@utility` in `index.css` so that the class lint knows them, were checked by comparing pixels with the uncut text, in both fonts, at all sizes used here. Each line height is a default of zero specificity (`:where`), so that the size's own line height wins:
 
 | Class | For | Style |
 | --- | --- | --- |

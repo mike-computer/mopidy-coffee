@@ -3,3 +3,13 @@ import { afterEach } from "vitest";
 
 // Testing Library unmounts by itself only with vitest's globals, which are off.
 afterEach(cleanup);
+
+// jsdom has neither. As in a browser, `close` is announced a moment later.
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+  if (!this.open) return;
+  this.open = false;
+  queueMicrotask(() => this.dispatchEvent(new Event("close")));
+};

@@ -3,7 +3,7 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
 /** Every template. The ids are also in TEMPLATES in `__init__.py`. */
-const templates = [
+export const templates = [
   {
     id: "pour",
     name: "Pour",
