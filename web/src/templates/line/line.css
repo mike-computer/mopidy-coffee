@@ -293,19 +293,76 @@
 
   .line-progress {
     grid-area: progress;
-    display: flex;
+    display: grid;
+    /* Fixed, so that the slider does not move with the digits. */
+    grid-template-columns: 62px minmax(0, 1fr) 62px;
     align-items: center;
-    justify-content: space-between;
+    column-gap: 8px;
     height: 44px;
     font-size: 14px;
     font-weight: 600;
   }
 
+  .line-length {
+    text-align: right;
+  }
+
+  .line-range {
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+  }
+
+  .line-seek {
+    --thumb: 52px;
+  }
+  .line-knob {
+    --thumb: 28px;
+  }
+
   .line-transport {
     grid-area: transport;
+    display: flex;
+    align-items: center;
+    gap: 2px;
     width: 176px;
     height: 60px;
     margin-left: -12px;
+  }
+
+  .line-tb {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    cursor: pointer;
+
+    & .line-glyph {
+      width: 30px;
+      height: 30px;
+    }
+  }
+
+  .line-play {
+    width: 60px;
+    height: 60px;
+    background: #ffffff;
+    color: var(--line-ink);
+
+    & .line-glyph {
+      width: 34px;
+      height: 34px;
+    }
+  }
+
+  .line-glyph {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.6;
   }
 
   .line-search-dock {
@@ -315,7 +372,27 @@
 
   .line-volume {
     grid-area: volume;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 34px;
+    align-items: center;
+    column-gap: 6px;
     height: 44px;
+    margin-left: -6px;
+  }
+
+  .line-mute {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .line-level {
+    font-size: 16px;
+    font-weight: 700;
+    text-align: right;
   }
 
   /* ---------- The queue, part of the page ---------- */
@@ -729,6 +806,24 @@
     .line-transport {
       margin-left: 0;
     }
+    /* The times below: beside the slider, the train could hardly move. */
+    .line-progress {
+      grid-template-columns: 1fr 1fr;
+      grid-template-areas:
+        "slider slider"
+        "elapsed length";
+      grid-template-rows: 44px 18px;
+      height: 62px;
+    }
+    .line-elapsed {
+      grid-area: elapsed;
+    }
+    .line-seek {
+      grid-area: slider;
+    }
+    .line-length {
+      grid-area: length;
+    }
     .line-notice {
       bottom: calc(83px + env(safe-area-inset-bottom));
     }
@@ -894,15 +989,36 @@
     }
     .line-transport {
       align-self: end;
+      justify-content: space-between;
       width: auto;
       height: 92px;
       margin: 0;
+      padding: 0 18px;
+    }
+    .line-tb {
+      width: 64px;
+      height: 64px;
+
+      & .line-glyph {
+        width: 38px;
+        height: 38px;
+      }
+    }
+    .line-play {
+      width: 92px;
+      height: 92px;
+
+      & .line-glyph {
+        width: 50px;
+        height: 50px;
+      }
     }
     .line-volume {
       align-self: center;
       height: 44px;
     }
     .line-progress {
+      grid-template-columns: 92px minmax(0, 1fr) 92px;
       font-size: 20px;
       font-weight: 700;
     }

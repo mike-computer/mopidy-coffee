@@ -1,16 +1,17 @@
-/** Elapsed time and length. Only this part follows the passing time. */
-import { formatTime, usePosition } from "../../core/position";
-import { useAppState } from "../../core/store";
+/** The slider and the times. Only this part follows the passing time. */
+import { useProgress } from "../../core/player";
+import { formatTime } from "../../core/position";
+import { SeekSlider } from "../../shared/Controls";
 
 export function Progress() {
-  const position = usePosition();
-  const length = useAppState(
-    ({ player }) => player?.playback.current?.lengthMs ?? null,
-  );
+  const { position, lengthMs } = useProgress();
   return (
     <div data-slot="progress" className="pour-progress">
-      {position !== null && <span>{formatTime(position)}</span>}
-      {length !== null && <span>{formatTime(length)}</span>}
+      <SeekSlider className="pour-range pour-seek" />
+      <div className="pour-times">
+        <span>{position !== null && formatTime(position)}</span>
+        <span>{lengthMs !== null && formatTime(lengthMs)}</span>
+      </div>
     </div>
   );
 }
