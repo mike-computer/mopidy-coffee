@@ -12,7 +12,19 @@ Status values: `todo`, `spec`, `approved`, `impl`, `review`, `merged`, `blocked`
 | --- | --- | --- |
 | `bootstrap` | Extension and `web/` scaffolding, `make check`, git hooks, CI, wheel content check, Claude format and Stop hooks. Dev Mopidy with test tones and YouTube, runnable per git worktree on its own port so parallel agents do not collide | todo |
 | `add-app-foundation` | Configurable web path (`coffee/path`, default `/`) that leaves other web clients reachable. Worker-thread bridge to Mopidy, server push of state with reconnect, and the shared frontend core: state, actions and hooks with no visual design | spec |
-| `add-templates` | Template registry, lazy loading, switcher, choice remembered per device, default from `mopidy.conf` (`pour`). Shells for the first two templates, **Pour** and **Line**. Contract test suite that every template must pass. Covers served through the extension so the browser can read their pixels, with contrast-checked palettes derived from them and a design for missing covers | todo |
+| `add-templates` | Template registry, lazy loading, switcher, choice remembered per device, default from `mopidy.conf` (`pour`). Shells for the first two templates, **Pour** and **Line**. Contract test suite that every template must pass, including the "Odd music" set below. Covers served through the extension so the browser can read their pixels, with contrast-checked palettes derived from them and a design for missing covers | todo |
+
+### Odd music
+
+A user requirement: unusual tracks and playlists must never break a layout. `add-templates` creates one shared set of fixtures, and every later change that shows music uses and extends it. It covers at least:
+
+- **Titles, artists, albums and playlist names:** one character, very long (200+ characters), very long without spaces (file names, URLs), Vietnamese with stacked diacritics, Chinese, Japanese and Korean, right-to-left, emoji, line breaks and HTML-like text.
+- **Missing data:** no title (only a URI), no artist, no album, no cover, no length; many artists on one track.
+- **Lengths:** a few seconds, over an hour, over ten hours, and live streams without an end.
+- **Covers:** wide video thumbnails, tall, tiny, broken links, almost white and almost black.
+- **Queues and playlists:** empty, one track, the same track several times, 1000+ tracks.
+
+Real-browser tests (Playwright, not jsdom, which has no layout) run every shipped template with this set at 320 and 360 px, phone landscape and desktop width. They check that the page does not scroll sideways, text and controls do not overlap or leave their container, controls stay visible and at least 44 px on touch, and changing track does not move the controls. Shortened text must be readable in full somewhere, also on touch. Screenshots are looked at in review.
 
 ## Wave 2: core features (parallel)
 
