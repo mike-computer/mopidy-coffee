@@ -17,7 +17,7 @@ def test_default_config_is_valid_and_enabled() -> None:
     )
 
     assert errors == {}
-    assert values == {"enabled": True}
+    assert values == {"enabled": True, "path": "/"}
 
 
 def test_setup_registers_the_web_app_under_the_coffee_prefix() -> None:

@@ -38,8 +38,9 @@ The system SHALL accept a path with or without leading and trailing slashes. Eac
 - **THEN** the web client is served at `/party/` in each case
 
 #### Scenario: An invalid path is a configuration error
-- **WHEN** `coffee/path` is `/a b`, `/a%20b`, `/a//b`, `/../x`, `/ä` or empty
+- **WHEN** `coffee/path` is `/a b`, `/a%20b`, `/a//b`, `/../x` or `/ä`
 - **THEN** reading the configuration reports an error for `path` that explains which values are allowed
+- **AND** an empty value is reported as an error that says it must be set
 
 #### Scenario: A path that belongs to Mopidy is a configuration error
 - **WHEN** `coffee/path` is `/mopidy` or `/mopidy/party`
