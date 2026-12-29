@@ -26,7 +26,9 @@ export function QueueLink({
   return (
     <a href="#/queue" ref={link} className="pour-queue-link">
       <QueueIcon />
-      Queue <span className="pour-count">{count}</span>
+      <span className="pour-queue-words">
+        Queue <span className="pour-count">{count}</span>
+      </span>
     </a>
   );
 }

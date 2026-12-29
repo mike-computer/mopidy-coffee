@@ -302,6 +302,26 @@ export function tapProblems(page: Page): Promise<string[]> {
   });
 }
 
+/**
+ * The control that has the focus is in sight: nothing lies on its middle, its
+ * upper or its lower edge (WCAG 2.4.11).
+ */
+export function focusProblems(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const focused = document.activeElement;
+    if (!focused || focused === document.body) return [];
+    const { left, top, width, height, bottom } =
+      focused.getBoundingClientRect();
+    const x = left + width / 2;
+    const covered = [top + 2, top + height / 2, bottom - 2].some(
+      (y) => !focused.contains(document.elementFromPoint(x, y)),
+    );
+    const name =
+      focused.getAttribute("aria-label") ?? focused.textContent.trim();
+    return covered ? [`the focused "${name.slice(0, 40)}" is covered`] : [];
+  });
+}
+
 type Box = { left: number; top: number; width: number; height: number };
 
 /** Where the boxes outside the queue's entries are, to compare with `moved`. */

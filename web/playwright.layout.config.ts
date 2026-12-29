@@ -38,6 +38,8 @@ export default defineConfig({
     screen("desktop", 1280, 800, false),
     edge(screen("wide-landscape", 915, 412)),
     edge(screen("narrow-landscape", 620, 360)),
+    // A phone of 320 x 568 on its side.
+    edge(screen("tiny-landscape", 568, 320)),
     edge(screen("tablet", 900, 700)),
     edge(screen("small-desktop", 1200, 800, false)),
   ],

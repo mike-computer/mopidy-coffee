@@ -124,5 +124,7 @@ export const oddQueues: Record<string, Entry[]> = {
   "one track": [entry(1)],
   "the same track three times": repeat(3, () => entry(1)),
   "every odd track": numbered(all),
+  // Counts of three digits, and below of four: the longest words about a queue.
+  "120 tracks": repeat(120, (index) => all[index % all.length] ?? entry(1)),
   "1000 tracks": repeat(1000, (index) => all[index % all.length] ?? entry(1)),
 };

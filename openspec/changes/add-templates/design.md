@@ -40,9 +40,10 @@ Later changes MUST use these instead of writing their own.
 | --- | --- |
 | `templates.ts` | `loaders: Record<TemplateId, () => Promise<TemplateModule>>`, the only file that imports templates |
 | `core/template.ts` | `templates` (id, name, one-line description), `TemplateId`, `TemplateModule`, `startTemplates(loaders)`, `chooseTemplate(id)`, `useTemplates()` |
-| `core/page.ts` | `usePage(): string` (`""` or `"queue"`), `closePage()`, `useQueueFocus(heading, opener)`, `useShowCurrent(show)` |
+| `core/page.ts` | `usePage(): string` (`""` or `"queue"`), `closePage()`, `useQueueFocus(heading, opener)`, `useShowCurrent(show)`, `showCurrentAgain()` for the click of a link to `#/queue` |
 | `core/dialog.ts` | `openDialog(dialog)`, `closeDialog()`, `useDialog()` with `type Dialog = { kind: "templates" } \| { kind: "song"; entry: Entry; streamTitle: string \| null } \| { kind: "search" }` |
-| `core/queue.ts` | `splitQueue(queue, current, random)` (decision 7) and `sameEntry(a, b)`, which compares every field of `Entry` |
+| `core/queue.ts` | `splitQueue(queue, current, random)` (decision 7), `groupQueue(queue, current, random)` (the groups "Played", "Playing now", "Next" or "In the queue", without empty ones, each row with its state) and `sameEntry(a, b)`, which compares every field of `Entry` |
+| `core/title.ts` | `useTabTitle()`: the current track in the browser's tab |
 | `core/notice.ts` | `useNotice(): string \| null`, the text of the newest failed command; `dismissNotice()` forgets all failed ones |
 | `shared/Dialogs.tsx` | The `<dialog>` with the look list and the song details; ignores `search`. Uses only the shared tokens |
 | `shared/Messages.tsx` | The only content of the place `notice`: connection status or failed command (decision 5) |
@@ -95,7 +96,7 @@ A template is a folder `src/templates/<id>/` whose `index.tsx` has a component w
 | Loading | "Loading…" in the row. The others can still be chosen |
 | Failed | A `role="alert"` line: "Line could not be loaded. Check your connection and choose it again." and a button "Reload the page" |
 
-`chooseTemplate(id)` loads, and only then shows the look, sets `data-template` on `<html>`, and stores the choice. A counter makes sure that only the latest call has an effect. When the dialog closes and the element that opened it is gone, the focus goes to the new `[data-opens="templates"]`.
+`chooseTemplate(id)` loads, and only then shows the look, sets `data-template` on `<html>`, and stores the choice. A counter makes sure that only the latest call has an effect. When the dialog closes and the element that opened it is gone, the focus goes to the new `[data-opens="templates"]`. The song details do the same for their own subject: the row with the same `tlid`, else the queue's heading (`[data-queue-heading]`), with `preventScroll`, so that the page stays where the user reads.
 
 **Storage.** `localStorage["mopidy-coffee.template"]` holds the id. Reading and writing are wrapped, because browsers throw when storage is blocked. An unknown value counts as no choice and is not deleted, so it works again when a later version knows it. The storage belongs to the origin, so two Mopidys remember separately. Other open tabs follow at their next load.
 
@@ -107,7 +108,7 @@ Code is one lazy chunk per template. All CSS is in `index.css`, which imports ea
 
 At start, `startTemplates` takes the remembered id, else the default from the page, else the first template, and loads it. Until then `App` renders nothing, so the only thing that can appear before the look is an empty page. If the load fails, `App` shows a plain page: "Mopidy Coffee could not load completely." and "Reload the page". There is no automatic reload: the page itself is never cached without a check, so a reload always gets matching files.
 
-**A template that crashes** while drawing would leave a blank page, and the remembered choice would bring it back at every visit. `App` therefore wraps the template, but not `Dialogs`, in an error boundary (a class component in `App.tsx`, `key={id}`, so another look starts fresh). It shows a plain page: "This look stopped working.", "Choose another look" (opens the look dialog; carries `data-opens="templates"`) and "Reload the page".
+**A template that crashes** while drawing would leave a blank page, and the remembered choice would bring it back at every visit. `App` therefore wraps the template, but not `Dialogs`, in an error boundary (a class component in `App.tsx`, `key={id}`, so another look starts fresh). It shows a plain page: "This look stopped working.", "Choose another look" (opens the look dialog; carries `data-opens="templates"`) and "Reload the page". The plain pages have colours of their own, because `body` keeps those of the look that failed.
 
 *Alternative:* one lazy CSS file per template saves about 1 kB and adds a second file that can fail.
 
@@ -145,9 +146,11 @@ Sizes are CSS px. "Phone" is the default; the others are media queries. **Every 
 
 | Layout | Pour | Line |
 | --- | --- | --- |
-| Landscape | `(min-width: 620px) and (max-height: 559px)` | Same |
+| Landscape | `(min-width: 560px) and (max-height: 559px)` | Same |
 | Desktop | `(min-width: 1200px) and (min-height: 560px)` | `(min-width: 900px) and (min-height: 560px)` |
 | Phone | Everything else, in Pour as a centred column of at most 600 px | Everything else |
+
+Landscape starts at 560 px, or a phone of 320 x 568 on its side would get the portrait layout. Below 340 px of height (decision 5, "Very low screens") it also lowers its rows.
 
 Both desktops need the minimum height: a phone of 915 x 412 is wide enough for Line's desktop layout, whose sign would leave 22 px for the queue.
 
@@ -165,7 +168,7 @@ Both desktops need the minimum height: a phone of 915 x 412 is wide enough for L
 | Drawing on the slab's edge | 112 px, 100 px of it above. Up to 700 px high: 72 px, 60 px above | 72 px, 60 px above | 180 px, 160 px above |
 | `song` | Title box 82 px (68 px up to 700 px high), then a by-line of 17/23 px | 68 px and by-line | Title box 110 px, by-line 19/26 px |
 | `progress`, `transport`, `volume` | Full width x 62, 82, 48. Up to 700 px high: transport 68 | Column x 62, 68, 48 | 400 (460) x 54; 214 x 72; 170 (210) x 48 beside it |
-| Queue button | Last row, left half: "Queue" and "6 next" (or "12 songs"). A link to `#/queue` | Same | None |
+| Queue button | Last row, left half: "Queue" and "6 next" (or "12 songs"). A link to `#/queue`. Under 190 px wide the picture goes and the count stands below the word | Same | None |
 | Queue | A sheet from 60 px below the top | A sheet from 56 px below the top | Always open at the right, `clamp(380px, 31vw, 480px)` wide, full height |
 | Queue heading | "Queue" and close button 52 px; `queue-tools` full width x 44; `modes` full width x 52 | **One row of 48 px:** "Queue", `queue-tools` 148 x 44, `modes` 188 x 44, close button 44 | Heading 80 px, tools as on the phone |
 
@@ -196,12 +199,16 @@ Refinements made while building Pour:
 | Dock | Fixed at the bottom, 172 px: `progress` 44, `transport` 176 x 60 beside `search` 119 x 52, `volume` 44 | **One row, 75 px:** `transport` 176 x 60, `progress`, `volume` 160 x 44, `search` 52 x 52 with an icon only | None. In the sign's right column `transport` 340 x 92 and `volume` 340 x 44; `progress` below both columns, 44 high |
 | `notice` | A black strip 8 px above the dock, left and right 12, 48 px high | Same | In the bar, 48 px high, between name and search (`minmax(0, 420px)`) |
 | `search` on desktop | | | At the right of the bar, 48 px high, 440 px wide, below 1200 px wide 280 px |
-| Queue heading | "Queue" with "6 to come" (or "12 songs") below it, `queue-tools` 148 x 44 at the right; then `modes` full width x 52. 136 px together | One row of 60 px, `modes` 188 x 44 | One row of 66 px, `queue-tools` 148 x 44; from 1200 px on 220 x 44 and `modes` 400 x 44 |
+| Queue heading | "Queue" with "6 to come" (or "12 songs", or "Last song") below it, `queue-tools` 148 x 44 at the right; then `modes` full width x 52. 136 px together. The count is a link of 120 x 44 to `#/queue` | One row of 60 px: "Queue", the count, `queue-tools`, `modes` 188 x 44 | One row of 66 px, `queue-tools` 148 x 44; from 1200 px on 220 x 44 and `modes` 400 x 44 |
 | Queue | Below the sign in the page, the route going down. Free room at the end: dock + 64 px | Same | Below the sign, scrolls by itself, the route going across |
 
-`#/queue` scrolls to the queue's heading and focuses it, in every layout.
+`#/queue` focuses the queue's heading and shows the current song (decision 6), in every layout.
 
-**The route.** Each entry draws its own piece of the line as an SVG in its row, from the previous entry's lane to its own, past the station, towards the next lane. A lane change is a 45° jog of which each row draws its half; the colour changes at the row's edge. A row needs only the previous, own and next source. Nothing is measured, and no code runs on resize.
+**The way to the current song.** Line's small layouts open at the sign, above a queue that is part of the page, and nothing there hides the queue. The count in the queue's heading is therefore a link to `#/queue` that brings the current song to the top, each time it is used: a click at that address changes nothing by itself, so it also calls `showCurrentAgain()`.
+
+**The dock covers the page's bottom.** `html` gets `scroll-padding-bottom` of the dock and the message strip (228 px on a phone, 131 px in landscape), or a focused row would lie behind them (WCAG 2.4.11).
+
+**The route.** Each entry draws its own piece of the line as an SVG in its row, from the previous entry's lane to its own, past the station, towards the next lane. A lane change is a 45° jog of which each row draws its half, and no jog is drawn where the lane stays; the colour changes at the row's edge. A row needs only the previous, own and next source. Where the heading "Playing now" stands between two rows going down, it draws the second half as an SVG path: it takes over the upper row's diagonal at its full width, bends with a round join inside the heading and runs straight into the current row, which draws no jog there. A straight strip instead showed a barb at both edges. Nothing is measured, and no code runs on resize.
 
 - **Phone and landscape:** rows of 80 px (played 56 px; current 100 px, in landscape 80 px, or a message would hide the second entry) with 72 px for up to four lanes, 11 px apart. Title 16/23 px in two lines (played: one); below it one line with badge, artists and length.
 - **Desktop:** a CSS grid with columns of at least 244 px, cells 164 px high: line and station in the upper 48 px, drawing, title 17/25 px in up to three lines and one more line below. **Every row reads from left to right.** The line leaves at the right edge and comes back at the left edge of the next row, like text. The concept turned back at the edge, so every second row read backwards.
@@ -220,9 +227,16 @@ Refinements made while building Pour:
 
 Without a current track the sign is `#12151d`.
 
+#### Very low screens
+
+`(min-width: 560px) and (max-height: 339px)`: a phone of 320 x 568 on its side.
+
+- **Pour:** the drawing is 56 px, 36 px above the slab, below the message. In the queue, the sheet starts at 52 px, group headings are 20 px, and all rows are 52 px with titles of one line.
+- **Line:** the queue's head is 52 px. Rows other than the current one are 52 px with titles of one line. The current one stays 80 px, which its train needs.
+
 #### Messages
 
-The place `notice` holds one plate of up to two lines, 14/19 px, in `--on-surface` with text in `--surface`. Empty, it draws nothing and lets taps through. `<Messages />` shows the first that applies:
+The place `notice` holds one plate of up to two lines, 14/19 px, with every size in it in px: the place does not grow with the root font, so a size in rem would cut the text at large settings. in `--on-surface` with text in `--surface`. Empty, it draws nothing and lets taps through. `<Messages />` shows the first that applies:
 
 1. **Connection status**, when it is not `live`: "Connecting…" (visible after 0.4 s, so that a normal start does not flash), "Waiting for Mopidy…", "Mopidy is busy", "Reconnecting…".
 2. **The newest failed command:** `failed` "That did not work. Try again.", `not-done` "Mopidy could not do that.", `uncertain` "No answer from Mopidy. It may still happen." With a 44 px "Dismiss" button.
@@ -246,7 +260,7 @@ The place `notice` holds one plate of up to two lines, 14/19 px, in `--on-surfac
 
 *Alternative for streams:* the stream title as the big title. It answers "what is this song?" faster, but it is often an advert or a slogan, and the player and the queue would name different things.
 
-**Keyboard and screen readers:** order in the document is name, notice, song, places, queue. The title is an `h2` with a button inside that **fills the title box**, so its size does not depend on the title. "Queue" is an `h2` with `tabindex="-1"`. The queue is an `ol`; the current entry has `aria-current="true"`, played ones the hidden word "Played". The position is no live region. Focus rings are drawn inside the rows, because `content-visibility` cuts everything outside.
+**Keyboard and screen readers:** order in the document is name, notice, song, places, queue. The title is an `h2` with a button inside that **fills the title box**, so its size does not depend on the title. "Queue" is an `h2` with `tabindex="-1"`. The queue is one `ol`, in which each group's heading is an item of its own with an `h3`; the current entry has `aria-current="true"`, played ones the hidden word "Played". The position is no live region. Focus rings are drawn inside the rows, because `content-visibility` cuts everything outside.
 
 ### 6. The queue's address
 
@@ -256,7 +270,9 @@ The closed sheet, and the parts of the player hidden by the open one, get `visib
 
 *Alternative:* the sheet as component state. Then the phone's back button leaves the page, which guests do all the time.
 
-**The queue opens at the current song** (added after the first build: after an evening, 50 played songs stand above it). `useShowCurrent(show)` in `core/page.ts` decides when: once when the player's state first arrives, and once each time the page becomes `queue`. Each template's `show` decides how, without smooth scrolling. It scrolls so that the current entry, with its "Playing now" heading where it starts that group, is at the top. The focus on the queue's heading is set with `preventScroll`, or it would scroll back.
+**One list.** Rows and headings are keyed siblings of that `ol`, and rows are keyed by `tlid`, so a row that changes its group stays the same element, with its focus. Mopidy sends a change of the queue and of the playback in two messages; with a list per group, consume mode rebuilt every row twice.
+
+**The queue opens at the current song** (added after the first build: after an evening, 50 played songs stand above it). `useShowCurrent(show)` in `core/page.ts` decides when: once when the player's state first arrives, also again after a time without a state, once each time the page becomes `queue`, and when `showCurrentAgain()` asks. Each template's `show` decides how, without smooth scrolling. It scrolls so that the current entry, with its "Playing now" heading where it starts that group, is at the top. The focus on the queue's heading is set with `preventScroll`, or it would scroll back.
 
 ### 7. The queue's entries
 
@@ -281,7 +297,7 @@ The closed sheet, and the parts of the player hidden by the open one, get `visib
 | Playwright project | Viewport | Runs |
 | --- | --- | --- |
 | `small`, `phone`, `landscape`, `desktop` | 320 x 568, 360 x 740, 740 x 360, 1280 x 800 | Everything |
-| `wide-landscape`, `narrow-landscape`, `tablet`, `small-desktop` | 915 x 412, 620 x 360, 900 x 700, 1200 x 800 | Only tests tagged `@edge`: "No odd track breaks a layout" and "At least two queue entries are visible" |
+| `wide-landscape`, `narrow-landscape`, `tiny-landscape`, `tablet`, `small-desktop` | 915 x 412, 620 x 360, 568 x 320, 900 x 700, 1200 x 800 | Only tests tagged `@edge`: "No odd track breaks a layout", "At least two queue entries are visible" and "The focused control is not covered" |
 
 All use reduced motion, and all but `desktop` and `small-desktop` use `hasTouch`. Do not set `isMobile`: the browser then widens its layout to fit content that is too wide and hides the fault. Chromium only. *Alternative:* also WebKit; it doubles the job's time and cannot be reproduced in the agents' sandbox. Wave 4 can add it.
 
@@ -302,6 +318,7 @@ Each screen (template, size, view) is loaded once; the test then pushes one odd 
 | Shortened | `scrollWidth > clientWidth + 1` or `scrollHeight > clientHeight + 1` on an element with ellipsis or `line-clamp`. Any other element with cut-off text fails "Inside". A title of size `xl`, `l` or `m` made of real words is never shortened |
 | Clean edges | Decision 9 |
 | Contrast | axe with only `color-contrast`: no violations and nothing `incomplete`. The test pushes 40 tracks with different albums and schemes, runs axe whenever `theme-color` changes, and requires 8 schemes per template |
+| Not covered | After each Tab, `elementFromPoint` at the middle, the upper and the lower edge of the focused control is the control or inside it |
 | Laid out | Queue entries whose content passes `checkVisibility({ contentVisibilityAuto: true })` |
 | Vietnamese font | After `document.fonts.load(font, letters)`, each letter is in the `unicodeRange` of a loaded face of the template's font |
 | Reduced motion | No entry of `document.getAnimations()` runs longer than 10 ms after a track change and after opening the queue |

@@ -13,6 +13,7 @@ import {
   contrastProblems,
   cutPixels,
   darkRowsBelowH,
+  focusProblems,
   laidOutEntries,
   layoutProblems,
   longAnimations,
@@ -514,4 +515,18 @@ test("the fake player reaches the app", async ({ page }) => {
   await push(page, snapshot({ version: "2" }));
 
   await reloaded;
+});
+
+test("a focused control under a fixed bar", async ({ page }) => {
+  const bar = (top: number) =>
+    `<button style="position: absolute; top: 100px">Song</button>
+     <div style="position: fixed; top: ${String(top)}px; left: 0; width: 100%; height: 40px; background: #000"></div>`;
+
+  await open(page, bar(200));
+  await page.keyboard.press("Tab");
+  expect(await focusProblems(page)).toEqual([]);
+
+  await open(page, bar(120));
+  await page.keyboard.press("Tab");
+  expect(await focusProblems(page)).toEqual(has('"Song" is covered'));
 });

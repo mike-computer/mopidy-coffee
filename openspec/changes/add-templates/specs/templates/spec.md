@@ -96,7 +96,7 @@ When a chosen look cannot be loaded, the page SHALL keep the current one and its
 #### Scenario: A look that crashes can be replaced
 - **GIVEN** the chosen look fails while it is drawn
 - **WHEN** the page is shown
-- **THEN** it says "This look stopped working." and offers "Choose another look" and "Reload the page"
+- **THEN** it says "This look stopped working." and offers "Choose another look" and "Reload the page", with enough contrast to be read
 - **AND** choosing another look shows that look with the current track and queue
 
 #### Scenario: A first look that cannot be loaded is explained

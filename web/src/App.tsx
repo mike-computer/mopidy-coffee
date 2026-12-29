@@ -65,7 +65,8 @@ class TemplateBoundary extends Component<
 /** A plain page that needs nothing from a template. */
 function Problem({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <main className="flex flex-col items-start gap-4 p-4">
+    // Its own colours: the page behind keeps those of the look that failed.
+    <main className="flex min-h-dvh flex-col items-start gap-4 bg-white p-4 text-neutral-900">
       <h1 className="text-xl">{title}</h1>
       {children}
       <button

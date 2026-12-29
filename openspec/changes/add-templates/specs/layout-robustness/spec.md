@@ -7,7 +7,7 @@ Makes unusual music and unusual screens unable to break a layout. Every template
 ## ADDED Requirements
 
 ### Requirement: No music breaks the layout
-With every track and queue of the odd-music fixtures, on a small phone (320 px), a phone (360 px), phones in landscape, a tablet and desktops, a template SHALL NOT scroll sideways, and texts, controls and reserved places SHALL stay inside the page and their containers without covering each other.
+With every track and queue of the odd-music fixtures, on a small phone (320 px), a phone (360 px), phones in landscape (from 568 x 320), a tablet and desktops, a template SHALL NOT scroll sideways, and texts, controls and reserved places SHALL stay inside the page and their containers without covering each other.
 
 #### Scenario: No odd track breaks a layout
 - **WHEN** each odd track is current, at each screen size and in each view
@@ -48,6 +48,11 @@ On touch screens every control SHALL be at least 44 by 44 px, inside the page or
 #### Scenario: Every control can be tapped
 - **WHEN** each control is scrolled into view on a touch screen
 - **THEN** it is at least 44 px wide and high, and a tap on its centre reaches it
+
+#### Scenario: The focused control is not covered
+- **GIVEN** a queue of 20 songs and a message
+- **WHEN** the user moves through the controls with Tab, at each screen size
+- **THEN** no focused control is hidden behind a fixed part
 
 ### Requirement: Shortening is deliberate
 Text that does not fit SHALL be shortened with an ellipsis at its reading end, also in right-to-left scripts. It SHALL NOT be cut off in any other way: no accent is cut, and nothing of a hidden line shows. Each shortened text SHALL be readable in full in the song details, which SHALL NOT shorten anything.

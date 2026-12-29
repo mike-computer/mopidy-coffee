@@ -8,10 +8,10 @@ import { afterEach, beforeEach, describe } from "vitest";
 import { App } from "../App";
 import { closeDialog } from "../core/dialog";
 import { store } from "../core/store";
-import { startTemplates, type TemplateId } from "../core/template";
+import { startTemplates, templates } from "../core/template";
 import { loaders } from "../templates";
 
-const registered: TemplateId[] = ["pour", "line"];
+const registered = templates.map(({ id }) => id);
 
 export function describeTemplates(
   name: string,

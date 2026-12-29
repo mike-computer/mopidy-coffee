@@ -68,6 +68,11 @@ Every template SHALL show all queue entries in their order with title, artists a
 - **WHEN** Mopidy restarts and a new state has another song with id 1
 - **THEN** the title, artists and length of the new song are shown
 
+#### Scenario: The queue and the playback change in two steps
+- **GIVEN** a queue with a focused entry
+- **WHEN** a new queue arrives first and the new playback in a second message
+- **THEN** the entries that stay are the same elements, and the focus stays
+
 #### Scenario: An empty queue is explained
 - **GIVEN** an empty queue
 - **WHEN** the queue is shown
@@ -102,14 +107,16 @@ A template that hides its queue on small screens SHALL show it at the address `#
 - **THEN** a queue entry can be focused with Tab and clicked at both
 
 ### Requirement: The queue opens at the current song
-A queue can begin with many played songs. When the queue is opened, the current entry SHALL be shown near the top of it, with the words that name it where the template shows them. A queue that is always shown SHALL do this once, when it first arrives. The queue SHALL NOT move at any other time, so that it stays where a user is reading it.
+A queue can begin with many played songs. When the queue is opened, the current entry SHALL be shown near the top of it. A queue that is always open beside the player SHALL do this when it first arrives. Where the queue is a part of the page below the player, the page SHALL open at the player, and the count in the queue's heading SHALL be a control that shows the current entry. The queue SHALL NOT move at any other time.
 
 #### Scenario: The queue opens at the current song
 - **GIVEN** a queue of 60 songs of which the 51st is current
-- **WHEN** the queue is opened, or first arrives where it is always shown
-- **THEN** the current entry is visible near the top of the queue, and the focus stays where opening put it
+- **WHEN** the queue is opened with the control for it, or first arrives where it is always open
+- **THEN** the current entry is visible near the top of the queue, with the words that name it where the template shows them, and the focus stays where opening put it
 - **AND** after the user scrolls, a new track or queue does not move the list
-- **AND** opening the queue again shows the current entry again
+- **AND** using the control again shows the current entry again, also when the address already is `#/queue`
+- **AND** where the queue is below the player, the page opens at the player until the control is used
+- **AND** after a time without a player state, a queue that is always open shows the current entry again
 
 ### Requirement: The connection status is always visible
 Every template SHALL say in words when it is connecting, waiting for Mopidy, busy or reconnecting, in every view, and announce it to screen readers. While live it SHALL show no message. The last known state SHALL stay visible, and the message SHALL NOT move other parts of the page.
@@ -130,7 +137,7 @@ Every template SHALL say in words when it is connecting, waiting for Mopidy, bus
 - **THEN** it shows the template's frame and the status, and claims neither an empty queue nor that nothing is playing
 
 ### Requirement: Failed commands are explained
-Every template SHALL show the newest failed command in words, in every view, without covering a control or moving other parts, and announce it to screen readers. It SHALL stay until the user dismisses it or sends the command again. While the connection status is not live, the status SHALL be shown instead, and the failure afterwards.
+Every template SHALL show the newest failed command in words, whole also with a large default font, in every view, without covering a control or moving other parts, and announce it to screen readers. It SHALL stay until the user dismisses it or sends the command again. While the connection status is not live, the status SHALL be shown instead, and the failure afterwards.
 
 #### Scenario: A failed command is explained until it is dismissed
 - **GIVEN** the page is live
@@ -154,6 +161,12 @@ Wherever a title, artist or album may be shortened, activating it SHALL open a d
 #### Scenario: Tapping a queue entry shows its details
 - **WHEN** the user taps the text of a queue entry
 - **THEN** a dialog shows the details of that entry
+
+#### Scenario: Closing the details keeps the user's place in the queue
+- **GIVEN** the details of a queue entry are open
+- **WHEN** the track changes and the details are closed
+- **THEN** the focus is on that entry and the queue has not moved
+- **AND** when the entry has left the queue, the focus is on the queue's heading
 
 #### Scenario: The details stay open when the track changes
 - **GIVEN** the details of the current track are open
