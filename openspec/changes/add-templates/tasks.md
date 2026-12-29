@@ -71,7 +71,7 @@ Start only when `add-app-foundation` is merged. "Design n" means decision n of d
 ## 6. Integration
 
 - [x] 6.1 Adapt `web/e2e/smoke.spec.ts`, which still looks for the placeholder's "Connected" and "1 song in the queue": a song added through `/mopidy/rpc` appears in the queue of two open pages with different looks, without a reload. Run `pnpm -C web e2e` against the dev Mopidy.
-- [ ] 6.2 `CLAUDE.md`: new modules in the Layout table, and the template contract in one paragraph under "Templates". Then smoke-test on the dev Mopidy with your own `COMPOSE_PROJECT_NAME` and a port from 6700 up, and put the results and screenshots in the PR:
+- [x] 6.2 `CLAUDE.md`: new modules in the Layout table, and the template contract in one paragraph under "Templates". Then smoke-test on the dev Mopidy with your own `COMPOSE_PROJECT_NAME` and a port from 6700 up, and put the results and screenshots in the PR:
   - Both looks at 320, 360, 740 x 360, 915 x 412 and 1280 px with a playing track, an empty queue and `docker restart` (reconnecting, then new songs with old queue ids), next to the concept's screenshots.
   - Odd tracks: 200 characters, no spaces, Vietnamese capitals with stacked accents, Arabic, and a queue of 1,000 entries.
   - A container started with `-o coffee/template=line` in a fresh browser profile, and one with `-o coffee/template=nope`: the log message.

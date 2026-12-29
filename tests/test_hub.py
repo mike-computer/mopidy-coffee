@@ -244,7 +244,9 @@ class CountingLane(ActorLane):
         self._timeouts_left = timeouts
         self.timed_out = asyncio.Event()
 
-    async def call[T](self, send: Callable[[], MopidyFuture[T]], max_wait: float) -> T:
+    async def call[T](
+        self, send: Callable[[], MopidyFuture[T]], max_wait: float | None
+    ) -> T:
         try:
             return await super().call(send, max_wait)
         except MopidyTimeout:
@@ -280,7 +282,9 @@ class UnreliableLane(ActorLane):
         super().__init__("core")
         self.called = asyncio.Event()
 
-    async def call[T](self, send: Callable[[], MopidyFuture[T]], max_wait: float) -> T:
+    async def call[T](
+        self, send: Callable[[], MopidyFuture[T]], max_wait: float | None
+    ) -> T:
         self.called.set()
         if self.failing:
             raise LookupError("secret detail")
