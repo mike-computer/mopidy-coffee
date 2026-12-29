@@ -4,6 +4,7 @@ import asyncio
 import threading
 import time
 from collections.abc import Generator
+from concurrent.futures import CancelledError
 from typing import Any
 from unittest import mock
 
@@ -176,14 +177,76 @@ async def test_failures_and_empty_answers_are_asked_for_again(
 
 
 @in_event_loop
+async def test_each_source_keeps_its_own_answers(mopidy: FakeMopidy) -> None:
+    everyone = Sources()
+    everyone.start()
+    known = await everyone.ready()
+
+    async def ask(source: Source) -> Any:
+        query = source.library.calls.search
+        return await source.ask(
+            ("search", "x"),
+            lambda: query({"any": ["x"]}).map(lambda _: (source.id,)),
+        )
+
+    assert [await ask(source) for source in known] == [("fake",), ("other",)]
+
+
+@pytest.mark.parametrize("text", ["fail", "empty"])
+@in_event_loop
+async def test_a_caller_that_leaves_late_does_not_drop_the_next_call(
+    mopidy: FakeMopidy, text: str
+) -> None:
+    """Of two who share a call that is not cached, the first asks again at once."""
+    calls = Calls(await fake_source())
+    ask = calls.search if text == "fail" else calls.nothing
+
+    async def answer() -> Any:
+        try:
+            return await ask(text)
+        except LookupError:
+            return ()
+
+    async def twice() -> Any:
+        await answer()
+        return await answer()
+
+    first, second = asyncio.create_task(twice()), asyncio.create_task(answer())
+
+    assert await asyncio.gather(first, second) == [(), ()]
+    assert calls.sent == [text, text]
+
+
+@in_event_loop
+async def test_a_call_that_raises_a_cancellation_fails_only_itself() -> None:
+    """The one of concurrent.futures, which asyncio takes for its own."""
+
+    class Cancelling(backend.LibraryProvider):
+        def search(self, query: Any, uris: Any = None, exact: bool = False) -> Any:
+            if query["any"] == ["cancel"]:
+                raise CancelledError
+
+    with running_mopidy(libraries={"cancelling": Cancelling}):
+        everyone = Sources()
+        everyone.start()
+        [source] = [s for s in await everyone.ready() if s.id == "cancelling"]
+        calls = Calls(source)
+        [first, second] = await start(calls, "cancel", "next")
+
+        with pytest.raises(CancelledError):
+            await first
+        assert await second == (None,)
+        assert await calls.search("later") == (None,)
+
+
+@in_event_loop
 async def test_a_retry_after_a_timeout_gets_the_late_answer(
     mopidy: FakeMopidy,
 ) -> None:
     calls = Calls(await fake_source())
-    mopidy.controls.search_gate.close()
-    with pytest.raises(TimeoutError):
-        async with asyncio.timeout(0.05):
-            await calls.search("slow")
+    first = await busy(mopidy, calls)
+    first.cancel()  # As the time limit does.
+    await asyncio.wait([first])
 
     mopidy.controls.search_gate.open()
     await calls.search("after")  # Comes after the late answer.

@@ -242,6 +242,8 @@ def describe_library(backend: BackendProxy) -> MopidyFuture[Library | None]:
 
 Limits: `session` 64 characters, all other texts 2,000, body 1 MiB as everywhere.
 
+Added in review: a text is searched only if its cleaned form has a letter, digit, punctuation mark or symbol and `fold` leaves something of it (`is_searchable`), so a text of invisible characters is a 400.
+
 | Failure | Response |
 | --- | --- |
 | Other website, wrong content type, too large | 403, 415, 413 as in `api-requests` |
@@ -365,6 +367,8 @@ Mopidy's server fetches `http:` addresses, also of hosts in the internal network
 | Sending to a client | none: `await flush()` | 30 s | Other clients |
 
 The lane itself waits without a limit (`max_wait=None`), because the slot is taken until the backend answers. The limit of `answer` ends the wait of each caller of `Source.ask`.
+
+Added in review: a backend may raise `concurrent.futures.CancelledError`, which `asyncio.wrap_future` turns into a cancellation that would end the queue's worker. So `ActorLane.call` takes the answer from the concurrent future, not from the asyncio one.
 
 ### What cannot be avoided
 

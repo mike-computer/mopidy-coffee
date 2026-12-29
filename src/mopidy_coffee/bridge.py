@@ -71,7 +71,9 @@ class ActorLane:
             done, _ = await asyncio.wait([answer], timeout=max_wait)
             if not done:
                 raise MopidyTimeout(sent=not call.cancel())
-            return answer.result()
+            # Retrieved here; asyncio would turn CancelledError into a cancellation.
+            answer.exception()
+            return call.result()
         finally:
             # On a timeout or cancellation: withdraw the call if it is still
             # waiting, and ignore a late answer. Does nothing otherwise.
