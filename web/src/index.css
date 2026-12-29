@@ -61,3 +61,14 @@
     visibility: hidden;
   }
 }
+
+/* Reduced motion: colours and drawings change, nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+  }
+}

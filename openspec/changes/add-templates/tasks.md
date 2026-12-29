@@ -45,7 +45,7 @@ Start only when `add-app-foundation` is merged. "Design n" means decision n of d
 - [x] 4.1 Drawings, colours and font.
   - `schemes.ts` (eight recipes, colours and pairs, design 10) and `marbling.ts`, from the concept's `pool.js`. Tests: `marbling.test.ts` (same input, same drawing; each recipe is computed once) and `schemes.test.ts` with `test/contrast.ts`: "Every colour pair in the tables has enough contrast".
   - The font package, `licenses/`, the licence fields of `pyproject.toml` and the font check in `check_wheel.py` (design 11). Test in `tests/test_check_wheel.py`: "The wheel contains the font licences"; run `make wheel`.
-- [ ] 4.2 The frame without the queue: `index.tsx`, `pour.css` and one file per place of design 1, with the sizes of design 5, table "Pour".
+- [x] 4.2 The frame without the queue: `index.tsx`, `pour.css` and one file per place of design 1, with the sizes of design 5, table "Pour".
   - The slab is a grid; give each place its `height` and `width` in `pour.css`, one block per layout. Colours fade through `@property` as in the concept.
   - *Pitfalls:* at 1200 px the song column is only 308 px wide, so title sizes are container queries on `song`, not media queries. The status goes below the name plate on desktop, because beside the search there is no room. Below 700 px of height the drawing is 72 px, or it covers `notice`. Scale the contour mask with it.
   - New `web/src/test/contract.tsx` and `web/src/templates/now-showing.contract.test.tsx`, for Pour until 5.1: all scenarios of "The current track is shown", "The page is complete before any state is known", "Tapping a shortened title shows it in full", "Every template has a place for each shared control", "Every template passes the accessibility check".

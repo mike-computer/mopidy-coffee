@@ -179,6 +179,12 @@ The contour of the slab's edge is a mask made for a drawing of 112 px (`2400px 1
 
 Rows are 68 px, the current one 80 px on ink: drawing 48 px, title 16/23 px in at most two lines, below it one line "Artists · 3:48" of 14/18 px. Group headings are 36 px. On a track change the four plate colours fade over 0.9 s and the background over 0.6 s.
 
+Refinements made while building Pour:
+
+- In the title box the title is aligned to the **bottom**, so free room lies between the drawing and the title. Below the title it would tear the by-line away from a one-line title.
+- With the sheet open on a small screen, the artists stand inside the title's button, because one line of title alone is not 44 px high. The by-line is then hidden. Parts hidden in the shrunk slab get `display: none`, which also takes them out of the tab order.
+- The background shows the whole bath and the round drawing only its centre, so there are two blob URLs per recipe, made from one computation. With one drawing for both, the background is a few large bands and has lost the concept's marbling.
+
 #### Line
 
 | Part | Phone | Landscape | Desktop |

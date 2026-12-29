@@ -9,8 +9,10 @@ import { recipes } from "./schemes";
 
 /** Points per drop. Fewer lose detail; more only make the drawing bigger. */
 const POINTS = 72;
-/** Half the width of the pool that a drawing shows. */
+/** Half the width of the pool that a round drawing shows. */
 const VIEW = 0.44;
+/** The same for the background: the whole bath, as far as ink was poured. */
+const BATH = 1;
 
 type Point = [number, number];
 type Drop = { x: number; y: number; r: number; ink: number };
@@ -131,8 +133,8 @@ function smooth(raw: Point[]): string {
   return `M${middle(points.at(-1)!, points[0]!)}${curves.join("")}Z`;
 }
 
-/** The recipe as a square SVG image. */
-export function drawingSvg(index: number): string {
+/** The bath and the outlines of its ink, in units of a round drawing. */
+export function ink(index: number): string {
   const { drops, shears, curls } = steps(index);
   const { inks } = recipeAt(index);
   const shapes: { ink: number; points: Point[] }[] = [];
@@ -177,7 +179,14 @@ export function drawingSvg(index: number): string {
     });
     return `<path fill="${inks[ink]!}" d="${smooth(warped)}"/>`;
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><rect width="100" height="100" fill="${inks[0]}"/>${paths.join("")}</svg>`;
+  return `<rect x="-100" y="-100" width="300" height="300" fill="${inks[0]}"/>${paths.join("")}`;
+}
+
+/** The part of the bath within `view` of its centre, as a square SVG image. */
+function drawingSvg(body: string, view = VIEW): string {
+  const size = (view / VIEW) * 100;
+  const from = ((100 - size) / 2).toFixed(1);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${from} ${from} ${size.toFixed(1)} ${size.toFixed(1)}" preserveAspectRatio="xMidYMid slice">${body}</svg>`;
 }
 
 /** The wavy circle of a round drawing, as the points of a CSS polygon. */
@@ -192,18 +201,28 @@ export function outline(index: number): string {
   }).join(",");
 }
 
-export type Drawing = { url: string; clip: string };
+export type Drawing = {
+  /** The round drawing that stands for a cover. */
+  url: string;
+  clip: string;
+  /** The background: the same ink, seen from further away. */
+  pool: string;
+};
 
 const drawings = new Map<number, Drawing>();
+
+const objectUrl = (svg: string) =>
+  URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
 
 /** One per recipe, made when first needed and shared by all that show it. */
 export function drawing(index: number): Drawing {
   let found = drawings.get(index);
   if (!found) {
-    const blob = new Blob([drawingSvg(index)], { type: "image/svg+xml" });
+    const body = ink(index);
     found = {
-      url: URL.createObjectURL(blob),
+      url: objectUrl(drawingSvg(body)),
       clip: `polygon(${outline(index)})`,
+      pool: objectUrl(drawingSvg(body, BATH)),
     };
     drawings.set(index, found);
   }

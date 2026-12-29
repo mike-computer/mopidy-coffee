@@ -2,6 +2,7 @@ import { Component, type ReactNode } from "react";
 
 import { openDialog } from "./core/dialog";
 import { useTemplates } from "./core/template";
+import { useTabTitle } from "./core/title";
 import { Dialogs } from "./shared/Dialogs";
 
 export function App() {
@@ -9,6 +10,7 @@ export function App() {
   if (current) {
     return (
       <>
+        <TabTitle />
         {/* The key lets another look start fresh after a crash. */}
         <TemplateBoundary key={current.id}>
           <current.Template />
@@ -21,6 +23,12 @@ export function App() {
     return <Problem title="Mopidy Coffee could not load completely." />;
   }
   // Nothing, so that the wrong look never appears first.
+  return null;
+}
+
+/** A component of its own, so that a new track does not redraw the look. */
+function TabTitle() {
+  useTabTitle();
   return null;
 }
 

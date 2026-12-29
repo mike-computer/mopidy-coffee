@@ -2,7 +2,7 @@
  * The page is named in the address's hash, so that the browser's back button
  * closes it and no router is needed. A plain link opens it.
  */
-import { useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useRef, useSyncExternalStore } from "react";
 
 const read = () => window.location.hash.replace(/^#\/?/, "");
 
@@ -34,4 +34,21 @@ export function usePage(): string {
 export function closePage(): void {
   if (isMarked()) window.history.back();
   else window.location.replace("#/");
+}
+
+/**
+ * Move the focus with a queue that has its own address: to its heading when it
+ * opens, and back to the control that opened it when it closes.
+ */
+export function useQueueFocus(
+  heading: RefObject<HTMLElement | null>,
+  opener: RefObject<HTMLElement | null>,
+): void {
+  const open = usePage() === "queue";
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) heading.current?.focus();
+    else if (wasOpen.current) opener.current?.focus();
+    wasOpen.current = open;
+  }, [open, heading, opener]);
 }

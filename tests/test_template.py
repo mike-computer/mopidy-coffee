@@ -109,4 +109,7 @@ def test_a_changed_default_is_not_hidden_by_the_browser_cache(
 def test_the_configuration_knows_every_shipped_template() -> None:
     folders = Path(__file__).parent.parent / "web" / "src" / "templates"
 
-    assert sorted(path.name for path in folders.iterdir()) == sorted(TEMPLATES)
+    # Beside the folders lie the tests that run against every template.
+    names = [path.name for path in folders.iterdir() if path.is_dir()]
+
+    assert sorted(names) == sorted(TEMPLATES)

@@ -468,7 +468,9 @@ test.describe("accents are neither cut nor left over", () => {
 test("the fake player reaches the app", async ({ page }) => {
   await installPlayer(page);
   await page.goto("./");
-  await expect(page.getByRole("heading")).toHaveText("Pour");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Mopidy Coffee",
+  );
   await push(page, snapshot({ version: "1" }));
 
   // A message with another version reloads the page.
