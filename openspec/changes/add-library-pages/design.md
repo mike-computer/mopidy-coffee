@@ -54,7 +54,7 @@ FOLDER_SONGS = 100  # So many are looked up, and can be added at once.
 async def open_folder(self, uri: str) -> None:
     refs = await self._list(uri)
     self.found = from_refs(refs)
-    songs = [ref.uri for ref in refs if ref.type == Ref.TRACK]
+    songs = list(dict.fromkeys(ref.uri for ref in refs if ref.type == Ref.TRACK))
     if len(songs) > FOLDER_SONGS:
         return
     # In parts, so that others can use the backend in between.
@@ -216,6 +216,7 @@ These existing tests change, because the behaviour does. All others passed uncha
 - `core/search-page.test.ts`, "nothing is opened while the popup is closed": now it opens the popup.
 - `Dialogs.test.tsx`, "the song details show every field in full": the artists are separate buttons, without a comma.
 - `shortcuts.contract.test.tsx`, "Enter runs a recent search": one more Down, past "Browse folders".
+- `shortcuts.contract.test.tsx`, "The player keys work on the page" and "The player keys work in the search popup": not because of the behaviour. A busy machine let the song play on, so they now hold `playbackReceivedAt` and check the exact position.
 - `layout/search.spec.ts`, "Recent searches are offered on the next visit": still the exact order, but of the buttons in the list below the heading "Recent searches".
 - `layout/search.spec.ts`, "Results on the screen stay where they are": leave out the new last row, like those of "tube". All others must still have exactly the same place.
 - `layout/shortcuts.spec.ts`, "Going back returns to an album that was clicked": 9 rows, and `rows.nth(7)` instead of 6: with a row below the albums, the seventh is partly hidden before it is clicked.

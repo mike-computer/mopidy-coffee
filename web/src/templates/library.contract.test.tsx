@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { covers } from "../core/covers";
 import { dismissNotice } from "../core/notice";
 import { closeSearch, searchDepth } from "../core/search-page";
 import { applyMessage } from "../core/store";
@@ -29,6 +30,7 @@ let server: ReturnType<typeof fakeSources>;
 
 beforeEach(() => {
   server = fakeSources();
+  covers.setState({}, true);
 });
 
 afterEach(async () => {
@@ -215,6 +217,32 @@ describeTemplates("a song leads to where it comes from", (show) => {
     expect(inDialog().getByText("Title of fake:2")).toBeTruthy();
     expect(button("Add to end: Blue")).toBeTruthy();
     expect(searchDepth()).toBe(1);
+  });
+
+  test("An opened album and artist show their covers", async () => {
+    const { container } = await ready();
+    const image = () =>
+      dialog().querySelector(".search-subject .cover img[src^='blob:fake:']");
+    act(() => {
+      covers.setState(
+        Object.fromEntries(
+          ["fake:album:Blue", "fake:artist:Bob"].map((uri) => [
+            uri,
+            { url: `blob:${uri}`, pixels: new Uint8ClampedArray(32 * 32 * 4) },
+          ]),
+        ),
+      );
+    });
+
+    openCurrent(container);
+    choose("Blue");
+    expect(image()?.getAttribute("src")).toBe("blob:fake:album:Blue");
+    act(closeSearch);
+    await reached(0);
+    openCurrent(container);
+    choose("Bob");
+
+    expect(image()?.getAttribute("src")).toBe("blob:fake:artist:Bob");
   });
 
   test("An artist of a queued song opens", async () => {
@@ -709,13 +737,34 @@ describeTemplates("library", (show) => {
     ["Folder · 1 song", { tracks: songs(1) }],
     ["Folder", { folders: [folder("Sub")] }],
     ["Folder", {}],
-  ])("A folder with one song or none says %s", async (line, rows) => {
+  ])(
+    "A folder with one song or none offers nothing for all (%s)",
+    async (line, rows) => {
+      await ready();
+
+      await jazz(rows);
+
+      expect(facts()).toBe(line);
+      expect(noButton(/: Jazz/)).toBeNull();
+    },
+  );
+
+  test("Results play next and now: a folder does nothing", async () => {
     await ready();
+    await jazz({ folders: [folder("Sub")] });
+    const row = button("Sub").closest("li")!;
+    act(() => {
+      row.focus();
+    });
+    const asked = server.requests.length;
 
-    await jazz(rows);
+    fireEvent.keyDown(row, { key: "Enter", shiftKey: true });
+    fireEvent.keyDown(row, { key: "Enter", ctrlKey: true });
+    await act(settled);
 
-    expect(facts()).toBe(line);
-    expect(noButton(/: Jazz/)).toBeNull();
+    expect(server.commands).toEqual([]);
+    expect(server.requests).toHaveLength(asked);
+    expect(headings()[0]).toBe("Jazz");
   });
 
   test("`/` in an opened folder keeps the folder", async () => {

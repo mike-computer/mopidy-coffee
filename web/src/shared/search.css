@@ -403,11 +403,6 @@
     display: flex;
     align-items: center;
     gap: 12px;
-
-    /* The rest of the row, or a long name squeezes the cover. */
-    & > div {
-      flex: 1;
-    }
   }
 
   /* The artists and the album of a song. */

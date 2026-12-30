@@ -132,7 +132,7 @@ class Question:
         """What the folder lists, with the details of its songs if they are few."""
         refs = await self._list(uri)
         self.found = from_refs(refs)
-        songs = [ref.uri for ref in refs if ref.type == Ref.TRACK]
+        songs = list(dict.fromkeys(ref.uri for ref in refs if ref.type == Ref.TRACK))
         if len(songs) > FOLDER_SONGS:
             return
         # In parts, so that others can use the backend in between.
