@@ -1,0 +1,96 @@
+/** Adding to the queue: what each button does, and what it shows. */
+import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
+
+import { runCommand, useCommand } from "./commands";
+import { splitQueue } from "./queue";
+import { type Entry, store, useAppState } from "./store";
+
+export type Place = "now" | "next" | "end";
+
+/** How long a button shows that it has added. */
+const SHOWN = 2_000;
+
+const said: Record<Place, (title: string) => string> = {
+  now: (title) => `Playing ${title}`,
+  next: (title) => `Playing next: ${title}`,
+  end: (title) => `Added to the end: ${title}`,
+};
+
+const addedStore = createStore<{
+  /** What a screen reader is told. */
+  text: string;
+  /** The commands that have just succeeded. */
+  done: Record<string, true>;
+}>(() => ({ text: "", done: {} }));
+
+const timers = new Map<string, number>();
+/** The command that was pressed last, while it has not been answered. */
+let last: Promise<unknown> | undefined;
+
+function add(uri: string, title: string, place: Place): void {
+  const name = `add ${place} ${uri}`;
+  if (store.getState().commands[name]?.status === "pending") return;
+  // Emptied, so that the same text is announced again.
+  addedStore.setState({ text: "" });
+  // One after another, so that the server gets them in the order of the presses.
+  const done = runCommand(name, "queue/add", { uri, at: place }, last);
+  last = done;
+  void done.then((succeeded) => {
+    if (last === done) last = undefined;
+    if (succeeded) remember(name, said[place](title));
+  });
+}
+
+function remember(name: string, text: string): void {
+  addedStore.setState(({ done }) => ({
+    text,
+    done: { ...done, [name]: true },
+  }));
+  window.clearTimeout(timers.get(name));
+  timers.set(
+    name,
+    window.setTimeout(() => {
+      addedStore.setState(({ done }) => {
+        const rest = { ...done };
+        delete rest[name];
+        return { done: rest };
+      });
+    }, SHOWN),
+  );
+}
+
+export function useAdd(uri: string, title: string, place: Place) {
+  const name = `add ${place} ${uri}`;
+  const pending = useCommand(name)?.status === "pending";
+  const added = useStore(addedStore, ({ done }) => done[name] ?? false);
+  // Mopidy shuffles again after every change, so "next" cannot be promised.
+  const disabled = useAppState(
+    ({ player }) => place === "next" && player?.options.random === true,
+  );
+  return {
+    pending,
+    added,
+    disabled,
+    onPress: () => {
+      if (!disabled) add(uri, title, place);
+    },
+  };
+}
+
+export function useAddedText(): string {
+  return useStore(addedStore, ({ text }) => text);
+}
+
+/** The URIs of the songs that are playing or still to come. */
+export function queuedUris(
+  queue: Entry[],
+  current: Entry | null,
+  random: boolean,
+): Set<string> {
+  const split = splitQueue(queue, current, random);
+  const entries = split.ordered
+    ? [split.current, ...split.next]
+    : split.entries;
+  return new Set(entries.map(({ uri }) => uri));
+}
