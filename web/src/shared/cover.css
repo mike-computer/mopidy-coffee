@@ -1,0 +1,28 @@
+/*
+ * The place of a cover. The drawing and the cover lie on top of each other; not
+ * absolutely, which would let them fill more than the place where a look makes
+ * it static.
+ */
+@layer components {
+  .cover {
+    display: grid;
+    flex: none;
+    overflow: hidden;
+
+    & > * {
+      grid-area: 1 / 1;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+    }
+    & > :nth-child(2) {
+      animation: cover-in 0.3s;
+    }
+  }
+
+  @keyframes cover-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
