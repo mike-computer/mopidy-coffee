@@ -5,7 +5,7 @@
  * which keeps every ink's area, so later drops squeeze earlier ones into thin
  * veins. A drawing is the outlines of all drops, pushed forwards like that.
  */
-import { recipes } from "./schemes";
+import { type Colours, recipes } from "./schemes";
 
 /** Points per drop. Fewer lose detail; more only make the drawing bigger. */
 const POINTS = 72;
@@ -134,9 +134,11 @@ function smooth(raw: Point[]): string {
 }
 
 /** The bath and the outlines of its ink, in units of a round drawing. */
-export function ink(index: number): string {
+export function ink(
+  index: number,
+  inks: Colours["inks"] = recipeAt(index).inks,
+): string {
   const { drops, shears, curls } = steps(index);
-  const { inks } = recipeAt(index);
   const shapes: { ink: number; points: Point[] }[] = [];
   for (const drop of drops) {
     for (const shape of shapes) {
@@ -186,7 +188,7 @@ export function ink(index: number): string {
 function drawingSvg(body: string, view = VIEW): string {
   const size = (view / VIEW) * 100;
   const from = ((100 - size) / 2).toFixed(1);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${from} ${from} ${size.toFixed(1)} ${size.toFixed(1)}" preserveAspectRatio="xMidYMid slice">${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="${from} ${from} ${size.toFixed(1)} ${size.toFixed(1)}" preserveAspectRatio="xMidYMid slice">${body}</svg>`;
 }
 
 /** The wavy circle of a round drawing, as the points of a CSS polygon. */
@@ -205,8 +207,6 @@ export type Drawing = {
   /** The round drawing that stands for a cover. */
   url: string;
   clip: string;
-  /** The background: the same ink, seen from further away. */
-  pool: string;
 };
 
 const drawings = new Map<number, Drawing>();
@@ -218,13 +218,27 @@ const objectUrl = (svg: string) =>
 export function drawing(index: number): Drawing {
   let found = drawings.get(index);
   if (!found) {
-    const body = ink(index);
     found = {
-      url: objectUrl(drawingSvg(body)),
+      url: objectUrl(drawingSvg(ink(index))),
       clip: `polygon(${outline(index)})`,
-      pool: objectUrl(drawingSvg(body, BATH)),
     };
     drawings.set(index, found);
   }
   return found;
+}
+
+let pool: { of: string; url: string } | null = null;
+
+/**
+ * The background: the ink of a recipe in these colours, seen from further away.
+ * Only the last one is kept. It has the same address as long as it is the same:
+ * `StrictMode` renders twice, and a second one would revoke the one in use.
+ */
+export function poolOf(index: number, inks = recipeAt(index).inks): string {
+  const of = `${String(index)} ${inks.join()}`;
+  if (pool?.of !== of) {
+    if (pool) URL.revokeObjectURL(pool.url);
+    pool = { of, url: objectUrl(drawingSvg(ink(index, inks), BATH)) };
+  }
+  return pool.url;
 }

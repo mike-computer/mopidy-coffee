@@ -202,6 +202,7 @@ def running_server(
     default_app: str = "mopidy",
     allowed_origins: Iterable[str] = (),
     csrf_protection: bool = True,
+    proxy: Mapping[str, Any] | None = None,
     test_routes: Callable[[Config, CoreProxy], list[Any]] | None = None,
 ) -> Generator[Server]:
     values = {"enabled": "true", "path": path, "template": template}
@@ -211,6 +212,7 @@ def running_server(
         {
             "core": {"data_dir": data_dir},
             "coffee": coffee,
+            "proxy": dict(proxy or {}),
             "http": {
                 "hostname": "127.0.0.1",
                 "port": 0,

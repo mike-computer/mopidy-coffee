@@ -3,16 +3,21 @@
  * the calm dark plate, paper the calm light sheet, tint the quiet fills on it
  * and accent the controls on ink. Recipe 0 also stands for "nothing playing".
  */
-type Recipe = {
-  name: string;
-  seed: number;
-  style: "swirl" | "rings" | "waves" | "comb";
+
+/** What a recipe or a cover gives. */
+export type Colours = {
   /** The bath and three inks dropped into it. */
   inks: [string, string, string, string];
   ink: string;
   paper: string;
   tint: string;
   accent: string;
+};
+
+type Recipe = Colours & {
+  name: string;
+  seed: number;
+  style: "swirl" | "rings" | "waves" | "comb";
 };
 
 const table: Recipe[] = [
@@ -100,10 +105,12 @@ const table: Recipe[] = [
 
 const DANGER = "#9c1020";
 
-/** Every recipe with the colour variables that `pour.css` reads. */
-export const recipes = table.map((recipe) => {
-  const { ink, paper, tint, accent } = recipe;
-  const variables: Record<string, string> = {
+/** The colour variables that `pour.css` reads. */
+export function variablesOf(
+  colours: Omit<Colours, "inks">,
+): Record<string, string> {
+  const { ink, paper, tint, accent } = colours;
+  return {
     "--pour-ink": ink,
     "--pour-paper": paper,
     "--pour-tint": tint,
@@ -114,38 +121,46 @@ export const recipes = table.map((recipe) => {
     "--pour-rail": mix(tint, ink, 0.5),
     "--pour-danger": DANGER,
   };
-  return { ...recipe, variables };
-});
+}
 
 /**
  * Every pair of colours that the style sheet or a component puts together:
  * foreground, background and the ratio it needs. The queue button's fill is not
  * listed against the slab, because its words name it.
  */
-export const schemes: {
-  name: string;
-  pairs: [string, string, number][];
-}[] = recipes.map(({ name, ink, paper, tint, accent, variables }) => {
+export function pairsOf(
+  colours: Omit<Colours, "inks">,
+): [string, string, number][] {
+  const { ink, paper, tint, accent } = colours;
+  const variables = variablesOf(colours);
   const soft = variables["--pour-ink-soft"]!;
   const lift = variables["--pour-ink-lift"]!;
   const rail = variables["--pour-rail"]!;
-  return {
-    name,
-    pairs: [
-      // The slab, the name plate and messages.
-      [paper, ink, 4.5],
-      [tint, ink, 4.5],
-      [paper, lift, 4.5],
-      [accent, ink, 3],
-      [rail, ink, 3],
-      // The queue and the dialogs.
-      [ink, paper, 4.5],
-      [soft, paper, 4.5],
-      [ink, tint, 4.5],
-      [DANGER, paper, 4.5],
-    ],
-  };
-});
+  return [
+    // The slab, the name plate and messages.
+    [paper, ink, 4.5],
+    [tint, ink, 4.5],
+    [paper, lift, 4.5],
+    [accent, ink, 3],
+    [rail, ink, 3],
+    // The queue and the dialogs.
+    [ink, paper, 4.5],
+    [soft, paper, 4.5],
+    [ink, tint, 4.5],
+    [DANGER, paper, 4.5],
+  ];
+}
+
+/** Every recipe with its colour variables. */
+export const recipes = table.map((recipe) => ({
+  ...recipe,
+  variables: variablesOf(recipe),
+}));
+
+export const schemes = recipes.map((recipe) => ({
+  name: recipe.name,
+  pairs: pairsOf(recipe),
+}));
 
 /**
  * `color-mix(in oklab, a <part>, b)`, computed here so that the contrast test
@@ -157,7 +172,7 @@ export function mix(a: string, b: string, part: number): string {
   return fromOklab(l!, m!, n!);
 }
 
-function toOklab(colour: string): number[] {
+export function toOklab(colour: string): number[] {
   const [r, g, b] = [1, 3, 5].map((start) => {
     const value = parseInt(colour.slice(start, start + 2), 16) / 255;
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
@@ -172,7 +187,7 @@ function toOklab(colour: string): number[] {
   ];
 }
 
-function fromOklab(lightness: number, a: number, b: number): string {
+export function fromOklab(lightness: number, a: number, b: number): string {
   const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;

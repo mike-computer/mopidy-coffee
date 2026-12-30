@@ -4,8 +4,10 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+import httpx
 from mopidy.config import Config
 from mopidy.core import CoreProxy
+from mopidy.httpclient import format_proxy, format_user_agent
 from tornado.ioloop import IOLoop
 from tornado.web import (
     HTTPError,
@@ -14,9 +16,12 @@ from tornado.web import (
     StaticFileHandler,
 )
 
+from . import __version__
 from .add_api import AddHandler
 from .api import EventsHandler, VersionHandler
 from .bridge import ActorLane
+from .cover_api import CoverHandler, CoversHandler
+from .covers import Covers
 from .frontend import CoffeeFrontend
 from .hub import StateHub
 from .player_api import (
@@ -116,6 +121,19 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     template = config["coffee"]["template"]
     page = {"index": STATIC_DIR / "index.html", "template": template}
     search = {"sources": sources, "requests": defaultdict(set), **checks}
+    # Called by the first download: httpx raises for a proxy that it cannot use.
+    make_client = partial(
+        httpx.AsyncClient,
+        timeout=None,  # Each download has one limit for all of it.
+        proxy=format_proxy(config["proxy"]),
+        headers={
+            "Accept-Encoding": "identity",
+            "User-Agent": format_user_agent(f"Mopidy-Coffee/{__version__}"),
+        },
+    )
+    covers = {"covers": Covers(sources, make_client), **checks}
+    # From `api/cover/<id>` to the root of Mopidy's web server.
+    up = "../" * (path.rstrip("/").count("/") + 2)
     commands = {"core": core, "core_lane": core_lane, **checks}
     leave = {"last": LastLeft(), **commands}
     steps = {"history": History(), **commands}
@@ -137,6 +155,12 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
             search,
         ),
         (absolute_rule(base + r"/api/open"), OpenHandler, search),
+        (absolute_rule(base + r"/api/covers"), CoversHandler, covers),
+        (
+            absolute_rule(base + r"/api/cover/([0-9a-f]{32})"),
+            CoverHandler,
+            {"up": up, **covers},
+        ),
         (
             absolute_rule(base + r"/api/queue/add"),
             AddHandler,

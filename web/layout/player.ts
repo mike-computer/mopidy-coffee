@@ -15,6 +15,10 @@ declare global {
 
 /** Replace `EventSource`, before the page is opened. */
 export async function installPlayer(page: Page): Promise<void> {
+  // So that nothing asks the preview server. A route added later goes first.
+  await page.route("**/api/covers", (route) =>
+    route.fulfill({ json: { covers: {} } }),
+  );
   await page.addInitScript(() => {
     const sources: Source[] = [];
     window.sources = sources;

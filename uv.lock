@@ -293,6 +293,7 @@ name = "mopidy-coffee"
 source = { editable = "." }
 dependencies = [
     { name = "cachetools" },
+    { name = "httpx" },
     { name = "mopidy" },
     { name = "pykka" },
     { name = "tornado" },
@@ -312,6 +313,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "cachetools", specifier = ">=5.3.3" },
+    { name = "httpx", specifier = ">=0.28.1" },
     { name = "mopidy", specifier = ">=4.0.0" },
     { name = "pykka", specifier = ">=4.1" },
     { name = "tornado", specifier = ">=6.4.2" },

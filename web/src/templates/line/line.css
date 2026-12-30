@@ -272,6 +272,9 @@
     width: 44px;
     height: 44px;
     border-radius: 6px;
+    /* White covers on the white queue need an edge. */
+    outline: 1px solid rgb(18 21 29 / 0.15);
+    outline-offset: -1px;
   }
 
   /* ---------- The dock, under the thumb ---------- */
@@ -1850,7 +1853,7 @@
         contain-intrinsic-size: auto 80px;
 
         & > .line-thumb {
-          display: block;
+          display: grid;
         }
       }
       /* The row is too low for them below each other. */

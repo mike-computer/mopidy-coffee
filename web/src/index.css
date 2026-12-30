@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Before the looks, which size, place and hide it. */
+@import "./shared/cover.css";
 @import "./templates/pour/pour.css";
 @import "./templates/line/line.css";
 @import "./shared/search.css";

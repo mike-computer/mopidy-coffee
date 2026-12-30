@@ -67,6 +67,8 @@ class Source:
         self._cache = cache
         self._calls: dict[Hashable, _Call] = {}  # Waiting or running.
         self._waiting: OrderedDict[Hashable, _Call] = OrderedDict()
+        # Calls that can wait until nothing else does.
+        self._background: OrderedDict[Hashable, _Call] = OrderedDict()
         self._worker: asyncio.Task[None] | None = None
 
     def find_track(self, uri: str) -> Track | None:
@@ -87,21 +89,28 @@ class Source:
         return not self.library.methods.isdisjoint(methods)
 
     async def ask[T: Sized](
-        self, key: Hashable, send: Callable[[], MopidyFuture[T]]
+        self,
+        key: Hashable,
+        send: Callable[[], MopidyFuture[T]],
+        *,
+        background: bool = False,
     ) -> T:
         """The cached answer, or that of one call that all who ask share.
 
         `send` must give something that has a length and is falsy when empty.
         Waits without a limit, so the caller needs one of its own.
+        A `background` call is sent only when no other waits, and its answer is
+        not cached: it would push out search results. Such calls are not limited.
         """
         cached: Any = self._cache.get((self.id, key))
         if cached is not None:
             return cached
+        queue = self._background if background else self._waiting
         call = self._calls.get(key)
         if call is None:
-            if len(self._waiting) >= MAX_WAITING:
+            if not background and len(self._waiting) >= MAX_WAITING:
                 raise SourceOverloaded(self.name)
-            call = self._calls[key] = self._waiting[key] = _Call(send)
+            call = self._calls[key] = queue[key] = _Call(send)
             if self._worker is None:
                 self._worker = asyncio.create_task(self._work())
         call.callers += 1
@@ -110,22 +119,25 @@ class Source:
         finally:
             call.callers -= 1
             # By identity: the key may already belong to a newer call.
-            if not call.callers and self._waiting.get(key) is call:
-                del self._calls[key], self._waiting[key]
+            if not call.callers and queue.get(key) is call:
+                del self._calls[key], queue[key]
 
     async def _work(self) -> None:
         try:
-            while self._waiting:
+            while self._waiting or self._background:
                 with suppress(Exception):  # The call itself will say what is wrong.
                     await self._lane.call(
                         lambda: let_others_finish(self.library.backend), None
                     )
-                if self._waiting:  # Its callers may have left meanwhile.
-                    await self._run(*self._waiting.popitem(last=False))
+                # Chosen only now: callers may have left, or a search arrived.
+                if self._waiting:
+                    await self._run(*self._waiting.popitem(last=False), keep=True)
+                elif self._background:
+                    await self._run(*self._background.popitem(last=False), keep=False)
         finally:
             self._worker = None
 
-    async def _run(self, key: Hashable, call: _Call) -> None:
+    async def _run(self, key: Hashable, call: _Call, *, keep: bool) -> None:
         try:
             answer = await self._lane.call(call.send, None)
         except Exception as error:
@@ -133,7 +145,7 @@ class Source:
             call.answer.exception()  # Perhaps nobody waits for it any more.
         else:
             call.answer.set_result(answer)
-            if answer:
+            if keep and answer:
                 with suppress(ValueError):  # Larger than the whole cache.
                     self._cache[self.id, key] = answer
         finally:

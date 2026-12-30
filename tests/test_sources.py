@@ -5,6 +5,7 @@ import threading
 import time
 from collections.abc import Generator
 from concurrent.futures import CancelledError
+from functools import partial
 from typing import Any
 from unittest import mock
 
@@ -401,3 +402,62 @@ async def test_a_busy_backend_delays_a_search_by_a_bounded_number_of_calls() -> 
             thread.join(timeout=5)
 
     assert before_search[0] - asked_after < 10
+
+
+async def covers(calls: Calls, *texts: str) -> list[asyncio.Task[Any]]:
+    """Ask in the background, without waiting for the answers."""
+
+    def send(text: str) -> Any:
+        calls.sent.append(text)
+        query = calls.source.library.calls.search({"any": [text]})
+        return query.map(lambda result: (result,))
+
+    tasks = [
+        asyncio.create_task(
+            calls.source.ask(("images", text), partial(send, text), background=True)
+        )
+        for text in texts
+    ]
+    await asyncio.sleep(0)  # Each of them runs up to its first wait, in order.
+    return tasks
+
+
+@in_event_loop
+async def test_a_search_goes_before_waiting_covers(mopidy: FakeMopidy) -> None:
+    calls = Calls(await fake_source())
+    mopidy.controls.search_gate.close()
+    [first] = await covers(calls, "slow")
+    await asyncio.to_thread(mopidy.controls.search_gate.wait_until_reached)
+    [second] = await covers(calls, "second batch")
+    [search] = await start(calls, "search")
+
+    mopidy.controls.search_gate.open()
+    await asyncio.gather(first, second, search)
+
+    assert calls.sent == ["slow", "search", "second batch"]
+
+
+@in_event_loop
+async def test_a_background_answer_is_not_kept(mopidy: FakeMopidy) -> None:
+    calls = Calls(await fake_source())
+
+    for _ in range(2):
+        [answer] = await covers(calls, "a")
+        assert await answer == found("a")
+
+    assert calls.sent == ["a", "a"]
+
+
+@in_event_loop
+async def test_waiting_covers_are_not_refused(mopidy: FakeMopidy) -> None:
+    calls = Calls(await fake_source())
+    with mock.patch.object(sources, "MAX_WAITING", 2):
+        first = await busy(mopidy, calls)
+        waiting = await covers(calls, "a", "b", "c")
+        # Nor do they take room from others.
+        others = await start(calls, "d", "e")
+
+        mopidy.controls.search_gate.open()
+        await asyncio.gather(first, *waiting, *others)
+
+    assert calls.sent == ["slow", "d", "e", "a", "b", "c"]

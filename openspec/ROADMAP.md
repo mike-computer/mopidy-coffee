@@ -14,7 +14,7 @@ Status values: `todo`, `spec`, `approved`, `impl`, `review`, `merged`, `on hold`
 | `add-quality-standards` | Written standards in `.claude/rules/`, lint and test tools that enforce them at medium strictness, and automatic recording of mistakes | merged |
 | `add-app-foundation` | Configurable web path (`coffee/path`, default `/`) that leaves other web clients reachable. Worker-thread bridge to Mopidy, server push of state with reconnect, and the shared frontend core: state, actions and hooks with no visual design | merged |
 | `add-templates` | Template registry, lazy loading, switcher, choice remembered per device, default from `mopidy.conf` (`pour`). Shells for the first two templates, **Pour** and **Line**, with a drawing in place of covers. Contract test suite and layout checks that every template must pass, including the "Odd music" set below | merged |
-| `add-covers` | Covers served through the extension so the browser can read their pixels, contrast-checked palettes derived from them, Pour's moving ink, and tracks whose cover is missing or broken. After `add-templates`; can run beside Wave 2 | todo |
+| `add-covers` | Covers served through the extension so the browser can read their pixels, contrast-checked palettes derived from them, Pour's moving ink, and tracks whose cover is missing or broken. After `add-templates`; can run beside Wave 2 | merged |
 
 ### Odd music
 
@@ -119,6 +119,9 @@ Rare cases left out on purpose. They end in the generic message or in Mopidy's o
 - Search: highlighting the matching letters; removing one recent search; the browser's forward button after a new search; a reload with an album open needs one more Esc; a double click on "Try again" also presses "Stop"; a retry that fails without rows drops the earlier ones.
 - Adding: a queue that is full or that ends while a song is added; "play next" while a slow song has not started yet, in single mode, or right after the next song was moved in the last seconds; asking before a playlist of hundreds of songs is added.
 - Sliders: lifting a second finger ends the drag early.
+- Covers: a YouTube video without a large thumbnail after a restart of Mopidy; another size when one is broken; black bars at the sides or with writing in them, and transparent parts; covers for artists without one.
+- Covers: after a restart of Mopidy or an error of a proxy in front of it, a cover that was not loaded yet stays a drawing until a reload.
+- Covers: stopping the ink while the queue or the search covers it on a phone.
 - Keys: a digit on a French keyboard without Shift; Alt+Up and Alt+Down on ChromeOS; a dead accent key in the place of `=` or `-`, which changes the volume.
 - Keys: one for a whole opened album, the filter by source, "Show all" and "Undo"; going back to the chosen result after closing and opening the popup; a row clicked with the mouse, which ignores Enter and Delete until Down or Up.
 - Keys: `-` while muted turns the sound on; what a key did is not announced while a small dialog is open.

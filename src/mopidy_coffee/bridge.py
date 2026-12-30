@@ -26,7 +26,14 @@ from pykka.messages import ProxyGetAttr
 type MopidyFuture[T] = pykka.Future[T]
 
 # The methods of a library that a backend may or may not have.
-METHODS = ("browse", "get_distinct", "lookup", "lookup_many", "search")
+METHODS = (
+    "browse",
+    "get_distinct",
+    "get_images",
+    "lookup",
+    "lookup_many",
+    "search",
+)
 
 # An answer that takes longer means that somebody else was using the backend.
 QUIET = 0.01
