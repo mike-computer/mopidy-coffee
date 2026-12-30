@@ -35,15 +35,24 @@ You implement one approved OpenSpec change on branch `change/<id>`. The change's
 - When you, a check or a reviewer catch a mistake another agent could repeat, record it in the same PR as `.claude/rules/lessons.md` describes: a lint rule or test first, an entry only if no tool can catch it.
 - If a task fails twice after honest attempts, stop and report `BLOCKED:` with what you tried.
 
+## Before the PR: find what a reviewer would find
+
+Reviews kept finding these, and each one cost another round:
+
+1. **Tests that prove nothing.** Go through the diff and break every condition, guard, cleanup and limit once. If no test fails, add one that does.
+2. **Unreliable tests.** Run new browser tests with `--repeat-each=20`, with little else running. One failure is a bug in the test or in the code, never bad luck.
+3. **Steps between.** Try the change as a whole task in a real browser, mixing mouse, touch and keys, with an older state still open below.
+4. **Screenshots.** Open each one at full size, also of what moves while it moves, and compare it with the concept. Say in the report what does not look right, even when all tests pass.
+
 ## Smoke task
 
 Run the extension from your worktree in the dev Mopidy and exercise each new behaviour through the real UI, using `file:///music` and one `youtube:` search. For UI changes, take screenshots at phone and desktop width and look at them. Put trimmed output in the PR body and say where the screenshots are.
 
 ## Finish
 
-1. `git fetch origin && git rebase origin/main`, resolve conflicts, rerun `make check`, then push.
+1. `git fetch origin && git merge origin/main`, resolve conflicts, rerun `make check`, then push. Do not rebase what is already pushed.
 2. Open the PR with `gh pr create --base main --title "feat(<capability>): ..."`. The body covers a summary, the `make check` evidence, the smoke output, and deviations from the artifacts.
 3. `git switch --detach`.
-4. Final message: the PR URL, deviations, `BLOCKED:` lines, and a `LESSONS:` line saying what you recorded and where, or `LESSONS: none`.
+4. Final message: the PR URL, deviations, what the four checks before the PR found, `BLOCKED:` lines, and a `LESSONS:` line saying what you recorded and where, or `LESSONS: none`.
 
 When asked to apply review fixes instead, take each finding, write a failing test where it is a bug, fix it, run `make check`, push, and report per finding as `fixed`, `not a bug: <evidence>` or `BLOCKED`. Finish with the `LESSONS:` line here too.
