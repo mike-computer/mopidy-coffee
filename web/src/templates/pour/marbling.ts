@@ -188,7 +188,7 @@ export function ink(
 function drawingSvg(body: string, view = VIEW): string {
   const size = (view / VIEW) * 100;
   const from = ((100 - size) / 2).toFixed(1);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${from} ${from} ${size.toFixed(1)} ${size.toFixed(1)}" preserveAspectRatio="xMidYMid slice">${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="${from} ${from} ${size.toFixed(1)} ${size.toFixed(1)}" preserveAspectRatio="xMidYMid slice">${body}</svg>`;
 }
 
 /** The wavy circle of a round drawing, as the points of a CSS polygon. */

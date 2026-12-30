@@ -12,6 +12,7 @@ import { Cover } from "./Cover";
 import { LookIcon } from "./icons";
 import { poolOf } from "./marbling";
 import { paletteOf } from "./palette";
+import { Pool } from "./Pool";
 import { Progress } from "./Progress";
 import { Queue } from "./Queue";
 import { QueueLink } from "./QueueLink";
@@ -53,12 +54,7 @@ export default function Pour() {
   return (
     <main className="pour" data-page={page}>
       {/* The key lets the new ink fade in. */}
-      <div
-        key={pool}
-        className="pour-pool"
-        aria-hidden="true"
-        style={{ backgroundImage: `url("${pool}")` }}
-      />
+      <Pool key={pool} picture={pool} />
       <header data-slot="name" data-player className="pour-name">
         <h1>Mopidy Coffee</h1>
         <button
