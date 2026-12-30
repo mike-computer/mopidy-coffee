@@ -38,7 +38,9 @@ export function forgetAdded(): void {
   succeeded.clear();
 }
 
-function add(uri: string, title: string, place: Place): void {
+type Added = { uri: string; title: string; place: Place; folder: boolean };
+
+function add({ uri, title, place, folder }: Added): void {
   const name = `add ${place} ${uri}`;
   if (store.getState().commands[name]?.status === "pending") return;
   const at = succeeded.get(name);
@@ -46,7 +48,8 @@ function add(uri: string, title: string, place: Place): void {
   // Emptied, so that the same text is announced again.
   addedStore.setState({ text: "" });
   // One after another, so that the server gets them in the order of the presses.
-  const done = runCommand(name, "queue/add", { uri, at: place }, last);
+  const body = { uri, at: place, ...(folder && { folder }) };
+  const done = runCommand(name, "queue/add", body, last);
   last = done;
   void done.then((ok) => {
     if (last === done) last = undefined;
@@ -73,7 +76,13 @@ function remember(name: string, text: string): void {
   );
 }
 
-export function useAdd(uri: string, title: string, place: Place) {
+/** With `folder`, the songs directly in the folder that `uri` names. */
+export function useAdd(
+  uri: string,
+  title: string,
+  place: Place,
+  folder = false,
+) {
   const name = `add ${place} ${uri}`;
   const pending = useCommand(name)?.status === "pending";
   const added = useStore(addedStore, ({ done }) => done[name] ?? false);
@@ -86,7 +95,7 @@ export function useAdd(uri: string, title: string, place: Place) {
     added,
     disabled,
     onPress: () => {
-      if (!disabled) add(uri, title, place);
+      if (!disabled) add({ uri, title, place, folder });
     },
   };
 }

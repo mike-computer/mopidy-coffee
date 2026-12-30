@@ -19,6 +19,7 @@ import {
 import type { Entry } from "../core/store";
 import { chooseTemplate, templates, useTemplates } from "../core/template";
 import { MusicText } from "./MusicText";
+import { AlbumLink, ArtistLinks } from "./SongLinks";
 
 const button =
   "min-h-11 rounded-look bg-wash px-4 font-semibold focus-visible:outline-3 focus-visible:outline-focus";
@@ -277,8 +278,13 @@ function SongDetails({
   const fields = [
     ["Title", entry.title],
     ["On air", streamTitle],
-    ["Artists", entry.artists.join(", ")],
-    ["Album", entry.album],
+    [
+      "Artists",
+      entry.artists.length > 0 && (
+        <ArtistLinks song={entry} onLeave={closeDialog} />
+      ),
+    ],
+    ["Album", entry.album && <AlbumLink song={entry} onLeave={closeDialog} />],
     ["Length", entry.lengthMs === null ? null : formatTime(entry.lengthMs)],
     ["Address", entry.uri],
   ] as const;
@@ -290,7 +296,7 @@ function SongDetails({
             <div key={name} className="mb-2">
               <dt className="text-sm text-muted">{name}</dt>
               <dd>
-                <MusicText text={value} />
+                {typeof value === "string" ? <MusicText text={value} /> : value}
               </dd>
             </div>
           ),

@@ -15,7 +15,7 @@ from functools import partial
 from typing import Any
 
 from cachetools import TTLCache
-from mopidy.models import Track
+from mopidy.models import Ref, Track
 
 from .bridge import (
     ActorLane,
@@ -46,7 +46,12 @@ class SourceOverloaded(Exception):
 
 def weigh(answer: Sized) -> int:
     """How much room an answer takes; a name is far smaller than an item."""
-    return 1 + len(answer) // 30 if isinstance(answer, Names) else len(answer)
+    if isinstance(answer, Names):
+        return 1 + len(answer) // 30
+    # What a folder lists. A `Ref` takes 0.6 kB and a `Track` 4.4 kB.
+    if isinstance(answer, tuple) and answer and isinstance(answer[0], Ref):
+        return 1 + len(answer) // 8
+    return len(answer)
 
 
 class _Call:

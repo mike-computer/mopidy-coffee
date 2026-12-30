@@ -58,7 +58,7 @@ const list = {
   },
   addEnd: {
     group: "search",
-    does: "Add to the end, or open an artist or album",
+    does: "Add to the end, or open an artist, album or folder",
     keys: ["Enter"],
     picked: true,
   },

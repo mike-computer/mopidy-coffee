@@ -119,3 +119,39 @@ def test_a_pause_keeps_the_expected_position_without_a_sample() -> None:
     told = follow_up(playback(60_000, 5), read, sampled=False, after_event=True)
 
     assert told.to_json(now=9)["positionMs"] == 62_000
+
+
+def test_a_song_with_addresses_sends_them() -> None:
+    row = entry(
+        album=Album(uri=Uri("fake:album:1"), name="Record"),
+        artists=[
+            Artist(uri=Uri("fake:artist:z"), name="Zed"),
+            Artist(name="Abba"),
+            Artist(uri=Uri("fake:artist:nameless")),
+        ],
+    )
+
+    assert row["albumUri"] == "fake:album:1"
+    assert row["artists"] == ["Abba", "Zed"]
+    assert row["artistUris"] == [None, "fake:artist:z"]
+
+
+def test_a_song_without_addresses_is_sent_as_before() -> None:
+    row = entry(
+        album=Album(name="Record"),
+        # An artist without a name is not listed, so its address is not either.
+        artists=[Artist(name="Abba"), Artist(uri=Uri("fake:artist:x"))],
+    )
+    nameless = entry(album=Album(uri=Uri("fake:album:1")))
+
+    for sent in (row, nameless):
+        assert "albumUri" not in sent
+        assert "artistUris" not in sent
+
+
+def test_of_two_addresses_of_one_name_the_first_is_sent() -> None:
+    uris = ["fake:artist:b", "fake:artist:a"]
+
+    row = entry(artists=[Artist(uri=Uri(uri), name="Abba") for uri in uris])
+
+    assert row["artistUris"] == ["fake:artist:a"]

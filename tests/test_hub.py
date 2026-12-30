@@ -6,7 +6,7 @@ from collections.abc import Callable, Generator
 from typing import Any
 
 import pytest
-from mopidy.models import Track
+from mopidy.models import Album, Artist, Track
 from mopidy.types import DurationMs, Uri
 
 from mopidy_coffee.bridge import ActorLane, MopidyFuture, MopidyTimeout
@@ -338,6 +338,37 @@ async def test_a_track_without_metadata_is_pushed_with_a_title(
     state = await Client(start_hub(mopidy)).state()
 
     assert state["queue"][0]["title"] == "b"
+
+
+@in_event_loop
+async def test_a_song_with_addresses_sends_them(mopidy: FakeMopidy) -> None:
+    mopidy.controls.tracks["fake:1"] = Track(
+        uri=Uri("fake:1"),
+        album=Album(uri=Uri("fake:album:1"), name="Record"),
+        artists=frozenset(
+            [Artist(uri=Uri("fake:artist:z"), name="Zed"), Artist(name="Abba")]
+        ),
+    )
+    mopidy.add("fake:1")
+
+    [queued] = (await Client(start_hub(mopidy)).state())["queue"]
+
+    assert queued["albumUri"] == "fake:album:1"
+    assert queued["artistUris"] == [None, "fake:artist:z"]
+
+
+@in_event_loop
+async def test_a_song_without_addresses_is_sent_as_before(mopidy: FakeMopidy) -> None:
+    mopidy.controls.tracks["fake:1"] = Track(
+        uri=Uri("fake:1"),
+        album=Album(name="Record"),
+        artists=frozenset([Artist(name="Abba")]),
+    )
+    mopidy.add("fake:1")
+
+    [queued] = (await Client(start_hub(mopidy)).state())["queue"]
+
+    assert set(queued) == {"tlid", "uri", "title", "artists", "album", "lengthMs"}
 
 
 class Clock:

@@ -123,11 +123,15 @@ test("the song details show every field in full", async () => {
   expect(fields()).toEqual([
     `Title: ${long}`,
     "On air: On the air",
-    "Artists: Ella, Peggy",
+    // Separate buttons, without a comma.
+    "Artists: EllaPeggy",
     "Album: Duets",
     "Length: 1:01:01",
     "Address: fake:track/long",
   ]);
+  for (const name of ["Ella", "Peggy"]) {
+    expect(screen.getByRole("button", { name })).toBeTruthy();
+  }
   expect(screen.getByRole("dialog").innerHTML).not.toMatch(/truncate|clamp/);
   expect(await findAxeViolations(container)).toEqual([]);
 });

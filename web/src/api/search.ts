@@ -15,6 +15,10 @@ const trackSchema = v.object({
   artists: v.array(v.string()),
   album: v.nullable(v.string()),
   lengthMs: v.nullable(v.number()),
+  /** Only of an album that has an address. */
+  albumUri: v.optional(v.string()),
+  /** In the order of `artists`, only if any of them has an address. */
+  artistUris: v.optional(v.array(v.nullable(v.string()))),
 });
 
 const artistSchema = v.object({
@@ -27,6 +31,11 @@ const albumSchema = v.object({
   name: v.string(),
   artists: v.array(v.string()),
   trackCount: v.nullable(v.number()),
+});
+
+const folderSchema = v.object({
+  uri: v.string(),
+  name: v.string(),
 });
 
 const startSchema = v.object({
@@ -48,6 +57,10 @@ const sourceSchema = v.object({
   tracks: v.array(trackSchema),
   artists: v.array(artistSchema),
   albums: v.array(albumSchema),
+  /** Only of a folder, and of the list of sources. */
+  folders: v.optional(v.array(folderSchema), []),
+  /** The folder has more entries than are listed. */
+  more: v.optional(v.boolean(), false),
 });
 
 const lineSchema = v.pipe(
@@ -63,6 +76,7 @@ const lineSchema = v.pipe(
   ]),
 );
 
+export type FolderRow = v.InferOutput<typeof folderSchema>;
 export type TrackRow = v.InferOutput<typeof trackSchema>;
 export type ArtistRow = v.InferOutput<typeof artistSchema>;
 export type AlbumRow = v.InferOutput<typeof albumSchema>;

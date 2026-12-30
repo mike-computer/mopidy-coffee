@@ -1,4 +1,4 @@
-"""`<path>/api/queue/add`: put a song, album, playlist or link into the queue.
+"""`<path>/api/queue/add`: put a song, album, playlist, folder or link into the queue.
 
 A source is asked first, in its own lane. Core only gets the finished songs, so
 it never waits for a lookup.
@@ -17,8 +17,8 @@ from .api import ApiError, CommandHandler, invalid, not_done
 from .bridge import MopidyFuture, switched, then
 from .hub import StateHub
 from .links import to_uri
-from .results import Answer, make_rows
-from .search import Question, can_open_uri
+from .results import Answer, make_folder_rows, make_rows
+from .search import FOLDER_SONGS, Question, can_open_uri
 from .search_api import read_text
 from .sources import Source, Sources, find_owner
 
@@ -57,16 +57,18 @@ def add(
     return then(tracklist.index().join(core.playback.get_current_tlid()), insert)
 
 
-async def find_tracks(source: Source, uri: str) -> Sequence[Track]:
-    known = source.find_track(uri)
-    if known:
-        return [known]
-    if not can_open_uri(source, uri):
+async def find_tracks(source: Source, uri: str, *, folder: bool) -> Sequence[Track]:
+    """The songs to add. With `folder`, `uri` names a folder, not something to open."""
+    if not folder:
+        known = source.find_track(uri)
+        if known:
+            return [known]
+    if not (source.can("browse") if folder else can_open_uri(source, uri)):
         return []
     question = Question(source)
     try:
         async with asyncio.timeout(LOOKUP_LIMIT) as limit:
-            await question.open_uri(uri)
+            await (question.open_folder if folder else question.open_uri)(uri)
     except Exception as error:
         if limit.expired():
             raise ApiError(
@@ -79,13 +81,17 @@ async def find_tracks(source: Source, uri: str) -> Sequence[Track]:
             "Mopidy Coffee: %s could not look up a song: %r", source.name, error
         )
         raise not_done() from error
-    return await asyncio.to_thread(listed_tracks, question.found)
+    tracks = await asyncio.to_thread(listed_tracks, question.found, folder=folder)
+    if folder and len(tracks) > FOLDER_SONGS:
+        raise invalid(f"A folder with more than {FOLDER_SONGS} songs is not added.")
+    return tracks
 
 
-def listed_tracks(found: Answer) -> list[Track]:
-    """The songs that the opened album shows: duplicates are listed once."""
+def listed_tracks(found: Answer, *, folder: bool) -> list[Track]:
+    """The songs that the opened page shows: duplicates are listed once."""
     tracks = {track.uri: track for track in found.tracks}
-    return [tracks[row["uri"]] for row in make_rows(found)["tracks"]]
+    render = make_folder_rows if folder else make_rows
+    return [tracks[row["uri"]] for row in render(found)["tracks"]]
 
 
 class AddHandler(CommandHandler):
@@ -104,8 +110,9 @@ class AddHandler(CommandHandler):
         # A pasted link, translated as in a search. "" is one that nobody opens.
         uri = to_uri(text)
         uri = text if uri is None else uri
+        folder = body.get("folder") is True
         source = find_owner(await self._sources.ready(), uri)
-        tracks = await find_tracks(source, uri) if source else []
+        tracks = await find_tracks(source, uri, folder=folder) if source else []
         if not tracks:
             raise ApiError(HTTPStatus.NOT_FOUND, "not_found", "There is no such song.")
         ending = self._hub.is_ending()

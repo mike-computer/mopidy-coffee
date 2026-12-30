@@ -21,6 +21,7 @@ export function SearchDialog({
   levelId,
   depth,
   hasResults,
+  opened,
   field,
   list,
   className,
@@ -29,7 +30,10 @@ export function SearchDialog({
   /** 0 for the start page. */
   levelId: number;
   depth: number;
+  /** Or some are still coming. */
   hasResults: boolean;
+  /** Something was opened: an artist, an album or a folder. */
+  opened: boolean;
   field: RefObject<HTMLInputElement | null>;
   list: RefObject<HTMLDivElement | null>;
   className: string;
@@ -43,8 +47,12 @@ export function SearchDialog({
 
   const openWithFocus = useEffectEvent((dialog: HTMLDialogElement) => {
     dialog.showModal();
-    // On a touch screen the keyboard would cover the results.
-    if (hasResults && window.matchMedia("(pointer: coarse)").matches) {
+    // What was opened is to be read. On a touch screen the keyboard would cover
+    // results, too.
+    if (
+      opened ||
+      (hasResults && window.matchMedia("(pointer: coarse)").matches)
+    ) {
       list.current?.focus({ preventScroll: true });
     } else {
       field.current?.focus();

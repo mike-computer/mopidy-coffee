@@ -14,7 +14,7 @@ import { closeDialog, openDialog } from "../core/dialog";
 import { dismissNotice } from "../core/notice";
 import { closeSearch, searchDepth } from "../core/search-page";
 import { shortcuts, shortcutsOf } from "../core/shortcuts";
-import { applyMessage } from "../core/store";
+import { applyMessage, store } from "../core/store";
 import { findAxeViolations } from "../test/axe";
 import { describeTemplates } from "../test/contract";
 import { entry, snapshot, state } from "../test/messages";
@@ -226,8 +226,22 @@ describeTemplates("keyboard shortcuts", (show) => {
     return view;
   }
 
+  /**
+   * The song plays on in real time, and a busy machine is slow. Its position does
+   * not move from a sample that is yet to arrive. The clock itself must run on,
+   * because it also times what is sent.
+   */
+  function holdTheSong() {
+    act(() => {
+      store.setState(({ player }) => ({
+        player: player && { ...player, playbackReceivedAt: Infinity },
+      }));
+    });
+  }
+
   test("The player keys work on the page", async () => {
     await ready({ state: "playing" });
+    holdTheSong();
 
     press(" ");
     press("ArrowRight");
@@ -241,9 +255,7 @@ describeTemplates("keyboard shortcuts", (show) => {
       "playback/pause",
       "playback/seek",
     ]);
-    // The song plays on while the test runs.
-    const to = bodyOf("playback/seek")!["positionMs"] as number;
-    expect(Math.floor(to / 1000)).toBe(65);
+    expect(bodyOf("playback/seek")).toEqual({ positionMs: 65_000 });
     expect(bodyOf("mixer/volume")).toEqual({ volume: 55 });
   });
 
@@ -251,6 +263,7 @@ describeTemplates("keyboard shortcuts", (show) => {
     await ready({ state: "playing" });
     await searched(found);
     expect(document.activeElement).toBe(results());
+    holdTheSong();
 
     press(" ");
     press("ArrowLeft");
@@ -264,9 +277,7 @@ describeTemplates("keyboard shortcuts", (show) => {
       "playback/pause",
       "playback/seek",
     ]);
-    // The song plays on while the test runs.
-    const to = bodyOf("playback/seek")!["positionMs"] as number;
-    expect(Math.floor(to / 1000)).toBe(55);
+    expect(bodyOf("playback/seek")).toEqual({ positionMs: 55_000 });
     expect(bodyOf("mixer/volume")).toEqual({ volume: 45 });
     expect(dialog()).toBeTruthy();
     expect(within(dialog()).getByText("Title of local:1")).toBeTruthy();
@@ -677,6 +688,7 @@ describeTemplates("keyboard shortcuts", (show) => {
       within(dialog()).getByRole("button", { name: "Clear search" }),
     );
 
+    press("ArrowDown"); // "Browse folders"
     press("ArrowDown");
     press("Enter");
 

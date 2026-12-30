@@ -11,11 +11,12 @@ import {
   type ArtistRow,
   askSources,
   type Ended,
+  type FolderRow,
   type TrackRow,
 } from "../api/search";
 import { readRecent, writeRecent } from "./recent";
 
-export type { AlbumRow, ArtistRow, TrackRow } from "../api/search";
+export type { AlbumRow, ArtistRow, FolderRow, TrackRow } from "../api/search";
 
 const MOST_RECENT = 8;
 
@@ -23,6 +24,9 @@ export type Kind = "all" | "tracks" | "artists" | "albums";
 
 export type Subject =
   | { kind: "search"; text: string }
+  /** The list of the sources that have folders. */
+  | { kind: "browse" }
+  | { kind: "folder"; source: string; uri: string; name: string }
   | { kind: "artist"; source: string; uri: string | null; name: string }
   | {
       kind: "album";
@@ -39,9 +43,11 @@ export type SourceState = {
   tracks: TrackRow[];
   artists: ArtistRow[];
   albums: AlbumRow[];
+  folders: FolderRow[];
+  more: boolean;
 };
 
-/** One list on the screen: the search, or an opened artist or album. */
+/** One list on the screen: the search, or something that was opened. */
 export type Level = {
   /** Never reused, so that late answers go nowhere. */
   id: number;
@@ -59,8 +65,14 @@ export type Level = {
 type SearchState = {
   /** What is in the field. */
   draft: string;
-  /** The search first, then what was opened from it. */
+  /** The search first, if there is one, then what was opened. */
   levels: Level[];
+  /**
+   * Where in `levels` the first step into the popup is: -1 for the start page.
+   * A page that was opened from the song details stands on the first step, and
+   * the search is kept below it.
+   */
+  base: number;
   kind: Kind;
   source: string | null;
   recent: string[];
@@ -69,6 +81,7 @@ type SearchState = {
 const initial = {
   draft: "",
   levels: [],
+  base: 0,
   kind: "all",
   source: null,
 } satisfies Omit<SearchState, "recent">;
@@ -87,6 +100,12 @@ const session = Math.random().toString(36).slice(2);
 /** The running request of each level. */
 const running = new Map<number, () => void>();
 let lastId = 0;
+
+/** What the popup shows `depth` steps in; nothing for the start page. */
+export const levelAt = (
+  { levels, base }: Pick<SearchState, "levels" | "base">,
+  depth: number,
+): Level | undefined => levels[Math.min(base + depth, levels.length) - 1];
 
 export function setDraft(draft: string): void {
   searchStore.setState({ draft });
@@ -118,21 +137,39 @@ export function search(input: string): void {
     first.status === "searching"
   ) {
     keepLevels(1);
-    searchStore.setState({ draft: text });
+    searchStore.setState({ draft: text, base: 0 });
     return;
   }
   keepLevels(0);
   const level = newLevel({ kind: "search", text });
-  searchStore.setState({ draft: text, levels: [level], source: null });
+  searchStore.setState({
+    draft: text,
+    levels: [level],
+    base: 0,
+    source: null,
+  });
   ask(level.id);
 }
 
-/** Show an artist or album above the level at `depth`. */
+/** Show something one step deeper than `depth`. At 0 the popup is closed, and the search is kept. */
 export function openSubject(subject: Subject, depth: number): void {
-  keepLevels(depth);
+  const { base, levels } = searchStore.getState();
+  if (depth) keepLevels(Math.max(base + depth, 0));
+  else keepLevels(levels[0]?.subject.kind === "search" ? 1 : 0);
   const level = newLevel(subject);
-  searchStore.setState(({ levels }) => ({ levels: [...levels, level] }));
+  searchStore.setState(({ levels }) => ({
+    levels: [...levels, level],
+    base: levels.length - depth,
+  }));
   ask(level.id);
+}
+
+/** For the popup that is opened by itself: the search, else the start page. */
+export function showSearch(): void {
+  if (searchStore.getState().levels[0]?.subject.kind !== "search") {
+    keepLevels(0);
+  }
+  searchStore.setState({ base: 0 });
 }
 
 /** Ask again the sources of a level that have not answered. */
@@ -186,13 +223,14 @@ export type Group = {
   /** Whether it can be cut and shown whole. */
   foldable: boolean;
 } & (
+  | { type: "folders"; rows: FolderRow[] }
   | { type: "tracks"; rows: TrackRow[] }
   | { type: "artists"; rows: ArtistRow[] }
   | { type: "albums"; rows: AlbumRow[] }
 );
 
-const SHOWN = { tracks: 5, artists: 3, albums: 3 };
-const TYPES = ["tracks", "artists", "albums"] as const;
+const SHOWN = { folders: Infinity, tracks: 5, artists: 3, albums: 3 };
+const TYPES = ["folders", "tracks", "artists", "albums"] as const;
 
 export type Filters = { kind: Kind; source: string | null };
 
@@ -241,7 +279,12 @@ export function noteOf({ status, sources, subject, link }: Level): Note {
         .map(({ name }) => name),
     );
   if (status === "invalid") {
-    return note("There is nothing to search for in this text.");
+    // Anything but a search is refused only when its source has gone.
+    return note(
+      subject.kind === "search"
+        ? "There is nothing to search for in this text."
+        : "Nothing is listed here.",
+    );
   }
   if (status === "lost") {
     return note("No connection to Mopidy Coffee.", "retry");
@@ -256,16 +299,28 @@ export function noteOf({ status, sources, subject, link }: Level): Note {
   const stopped = named("stopped");
   if (stopped) return note(`Stopped before ${stopped} answered.`, "retry");
 
+  if (sources.some(({ more }) => more)) {
+    return note("Only the first 2000 entries are listed.");
+  }
+
   const tracks = sum(sources, (source) => source.tracks.length);
   const others = sum(
     sources,
-    (source) => source.artists.length + source.albums.length,
+    (source) =>
+      source.folders.length + source.artists.length + source.albums.length,
   );
   if (tracks + others > 0) {
-    const songs = (subject.kind === "album" || link) && tracks > 0;
-    const count = songs ? tracks : tracks + others;
-    const word = songs ? "song" : "result";
-    return note(`${String(count)} ${word}${count === 1 ? "" : "s"}`);
+    const counted = (count: number, one: string, many = `${one}s`) =>
+      note(`${String(count)} ${count === 1 ? one : many}`);
+    if (subject.kind === "browse") return counted(others, "source");
+    const onlySongs = (subject.kind === "album" || link) && tracks > 0;
+    if (onlySongs || (subject.kind === "folder" && others === 0)) {
+      return counted(tracks, "song");
+    }
+    if (subject.kind === "folder") {
+      return counted(tracks + others, "entry", "entries");
+    }
+    return counted(tracks + others, "result");
   }
   if (subject.kind !== "search") return note("Nothing is listed here.");
   return note(link ? "Nothing was found at this link." : "Nothing was found.");
@@ -275,11 +330,11 @@ const sum = <T>(items: T[], count: (item: T) => number) =>
   items.reduce((total, item) => total + count(item), 0);
 
 const hasRows = (sources: SourceState[], id: string) =>
-  sources.some(
-    (source) =>
-      source.id === id &&
-      source.tracks.length + source.artists.length + source.albums.length > 0,
-  );
+  sources.some((source) => source.id === id && countOf(source) > 0);
+
+/** How many rows the source has given. */
+export const countOf = ({ folders, tracks, artists, albums }: SourceState) =>
+  folders.length + tracks.length + artists.length + albums.length;
 
 function newLevel(subject: Subject): Level {
   return {
@@ -346,8 +401,9 @@ function ask(id: number, sources: string[] = []): void {
 }
 
 function openBody(subject: Exclude<Subject, { kind: "search" }>) {
+  if (subject.kind === "browse") return { type: "sources" };
   const { source, uri, name } = subject;
-  if (subject.kind === "album") return { source, type: "album", uri };
+  if (subject.kind !== "artist") return { source, type: subject.kind, uri };
   return { source, type: "artist", name, ...(uri !== null && { uri }) };
 }
 
@@ -364,6 +420,8 @@ function take(id: number, answer: Answer): void {
           tracks: [],
           artists: [],
           albums: [],
+          folders: [],
+          more: false,
         })),
     }));
     const subject = find(id)?.subject;
@@ -372,11 +430,11 @@ function take(id: number, answer: Answer): void {
     return;
   }
   const { id: sourceId, status, tracks, artists, albums } = answer;
+  const { folders, more } = answer;
+  const found = { status, tracks, artists, albums, folders, more };
   patch(id, ({ sources, arrived }) => ({
     sources: sources.map((source) =>
-      source.id === sourceId
-        ? { ...source, status, tracks, artists, albums }
-        : source,
+      source.id === sourceId ? { ...source, ...found } : source,
     ),
     arrived: arrived.includes(sourceId) ? arrived : [...arrived, sourceId],
   }));

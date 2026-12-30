@@ -431,13 +431,14 @@ for (const look of looks) {
         await page.keyboard.press("ArrowDown");
         await page.keyboard.press("4");
         const rows = popup(page).locator("[data-pick]");
-        await expect(rows).toHaveCount(8);
+        await expect(rows).toHaveCount(9);
         await list(page).evaluate((element) => {
           element.scrollTo({ top: element.scrollHeight, behavior: "instant" });
         });
         await drawn(page);
 
-        await rows.nth(6).getByRole("button").click();
+        // The seventh album is partly hidden now, with a row below the albums.
+        await rows.nth(7).getByRole("button").click();
         await answer(
           page,
           start(["local"]),
@@ -447,8 +448,8 @@ for (const look of looks) {
         await expect(popup(page).getByText("Title of local:9")).toBeVisible();
         await page.keyboard.press("Escape");
 
-        await expect(rows.nth(6)).toBeFocused();
-        await expect(rows.nth(6)).toBeInViewport({ ratio: 0.99 });
+        await expect(rows.nth(7)).toBeFocused();
+        await expect(rows.nth(7)).toBeInViewport({ ratio: 0.99 });
       });
 
       test("A held key goes on for volume and seeking only", async ({

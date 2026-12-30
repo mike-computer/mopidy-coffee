@@ -107,7 +107,7 @@ Down and Up SHALL move through the entries of the queue wherever it is shown, st
 - **THEN** no command is sent
 
 ### Requirement: Search results can be used with the keyboard
-In the search popup, Down and Up SHALL move through the results or the recent searches. Enter SHALL add a song to the end, open an artist or album, or run the recent search; Shift+Enter SHALL play a song next; Ctrl+Enter and Cmd+Enter SHALL play it now. The digits 1 to 4 SHALL show all, songs, artists or albums. `/` SHALL put the focus into the field.
+In the search popup, Down and Up SHALL move through everything that can be chosen in the list: results, folders, recent searches and "Browse folders". Enter SHALL add a song to the end, open an artist, album or folder, or run the recent search; Shift+Enter SHALL play a song next; Ctrl+Enter and Cmd+Enter SHALL play it now. The digits 1 to 4 SHALL show all, songs, artists or albums. `/` SHALL put the focus into the field.
 
 #### Scenario: A song is added without the mouse
 - **WHEN** the user presses `/`, types a text, presses Enter, and after the results have arrived presses Down twice and Enter
@@ -117,12 +117,17 @@ In the search popup, Down and Up SHALL move through the results or the recent se
 - **GIVEN** a song in the results was reached with the keys
 - **WHEN** the user presses Shift+Enter, Ctrl+Enter and Cmd+Enter
 - **THEN** it is added as the next song, and twice to be played now
-- **AND** on an artist or album these do nothing
+- **AND** on an artist, album or folder these do nothing
 
 #### Scenario: Down leaves the field for the results
 - **GIVEN** the popup was opened again with earlier results, and the field has the focus
 - **WHEN** the user presses Down, and later `/`
 - **THEN** the first result that can be seen has the focus, and then the field, with its text selected
+
+#### Scenario: `/` in an opened folder keeps the folder
+- **GIVEN** an opened folder
+- **WHEN** the user presses `/`, and then Esc
+- **THEN** the field has the focus while the folder is still shown, and then the level above the folder is shown
 
 #### Scenario: Digits choose the type
 - **GIVEN** results of every type

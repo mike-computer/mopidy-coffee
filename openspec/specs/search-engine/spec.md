@@ -209,7 +209,7 @@ Within each source and type, names equal to the text SHALL come first, then name
 - **THEN** the best matches are listed
 
 ### Requirement: Artists and albums can be opened
-`POST <path>/api/open` SHALL return the songs of an album, or the songs and albums of an artist, from one source, as the same kind of stream with the same limits, statuses and sharing as a search.
+`POST <path>/api/open` SHALL return the songs of an album, or the songs and albums of an artist, from one source, which may be named by its ID or by any of its URI schemes, as the same kind of stream with the same limits, statuses and sharing as a search.
 
 #### Scenario: An album is opened in its own order
 - **WHEN** an album is opened
@@ -230,6 +230,11 @@ Within each source and type, names equal to the text SHALL come first, then name
 #### Scenario: A source that cannot open albums is reported as not supported
 - **WHEN** an album is opened whose source has no lookup of its own
 - **THEN** the status is `not_supported`
+
+#### Scenario: The source of a song is found by the scheme of its address
+- **GIVEN** a source with the ID `youtube` and the schemes `youtube` and `yt`
+- **WHEN** an artist, album or folder is opened with the source `yt`
+- **THEN** that source is asked
 
 ### Requirement: Links are looked up in the source that owns them
 When the whole text of a search is a URI of an installed source or a web address, only the owner SHALL be asked. Links to YouTube and Spotify SHALL be translated to the URIs of their source.

@@ -5,7 +5,13 @@
  */
 import { useSyncExternalStore } from "react";
 
-import { clearSearch, openSubject, search, type Subject } from "./search";
+import {
+  clearSearch,
+  openSubject,
+  search,
+  showSearch,
+  type Subject,
+} from "./search";
 
 /** When the browser has not gone back after this, the popup closes anyway. */
 const GIVE_UP = 500;
@@ -49,12 +55,17 @@ function push(depth: number): void {
 }
 
 export function openSearch(): void {
-  if (!searchDepth() && !leaving) push(1);
+  // `/` calls this while the popup is open, too.
+  if (!searchDepth() && !leaving) {
+    showSearch();
+    push(1);
+  }
 }
 
+/** One step deeper; with the popup closed, this opens it. */
 export function openInSearch(subject: Subject): void {
   const depth = searchDepth();
-  if (!depth || leaving) return;
+  if (leaving) return;
   openSubject(subject, depth);
   push(depth + 1);
 }
@@ -81,7 +92,9 @@ export function backInSearch(): void {
 export function submitSearch(text: string): void {
   if (!text.trim()) return; // An opened album stays open.
   search(text);
-  goBack(searchDepth() - 1);
+  // With the popup closed there is nothing to go back, but it has to open.
+  if (searchDepth()) goBack(searchDepth() - 1);
+  else if (!leaving) push(1);
 }
 
 /** The cross in the field. */

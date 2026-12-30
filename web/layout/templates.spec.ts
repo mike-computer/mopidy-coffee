@@ -722,7 +722,12 @@ for (const look of Object.keys(looks) as TemplateId[]) {
           const dialog = page.getByRole("dialog");
           const full = (await dialog.textContent()) ?? "";
           for (const text of inside) {
-            expect.soft(full, `${name} ${view}`).toContain(text);
+            // The details give each artist a place of their own.
+            const parts =
+              text === track.artists.join(", ") ? track.artists : [text];
+            for (const part of parts) {
+              expect.soft(full, `${name} ${view}`).toContain(part);
+            }
           }
           expect
             .soft(await shortenedTexts(page, "dialog"), `details of ${name}`)
