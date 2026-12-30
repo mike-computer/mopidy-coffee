@@ -23,6 +23,7 @@ Mistakes already made in this repo. Loaded in every session and by every subagen
 
 ## Code
 
+- **An answer of a source is not yet knowledge.** A failed lookup of mopidy-youtube answers with an artist without a name, and `file` answers a missing file with its name; the first was remembered for good. Check with `results.says_more`.
 - **Remove the code a test is for once, and see the test fail.** A test that passes without it proves nothing: in the hub, pending first-client reads picked up the change under test. For browser tests, check that the build succeeded, or they run the old `static/`.
 - **Wait until a call's gate is reached before a test cancels or times it out.** A short timeout alone may drop the call before it is sent; use `limit_in_hand`. In the web, a playing song moves in a slow test: hold `playbackReceivedAt`, not the clock, which also paces what is sent.
 - **Add a test that fails without a check whenever a comment explains why it is needed.** Several such checks had none.
