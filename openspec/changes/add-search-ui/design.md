@@ -288,6 +288,8 @@ Esc in Chromium 159 on a small page with the logic of sections 4 and 6, at depth
 
 Only partly: the unshortened names in the opened view, and the running search kept on a second submit (320 and 360 px only). Not tried: the block that moves to the end after a retry, an on-screen keyboard, iOS Safari, Firefox, Android's back gesture (it may arrive as `cancel`, which goes one step back too). The smoke run looks at a real phone if one is at hand.
 
+Found by `make layout` while building it, and corrected: `Add to end` did not fit a third of a 360 px screen, so the labelled buttons are as wide as their words need, at 14 px; the 13 px below 360 px is for those buttons and not for Line's columns; a line height set in a component class lost to `MusicText`'s own; a low screen showed "No artists here." scrolled half away, so a list with only such a message has no room below it. Headless Chromium left the player's pixels in the note's row of an opened album at 320 px, although nothing lies there, so the row paints the popup's background itself.
+
 ## 9. Working beside `add-queue`
 
 `add-queue` (its section 8) is expected to merge first, and this section is written for that. If it has not when a task needs it, tell the lead.
