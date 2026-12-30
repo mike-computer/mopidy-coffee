@@ -792,7 +792,7 @@ def test_a_playlist_that_cannot_be_read_adds_nothing(
     tmp_path: Path, status: int, code: str
 ) -> None:
     source = Extra(stored(playlist("tube:1", "One", Track(uri=Uri("fake:1")))))
-    limit = 0.2 if status == 504 else add_api.LOOKUP_LIMIT
+    limit = 1.0 if status == 504 else add_api.LOOKUP_LIMIT
     with (
         mock.patch.object(add_api, "LOOKUP_LIMIT", limit),
         playlists_served(tmp_path, sources={"tube": source}) as (mopidy, server),
@@ -802,7 +802,11 @@ def test_a_playlist_that_cannot_be_read_adds_nothing(
         else:
             source.playlists.gate.close()
 
-        body = error_of(add_playlist(server, "tube:1"), status, code)
+        with ThreadPoolExecutor(1) as person:
+            adding = person.submit(add_playlist, server, "tube:1")
+            source.playlists.gate.wait_until_reached()
+
+            body = error_of(adding.result(timeout=LIMIT), status, code)
 
         assert queued(mopidy) == []
     if status == 504:
