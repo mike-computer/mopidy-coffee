@@ -9,12 +9,21 @@ import {
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { State } from "../api/messages";
+import { forgetAdded } from "../core/add";
 import { dismissNotice } from "../core/notice";
 import { closeSearch, searchDepth } from "../core/search-page";
 import { applyMessage } from "../core/store";
 import { describeTemplates } from "../test/contract";
 import { entry, snapshot, state } from "../test/messages";
-import { answered, complete, fakeSources, start, track } from "../test/search";
+import {
+  album,
+  answered,
+  artist,
+  complete,
+  fakeSources,
+  start,
+  track,
+} from "../test/search";
 
 let server: ReturnType<typeof fakeSources>;
 
@@ -145,6 +154,23 @@ async function searched(...lines: unknown[]): Promise<void> {
 const found = answered("local", {
   tracks: [track("local:1"), track("local:2"), track("local:3")],
 });
+
+const everything = answered("local", {
+  tracks: [track("local:1"), track("local:2")],
+  artists: [artist("Muse")],
+  albums: [album("Origin")],
+});
+
+/** The row of the queue or of the results that has the focus itself. */
+const focused = () => {
+  const element = document.activeElement!;
+  return element.matches("[data-pick]") ? element : null;
+};
+const focusedTlid = () => focused()?.getAttribute("data-tlid") ?? null;
+const rowOf = (tlid: number) =>
+  document.querySelector<HTMLElement>(`[data-tlid="${String(tlid)}"]`)!;
+
+const sent = () => server.commands.map(({ path, body }) => [path, body]);
 
 describeTemplates("keyboard shortcuts", (show) => {
   async function ready(
@@ -315,5 +341,234 @@ describeTemplates("keyboard shortcuts", (show) => {
     await answer(0, 500);
 
     expect(messages()).toContain("That did not work. Try again.");
+  });
+
+  test("Down enters the queue at the current song", async () => {
+    const queue = Array.from({ length: 30 }, (_, i) => song(i + 1));
+    await ready({ current: queue[19]! }, { queue });
+    expect(document.activeElement).toBe(document.body);
+
+    press("ArrowDown");
+    expect(focusedTlid()).toBe("20");
+    press("ArrowDown");
+    expect(focusedTlid()).toBe("21");
+    press("ArrowUp");
+    press("ArrowUp");
+    expect(focusedTlid()).toBe("19");
+  });
+
+  test("Down stays at the last song and Up at the first", async () => {
+    await ready({}, { queue: [song(1), song(2)] });
+
+    press("ArrowDown");
+    press("ArrowUp");
+    expect(focusedTlid()).toBe("1");
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(focusedTlid()).toBe("2");
+  });
+
+  test("Enter plays the song that was reached", async () => {
+    await ready();
+
+    press("ArrowDown");
+    press("ArrowDown");
+    press("Enter");
+
+    expect(sent()).toEqual([["queue/play", { tlid: 2 }]]);
+  });
+
+  test("Songs are removed one after another", async () => {
+    await ready();
+    press("ArrowDown");
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(focusedTlid()).toBe("3");
+
+    press("Backspace");
+    await answer(0, 200, { undo: "a-step" });
+    serve({}, { queue: [1, 2, 4, 5].map(song) });
+    expect(focusedTlid()).toBe("4");
+    press("Delete");
+
+    expect(sent()).toEqual([
+      ["queue/remove", { tlid: 3 }],
+      ["queue/remove", { tlid: 4 }],
+    ]);
+  });
+
+  test("A song is moved with the keyboard", async () => {
+    const view = await ready();
+    const order = () =>
+      [...view.container.querySelectorAll("[data-tlid]")].map((row) =>
+        row.getAttribute("data-tlid"),
+      );
+    press("ArrowDown");
+    press("ArrowDown");
+    press("ArrowDown");
+
+    press({ key: "ArrowDown", altKey: true });
+    expect(order()).toEqual(["1", "2", "4", "3", "5"]);
+    expect(focusedTlid()).toBe("3");
+    expect(messages()).toContain("3 of 4");
+    press({ key: "ArrowUp", altKey: true });
+    expect(order()).toEqual(["1", "2", "3", "4", "5"]);
+    expect(messages()).toContain("2 of 4");
+    press({ key: "ArrowUp", altKey: true });
+    expect(order()).toEqual(["1", "3", "2", "4", "5"]);
+    expect(focusedTlid()).toBe("3");
+    expect(messages()).toContain("1 of 4");
+    expect(paths()[0]).toBe("queue/move");
+  });
+
+  test("A mouse click selects nothing", async () => {
+    await ready();
+    const row = rowOf(3);
+    fireEvent.pointerDown(row);
+    act(() => {
+      row.focus();
+    });
+
+    const passed = [press("Delete"), press("Enter")];
+
+    expect(passed).toEqual([true, true]);
+    expect(paths()).toEqual([]);
+  });
+
+  test("A song is added without the mouse", async () => {
+    await ready();
+
+    press("/");
+    fireEvent.change(field(), { target: { value: "mua" } });
+    fireEvent.submit(field().form!);
+    await act(async () => {
+      for (const line of [start(["local"]), found, complete]) {
+        server.requests.at(-1)!.send(line);
+      }
+      await settled();
+    });
+    press("ArrowDown");
+    press("ArrowDown");
+    const row = focused();
+    expect(row?.textContent).toContain("Title of local:2");
+    press("Enter");
+
+    expect(sent()).toEqual([["queue/add", { uri: "local:2", at: "end" }]]);
+    const add = within(row as HTMLElement).getByRole("button", {
+      name: "Add to end: Title of local:2",
+    });
+    expect(add.getAttribute("aria-busy")).toBe("true");
+    await answer(0, 204);
+    expect(add.getAttribute("aria-busy")).toBeNull();
+    expect(document.activeElement).toBe(row);
+  });
+
+  test("Results play next and now", async () => {
+    await ready();
+    await searched(everything);
+    press("ArrowDown");
+
+    press({ key: "Enter", shiftKey: true });
+    await answer(0, 204);
+    press({ key: "Enter", ctrlKey: true });
+    await answer(1, 204);
+    // Else the second press would be taken for a double press.
+    forgetAdded();
+    press({ key: "Enter", metaKey: true });
+    await answer(2, 204);
+
+    expect(sent()).toEqual([
+      ["queue/add", { uri: "local:1", at: "next" }],
+      ["queue/add", { uri: "local:1", at: "now" }],
+      ["queue/add", { uri: "local:1", at: "now" }],
+    ]);
+
+    // An artist and an album are only opened.
+    press("3");
+    press("ArrowDown");
+    press({ key: "Enter", shiftKey: true });
+    press({ key: "Enter", ctrlKey: true });
+    press({ key: "Enter", metaKey: true });
+    press("4");
+    press("ArrowDown");
+    press({ key: "Enter", shiftKey: true });
+    press({ key: "Enter", ctrlKey: true });
+    expect(paths()).toHaveLength(3);
+  });
+
+  test("Down leaves the field for the results", async () => {
+    await ready();
+    await searched(found);
+    act(() => {
+      field().focus();
+    });
+
+    const passed = press("ArrowDown");
+
+    expect(passed).toBe(false);
+    expect(focused()?.textContent).toContain("Title of local:1");
+  });
+
+  test("an input method keeps the arrow down in the field", async () => {
+    await ready();
+    await searched(found);
+    act(() => {
+      field().focus();
+    });
+
+    press({ key: "ArrowDown", isComposing: true });
+    press({ key: "ArrowDown", keyCode: 229 });
+
+    expect(document.activeElement).toBe(field());
+  });
+
+  test("Enter runs a recent search", async () => {
+    await ready();
+    await searched();
+    fireEvent.click(
+      within(dialog()).getByRole("button", { name: "Clear search" }),
+    );
+
+    press("ArrowDown");
+    press("Enter");
+
+    expect(server.requests.map(({ body }) => body["text"])).toEqual([
+      "mua",
+      "mua",
+    ]);
+  });
+
+  test("Digits choose the type", async () => {
+    await ready();
+    await searched(everything);
+
+    press("3");
+    expect(document.activeElement).toBe(results());
+    expect(within(dialog()).queryByText("Title of local:1")).toBeNull();
+    press("ArrowDown");
+
+    expect(focused()?.textContent).toContain("Muse");
+  });
+
+  test("Going back returns to the chosen result", async () => {
+    await ready();
+    await searched(everything);
+    press("ArrowDown");
+    press("ArrowDown");
+    press("ArrowDown");
+    press("ArrowDown");
+    const chosen = focused()!.textContent;
+    expect(chosen).toContain("Origin");
+
+    press("Enter");
+    await waitFor(() => {
+      expect(searchDepth()).toBe(2);
+    });
+    press("Escape");
+    await waitFor(() => {
+      expect(searchDepth()).toBe(1);
+    });
+
+    expect(focused()?.textContent).toBe(chosen);
   });
 });

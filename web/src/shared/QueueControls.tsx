@@ -80,13 +80,17 @@ function useFocusHeir() {
       const heir = [...rows.slice(at + 1), ...rows.slice(0, at).reverse()].find(
         (other) => !gone.has(other),
       );
-      const button = heir?.querySelector<HTMLElement>("[data-remove]");
-      if (!button) {
+      // A row that was reached with the keys hands that on.
+      const target =
+        document.activeElement === row
+          ? (heir as HTMLElement | undefined)
+          : heir?.querySelector<HTMLElement>("[data-remove]");
+      if (!target) {
         focusQueueHeading();
         return;
       }
       // Not to a place that the user has scrolled away from.
-      button.focus({ preventScroll: true });
+      target.focus({ preventScroll: true });
       if (inSight(row)) {
         // Once the row is gone, and the next one is where it will stay.
         queueMicrotask(() => {

@@ -42,6 +42,59 @@ const list = {
   },
   find: { group: "everywhere", does: "Search", keys: ["/"] },
   close: { group: "everywhere", does: "Close or go back", keys: ["Escape"] },
+  pickResult: {
+    group: "search",
+    does: "Move through the results",
+    keys: ["ArrowDown", "ArrowUp"],
+    repeats: true,
+  },
+  addEnd: {
+    group: "search",
+    does: "Add to the end, or open an artist or album",
+    keys: ["Enter"],
+    picked: true,
+  },
+  addNext: {
+    group: "search",
+    does: "Play next",
+    keys: ["Shift+Enter"],
+    picked: true,
+  },
+  addNow: {
+    group: "search",
+    does: "Play now",
+    keys: ["Mod+Enter"],
+    picked: true,
+  },
+  filter: {
+    group: "search",
+    does: "All, songs, artists or albums",
+    keys: ["1", "2", "3", "4"],
+  },
+  pickSong: {
+    group: "queue",
+    does: "Move through the songs",
+    keys: ["ArrowDown", "ArrowUp"],
+    repeats: true,
+  },
+  playSong: {
+    group: "queue",
+    does: "Play the song",
+    keys: ["Enter"],
+    picked: true,
+  },
+  removeSong: {
+    group: "queue",
+    does: "Remove the song",
+    keys: ["Delete"],
+    picked: true,
+  },
+  moveSong: {
+    group: "queue",
+    does: "Move the song up or down",
+    keys: ["Alt+ArrowUp", "Alt+ArrowDown"],
+    picked: true,
+  },
 } satisfies Record<string, Shortcut>;
 
 export type ShortcutId = keyof typeof list;

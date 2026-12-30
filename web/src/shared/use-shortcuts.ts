@@ -1,11 +1,18 @@
 /** Listens for the keys of `core/shortcuts.ts`, once for the whole page. */
 import { useEffect } from "react";
+import { flushSync } from "react-dom";
 
 import { currentDialog } from "../core/dialog";
 import { say } from "../core/notice";
 import { closePage, isPageOpen } from "../core/page";
 import { changeVolume, playOrPause, seekBy } from "../core/player";
 import { formatTime } from "../core/position";
+import {
+  arrangeable,
+  playEntry,
+  removeEntry,
+  stepMove,
+} from "../core/queue-actions";
 import { openSearch, searchDepth } from "../core/search-page";
 import {
   findShortcut,
@@ -22,12 +29,82 @@ const PACE = 100;
 
 /**
  * Whether the focus is where a press put it, or where it came back to since.
- * Only Tab takes it on from there: other keys, such as those that open and
- * close a dialog, must not turn a clicked button into a chosen one.
+ * Only Tab and `pick` take it on from there: other keys, such as those that
+ * open and close a dialog, must not turn a clicked button into a chosen one.
  */
 let pressing = false;
 /** The same, as it was when the focus last moved. */
 let pressed = false;
+
+const results = () => document.querySelector<HTMLElement>(".search-list");
+
+const queue = () => {
+  const heading = document.querySelector("[data-queue-heading]");
+  // Pour's queue is hidden in a small window until its page is opened.
+  return heading && getComputedStyle(heading).visibility !== "hidden"
+    ? heading.closest("section")
+    : null;
+};
+
+/** The result or song that has the focus itself, and not by a press. */
+function picked(): HTMLElement | null {
+  const element = document.activeElement as HTMLElement | null;
+  return !pressed && element?.matches("[data-pick]") ? element : null;
+}
+
+type Find = (row: HTMLElement) => boolean;
+const isCurrent: Find = (row) => row.getAttribute("aria-current") === "true";
+/** So that going back from an album does not begin at the top again. */
+const isInSight: Find = (row) =>
+  row.getBoundingClientRect().top >= results()!.getBoundingClientRect().top;
+
+/**
+ * Move from the row with the focus, or from inside it, to the next one. Without
+ * such a row, go where `first` says.
+ */
+function pick(list: Element | null, by: 1 | -1, first: Find): void {
+  const rows = [...(list?.querySelectorAll<HTMLElement>("[data-pick]") ?? [])];
+  const at = rows.findIndex((row) => row.contains(document.activeElement));
+  const row =
+    at === -1 ? (rows.find(first) ?? rows[0]) : (rows[at + by] ?? rows[at]);
+  if (!row) return;
+  pressing = false;
+  row.focus({ preventScroll: true });
+  row.scrollIntoView({ block: "nearest", behavior: "instant" });
+}
+
+/** Press a button of the picked result, which then shows what happens. */
+function pressIn(row: Element, selector: string): void {
+  const button = row.querySelector<HTMLElement>(selector);
+  button?.click();
+  // In a small window, Pour's rows hide "Play now" and "Play next".
+  if (button && button.getClientRects().length === 0) {
+    say(button.getAttribute("aria-label") ?? "");
+  }
+}
+
+/** Show only one type of result, by its place among the filters. */
+function showOnly(nth: number): void {
+  const filter = document.querySelectorAll<HTMLElement>(
+    ".search-popup [data-kind]",
+  )[nth];
+  if (!filter) return; // An opened album has none.
+  filter.click();
+  // The picked row may be gone.
+  results()?.focus({ preventScroll: true });
+}
+
+function move(row: HTMLElement, by: 1 | -1): void {
+  const tlid = Number(row.dataset.tlid);
+  if (!arrangeable(store.getState()).includes(tlid)) return;
+  // At once, so that the row can be brought into view where it now is.
+  flushSync(() => {
+    stepMove(tlid, by);
+  });
+  const ids = arrangeable(store.getState());
+  say(`${String(ids.indexOf(tlid) + 1)} of ${String(ids.length)}`);
+  row.scrollIntoView({ block: "nearest", behavior: "instant" });
+}
 
 /** `nth` is the key's place among the keys of the shortcut. */
 const run: Record<ShortcutId, (nth: number) => void> = {
@@ -53,6 +130,31 @@ const run: Record<ShortcutId, (nth: number) => void> = {
     field?.select();
   },
   close: closePage,
+  pickResult: (nth) => {
+    pick(results(), nth ? -1 : 1, isInSight);
+  },
+  addEnd: () => {
+    pressIn(picked()!, '[data-place="end"], [data-enter]');
+  },
+  addNext: () => {
+    pressIn(picked()!, '[data-place="next"]');
+  },
+  addNow: () => {
+    pressIn(picked()!, '[data-place="now"]');
+  },
+  filter: showOnly,
+  pickSong: (nth) => {
+    pick(queue(), nth ? -1 : 1, isCurrent);
+  },
+  playSong: () => {
+    playEntry(Number(picked()!.dataset.tlid));
+  },
+  removeSong: () => {
+    removeEntry(Number(picked()!.dataset.tlid));
+  },
+  moveSong: (nth) => {
+    move(picked()!, nth ? 1 : -1);
+  },
 };
 
 /** Whether the control with the focus needs this key itself. */
@@ -82,8 +184,9 @@ function handleKey(event: KeyboardEvent): void {
     searchDepth() ? "search" : "queue",
   ]);
   if (!id) return;
-  const { always, repeats, keys } = shortcuts[id];
+  const { always, picked: needsPick, repeats, keys } = shortcuts[id];
   if (currentDialog() && !always) return;
+  if (needsPick && !picked()) return;
   // Dialogs and the popup close by themselves.
   if (id === "close" && (searchDepth() || !isPageOpen())) return;
   event.preventDefault();

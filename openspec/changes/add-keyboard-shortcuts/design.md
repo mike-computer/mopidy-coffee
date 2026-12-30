@@ -132,7 +132,7 @@ function isOwn(event: KeyboardEvent, key: string): boolean {
 - **Results** press the row's own button with `.click()`: `[data-place="end"]`, `next` or `now`, and `data-enter` on the button of artists, albums and recent searches. So the button shows pending and done as always. Pour hides two of the three in small windows; when `getClientRects()` is empty, say the button's `aria-label`. Filters get `data-kind`: press the one of that number and focus `.search-list`, because the row may be gone.
 - **Queue rows**: `playEntry`, `removeEntry`, and `stepMove` inside `flushSync`, then say "2 of 4" by `arrangeable` and scroll the row into view.
 - **After Delete** `useFocusHeir` gives the focus to the next row itself when the row itself had it, so Delete works again.
-- **Back from an album**: `SearchDialog.tsx` remembers per level the place of the last focused `[data-pick]` (`onFocus`) and focuses it in the effect that now focuses the list.
+- **Back from an album**: `SearchDialog.tsx` remembers per level the place of the last focused `[data-pick]` (`onFocus`) and focuses it in the effect that now focuses the list. That effect runs when the focus is on `body` **or on the list**: the list is the same element on every level and keeps the focus over "back" (found by the test while implementing).
 - Focus ring: `outline-offset: -3px` on the rows, as everything outside a row is cut off; on Pour's current row in `--pour-accent`.
 
 ## 4. Saying what a key did

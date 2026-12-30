@@ -242,6 +242,7 @@ function Filters({
             key={id}
             type="button"
             className="search-filter"
+            data-kind={id}
             aria-pressed={kind === id}
             onClick={() => {
               if (id !== kind) toTheTop();
@@ -472,9 +473,10 @@ function StartPage({ list }: { list: RefObject<HTMLDivElement | null> }) {
       </div>
       <ul role="list">
         {recent.map((text) => (
-          <li key={text}>
+          <li key={text} data-pick tabIndex={-1}>
             <button
               type="button"
+              data-enter
               onClick={() => {
                 submit(text, list);
               }}
@@ -654,7 +656,12 @@ function SongRow({
   const { Cover, Badge } = look;
   const artists = artistsText(row);
   return (
-    <li className="search-song" data-open={unfolded || undefined}>
+    <li
+      className="search-song"
+      data-pick
+      tabIndex={-1}
+      data-open={unfolded || undefined}
+    >
       <Cover entry={row} size="row" />
       <button
         type="button"
@@ -737,9 +744,10 @@ function ArtistItem({
   source: string;
 }) {
   return (
-    <li className="search-item">
+    <li className="search-item" data-pick tabIndex={-1}>
       <button
         type="button"
+        data-enter
         onClick={() => {
           openInSearch({
             kind: "artist",
@@ -774,9 +782,10 @@ function AlbumItem({
 }) {
   const { uri, name, artists } = row;
   return (
-    <li className="search-item">
+    <li className="search-item" data-pick tabIndex={-1}>
       <button
         type="button"
+        data-enter
         onClick={() => {
           openInSearch({ kind: "album", source, uri, name, artists });
         }}
