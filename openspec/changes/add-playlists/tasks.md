@@ -15,7 +15,7 @@ Start only when `add-library-pages` is merged. Test first in every task: write t
 
 ## 2. Shared core
 
-- [ ] 2.1 **Session, adding and saving.** `api/commands.ts`, `core/commands.ts`, `core/search.ts`, `core/add.ts` and `core/playlists.ts` (section 5).
+- [x] 2.1 **Session, adding and saving.** `api/commands.ts`, `core/commands.ts`, `core/search.ts`, `core/add.ts` and `core/playlists.ts` (section 5).
   - Tests: "A name that is taken is not a failed command" in `core/commands.test.ts`; in `core/search.test.ts` the words of `noteOf`, "The list stays while it is asked for again", and the bodies of both types; in `core/add.test.tsx` the body with `playlist`.
 
 ## 3. The popup, in both looks

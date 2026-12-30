@@ -56,6 +56,21 @@ const answer = (index: number, status: number) =>
     await settled();
   });
 
+test("a playlist is added by its own address", async () => {
+  const view = renderHook(() => useAdd("m3u:a", "Friday", "end", "playlist"));
+
+  act(() => {
+    view.result.current.onPress();
+  });
+  await act(() => settled());
+
+  expect(server.commands[0]!.body).toEqual({
+    uri: "m3u:a",
+    at: "end",
+    playlist: true,
+  });
+});
+
 test("Quick presses keep their order", async () => {
   const views = [press("a:1"), press("a:2"), press("a:3")];
   await act(() => settled());

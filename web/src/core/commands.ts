@@ -19,9 +19,12 @@ export async function sendCommand(
   const answer = await postCommand(path, body);
   const { result } = answer;
   if (store.getState().commands[name] === pending) {
+    // The control that sent it says that the name is taken.
     setCommand(
       name,
-      result === "done" ? undefined : { status: "failed", reason: result },
+      result === "done" || result === "taken"
+        ? undefined
+        : { status: "failed", reason: result },
     );
   }
   return answer;

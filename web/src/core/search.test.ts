@@ -17,6 +17,7 @@ import {
   levelAt,
   noteOf,
   openSubject,
+  refresh,
   retry,
   search,
   searchStore,
@@ -547,4 +548,89 @@ test("another page drops the one that was opened before", () => {
 
   expect(request(0).aborted).toBe(true);
   expect(state().levels).toHaveLength(1);
+});
+
+const playlists: Subject = { kind: "playlists" };
+const friday: Subject = {
+  kind: "playlist",
+  source: "m3u",
+  uri: "m3u:Friday.m3u8",
+  name: "Friday",
+};
+
+const albums = (count: number) =>
+  Array.from({ length: count }, (_, nth) => album(String(nth)));
+
+test("the playlists and one of them are asked for", () => {
+  openSubject(playlists, 0);
+  openSubject(friday, 1);
+
+  expect(server.requests.map(({ path, body }) => [path, body])).toEqual([
+    ["open", { session: expect.any(String) as string, type: "playlists" }],
+    [
+      "open",
+      {
+        session: expect.any(String) as string,
+        type: "playlist",
+        source: "m3u",
+        uri: "m3u:Friday.m3u8",
+      },
+    ],
+  ]);
+});
+
+test.each([
+  [playlists, { albums: albums(1) }, "1 playlist"],
+  [playlists, { albums: albums(3) }, "3 playlists"],
+  [playlists, {}, "There are no playlists yet."],
+  [
+    playlists,
+    { albums: albums(3), more: true },
+    "Only the first 2000 entries are listed.",
+  ],
+  [friday, songs(...Array.from("abcdefghijkl")), "12 songs"],
+  [friday, songs("a"), "1 song"],
+  [friday, {}, "Nothing is listed here."],
+  [
+    friday,
+    { ...songs("a", "b"), more: true },
+    "Only the first 500 songs are listed.",
+  ],
+])("a note about playlists (%#)", async (subject, rows, text) => {
+  openSubject(subject, 0);
+  await send(0, start(["m3u"]), answered("m3u", rows), complete);
+
+  expect(noteOf(level())).toEqual({ text, action: null });
+});
+
+test("The list stays while it is asked for again", async () => {
+  openSubject(playlists, 0);
+  await send(
+    0,
+    start(["m3u"]),
+    answered("m3u", { albums: albums(200) }),
+    complete,
+  );
+  const { id } = level();
+
+  refresh(id);
+  await send(1, start(["m3u"]));
+
+  expect(request().body).toMatchObject({ type: "playlists" });
+  expect(level().id).toBe(id);
+  expect(level().sources[0]!.albums).toHaveLength(200);
+  await send(1, answered("m3u", { albums: albums(201) }), complete);
+  expect(level().sources[0]!.albums).toHaveLength(201);
+});
+
+test("asking again drops the request that still runs", async () => {
+  openSubject(playlists, 0);
+  await send(0, start(["m3u"]));
+
+  refresh(level().id);
+
+  expect(request(0).aborted).toBe(true);
+  expect(server.requests).toHaveLength(2);
+  await send(1, start(["m3u"]), answered("m3u", { albums: albums(2) }));
+  expect(level().sources[0]!.albums).toHaveLength(2);
 });

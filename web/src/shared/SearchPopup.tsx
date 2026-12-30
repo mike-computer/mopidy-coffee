@@ -11,7 +11,13 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import { type Place, queuedUris, useAdd, useAddedText } from "../core/add";
+import {
+  type ListKind,
+  type Place,
+  queuedUris,
+  useAdd,
+  useAddedText,
+} from "../core/add";
 import {
   type AlbumRow,
   type ArtistRow,
@@ -371,7 +377,7 @@ function Opened({ look, level }: { look: Look; level: Level }) {
         </h2>
       ) : subject.kind === "folder" ? (
         <FolderHead look={look} level={level} folder={subject} />
-      ) : (
+      ) : subject.kind === "playlists" || subject.kind === "playlist" ? null : (
         <ItemHead look={look} item={subject} />
       )}
     </div>
@@ -465,7 +471,7 @@ function FolderHead({
           look={look}
           uri={folder.uri}
           title={`${folder.name}, ${adds}`}
-          folder
+          list="folder"
         />
       )}
     </>
@@ -489,7 +495,7 @@ function AddAll(props: {
   look: Look;
   uri: string;
   title: string;
-  folder?: boolean;
+  list?: ListKind;
 }) {
   return (
     <div className="search-acts">
@@ -506,7 +512,7 @@ function AddButton({
   uri,
   title,
   word,
-  folder,
+  list,
   keyed = false,
 }: {
   look: Look;
@@ -514,16 +520,11 @@ function AddButton({
   uri: string;
   title: string;
   word: string;
-  folder?: boolean | undefined;
+  list?: ListKind | undefined;
   /** A button of a result, which a shortcut stands for. */
   keyed?: boolean;
 }) {
-  const { pending, added, disabled, onPress } = useAdd(
-    uri,
-    title,
-    place,
-    folder,
-  );
+  const { pending, added, disabled, onPress } = useAdd(uri, title, place, list);
   const tooltip = useTooltip();
   const Icon = added ? icons.done : icons[place];
   return (

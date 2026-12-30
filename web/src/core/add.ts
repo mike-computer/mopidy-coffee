@@ -38,9 +38,17 @@ export function forgetAdded(): void {
   succeeded.clear();
 }
 
-type Added = { uri: string; title: string; place: Place; folder: boolean };
+/** What a URI names whose songs are added, where it is not a thing to open. */
+export type ListKind = "folder" | "playlist";
 
-function add({ uri, title, place, folder }: Added): void {
+type Added = {
+  uri: string;
+  title: string;
+  place: Place;
+  list: ListKind | undefined;
+};
+
+function add({ uri, title, place, list }: Added): void {
   const name = `add ${place} ${uri}`;
   if (store.getState().commands[name]?.status === "pending") return;
   const at = succeeded.get(name);
@@ -48,7 +56,7 @@ function add({ uri, title, place, folder }: Added): void {
   // Emptied, so that the same text is announced again.
   addedStore.setState({ text: "" });
   // One after another, so that the server gets them in the order of the presses.
-  const body = { uri, at: place, ...(folder && { folder }) };
+  const body = { uri, at: place, ...(list && { [list]: true }) };
   const done = runCommand(name, "queue/add", body, last);
   last = done;
   void done.then((ok) => {
@@ -76,12 +84,15 @@ function remember(name: string, text: string): void {
   );
 }
 
-/** With `folder`, the songs directly in the folder that `uri` names. */
+/**
+ * With `list`, the songs of the stored playlist that `uri` names, or those
+ * directly in that folder.
+ */
 export function useAdd(
   uri: string,
   title: string,
   place: Place,
-  folder = false,
+  list?: ListKind,
 ) {
   const name = `add ${place} ${uri}`;
   const pending = useCommand(name)?.status === "pending";
@@ -95,7 +106,7 @@ export function useAdd(
     added,
     disabled,
     onPress: () => {
-      if (!disabled) add({ uri, title, place, folder });
+      if (!disabled) add({ uri, title, place, list });
     },
   };
 }
