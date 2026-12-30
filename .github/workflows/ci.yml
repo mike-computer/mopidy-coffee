@@ -49,9 +49,13 @@ jobs:
       - run: make check
 
   layout:
-    name: Layout
+    name: Layout ${{ matrix.part }} of 4
     runs-on: ubuntu-26.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false # A push should show every failure at once.
+      matrix:
+        part: [1, 2, 3, 4]
     permissions:
       contents: read # Check out the repository.
     steps:
@@ -63,11 +67,11 @@ jobs:
       - *install-web
       # Its dependencies include the fonts for Chinese and emoji.
       - run: pnpm -C web exec playwright install --with-deps chromium
-      - run: make layout
+      - run: make layout LAYOUT_ARGS="--shard=${{ matrix.part }}/4"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: layout-screenshots
+          name: layout-screenshots-${{ matrix.part }}
           path: web/layout-screenshots/
           if-no-files-found: ignore
 

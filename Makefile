@@ -15,7 +15,7 @@ build-web: ## Compile web/ into src/mopidy_coffee/static/
 	pnpm -C web run build
 
 layout: build-web ## Check the layouts in a real browser, without Mopidy
-	pnpm -C web run layout
+	pnpm -C web run layout $(LAYOUT_ARGS)
 
 wheel: build-web ## Build the wheel via the sdist and directly, and check both
 	rm -rf build dist
