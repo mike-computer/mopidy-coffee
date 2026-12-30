@@ -12,6 +12,7 @@ services:
     build:
       context: ../..
       dockerfile: dev/mopidy/Dockerfile
+      target: dev
     init: true
     ports:
       - "${MOPIDY_COFFEE_PORT:-6690}:6680"

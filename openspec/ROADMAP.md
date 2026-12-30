@@ -92,7 +92,7 @@ These pages use one shared layout that takes each template's colours and type.
 
 | Item | Scope | Status |
 | --- | --- | --- |
-| End-to-end suite | Playwright against the dev Mopidy, including several sessions searching at once | todo |
+| End-to-end suite | Playwright against the dev Mopidy, including several sessions searching at once | merged |
 | Release | README with screenshots, changelog, PyPI publishing from CI | todo |
 
 ## On hold: more templates

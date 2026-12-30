@@ -95,6 +95,7 @@ make setup   # dependencies and git hooks
 make check   # format, lint, types, tests, unused code
 make layout  # check both looks' layouts in a real browser, without Mopidy
 make wheel   # build the wheel and check that it contains the frontend
+make e2e     # use the page in real browsers against a real Mopidy, needs Docker
 ```
 
 To try it in a real Mopidy with test tones and YouTube:

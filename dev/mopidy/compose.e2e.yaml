@@ -1,0 +1,39 @@
+# What `make e2e` adds to compose.yaml: a source that is slow to answer, no
+# YouTube, so that nothing needs the internet, and a second Mopidy that serves
+# the page at another path.
+services:
+  mopidy:
+    build:
+      target: e2e
+    image: ${COMPOSE_PROJECT_NAME:-mopidy-coffee}-e2e
+    command:
+      - /opt/mopidy/bin/mopidy
+      - --config
+      - /etc/mopidy/mopidy.conf
+      - --option
+      - youtube/enabled=false
+
+  elsewhere:
+    image: ${COMPOSE_PROJECT_NAME:-mopidy-coffee}-e2e
+    pull_policy: never
+    depends_on: [mopidy]
+    init: true
+    command:
+      - /opt/mopidy/bin/mopidy
+      - --config
+      - /etc/mopidy/mopidy.conf
+      - --option
+      - youtube/enabled=false
+      - --option
+      - coffee/path=/coffee
+    ports:
+      - "${MOPIDY_COFFEE_PATH_PORT:-6796}:6680"
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://localhost:6680/coffee/api/version")
+      interval: 5s
+      start_period: 30s
+      start_interval: 1s

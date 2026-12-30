@@ -1,0 +1,14 @@
+[project]
+name = "coffee-slow-source"
+version = "0"
+dependencies = ["mopidy >= 4.0.0"]
+
+[project.entry-points."mopidy.ext"]
+slow = "coffee_slow:Extension"
+
+[build-system]
+requires = ["setuptools >= 78"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["coffee_slow"]
