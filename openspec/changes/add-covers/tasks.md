@@ -2,7 +2,7 @@
 
 Test first in every task: write the named scenarios as tests, see them fail, then implement. `make check` passes at the end of each. Sections are those of design.md; take its code as it is.
 
-- [ ] 1. **Background calls.** `Source.ask(..., background=True)` in `sources.py`, and `"get_images"` in `METHODS` of `bridge.py` (section 1).
+- [x] 1. **Background calls.** `Source.ask(..., background=True)` in `sources.py`, and `"get_images"` in `METHODS` of `bridge.py` (section 1).
   - Tests in `tests/test_sources.py`: "A search goes before waiting covers", with the backend held at a gate; a background answer is not kept; more than `MAX_WAITING` background calls are not refused.
 - [ ] 2. **Finding covers.** `covers.py` with `choose`, `find` and `_ask`, `CoversHandler` in `cover_api.py`, and the route (section 1). `_register` does not download yet.
   - Tests in `tests/test_covers.py`, over HTTP with `running_server`: all scenarios of "The server finds covers", except the last step of "The smallest image that is wide enough is chosen", which tests `choose` here; "A slow cover delays neither commands nor other sources".
