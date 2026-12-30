@@ -290,6 +290,7 @@ async def test_an_answer_larger_than_the_cache_is_still_given(
 def test_a_list_of_names_weighs_less_than_as_many_items() -> None:
     assert weigh(("a",) * 90) == 90
     assert weigh(Names([("a", "A")] * 90)) == 4
+    assert weigh(()) == 0
 
 
 @in_event_loop

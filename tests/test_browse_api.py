@@ -373,3 +373,61 @@ def test_the_source_of_a_song_is_found_by_the_scheme_of_its_address(
     assert [source["id"] for source in start["sources"]] == ["youtube"]
     assert message["status"] == "done"
     assert library.calls
+
+
+def test_a_folder_with_exactly_as_much_as_is_listed_is_not_cut(tmp_path: Path) -> None:
+    entries = [folder(f"shelf:sub:{n}") for n in range(2000)]
+    with serving(tmp_path, shelf=shelf(root=entries)) as (_, server):
+        message = open_folder(server)
+
+    assert message["more"] is False
+
+
+def test_a_folder_that_is_listed_twice_is_listed_once(tmp_path: Path) -> None:
+    entries = [folder("shelf:sub", "Sub"), folder("shelf:sub", "Sub")]
+    with serving(tmp_path, shelf=shelf(root=entries)) as (_, server):
+        message = open_folder(server)
+
+    assert message["folders"] == [{"uri": "shelf:sub", "name": "Sub"}]
+
+
+def test_a_folder_with_exactly_100_songs_has_their_details(tmp_path: Path) -> None:
+    library = shelf(root=songs(100))
+    with serving(tmp_path, shelf=library) as (_, server):
+        message = open_folder(server)
+
+    assert library.lookups == [25, 25, 25, 25]
+    assert titles(message)[-1] == "Title of shelf:song:99"
+
+
+def test_what_is_beyond_the_cut_is_not_kept(tmp_path: Path) -> None:
+    """Or one huge folder would push all else out of the cache."""
+    entries = [*[folder(f"shelf:sub:{n}") for n in range(2001)], *songs(1)]
+    library = shelf("shelf", **{"artist:1": entries})
+    with serving(tmp_path, shelf=library) as (_, server):
+        open_messages(
+            server, source="shelf", type="artist", uri="shelf:artist:1", name="Q"
+        )
+
+    assert library.lookups == []
+
+
+class NoBrowse(backend.LibraryProvider):
+    root_directory = Ref.directory(uri=Uri("rooted:root"), name="Rooted")
+
+
+class NoRoot(backend.LibraryProvider):
+    def browse(self, uri: Uri) -> list[Ref]:
+        return []
+
+
+def test_a_source_needs_a_root_and_a_way_to_browse_it(tmp_path: Path) -> None:
+    with serving(tmp_path, rooted=NoBrowse, rootless=NoRoot) as (_, server):
+        start, *_ = open_messages(server, type="sources")
+        unsupported = open_messages(
+            server, source="rooted", type="folder", uri="rooted:x"
+        )
+
+    assert start["sources"] == []
+    assert [s["status"] for s in unsupported[0]["sources"]] == ["not_supported"]
+    assert unsupported[1:] == [{"type": "end", "reason": "complete"}]

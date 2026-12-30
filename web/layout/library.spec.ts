@@ -418,9 +418,11 @@ for (const look of looks) {
           );
           await check(`head of folder ${String(i)}`);
           await popup(page).getByRole("button", { name: "Back" }).click();
-          await expect(popup(page).locator(".search-folders li")).toHaveCount(
-            names.length,
-          );
+          // Not `expect`: on a long page each look in vain holds the page up.
+          await popup(page)
+            .locator(".search-folders li")
+            .nth(names.length - 1)
+            .waitFor();
         }
       },
     );

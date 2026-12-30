@@ -124,7 +124,11 @@ def test_a_pause_keeps_the_expected_position_without_a_sample() -> None:
 def test_a_song_with_addresses_sends_them() -> None:
     row = entry(
         album=Album(uri=Uri("fake:album:1"), name="Record"),
-        artists=[Artist(uri=Uri("fake:artist:z"), name="Zed"), Artist(name="Abba")],
+        artists=[
+            Artist(uri=Uri("fake:artist:z"), name="Zed"),
+            Artist(name="Abba"),
+            Artist(uri=Uri("fake:artist:nameless")),
+        ],
     )
 
     assert row["albumUri"] == "fake:album:1"
@@ -143,3 +147,11 @@ def test_a_song_without_addresses_is_sent_as_before() -> None:
     for sent in (row, nameless):
         assert "albumUri" not in sent
         assert "artistUris" not in sent
+
+
+def test_of_two_addresses_of_one_name_the_first_is_sent() -> None:
+    uris = ["fake:artist:b", "fake:artist:a"]
+
+    row = entry(artists=[Artist(uri=Uri(uri), name="Abba") for uri in uris])
+
+    assert row["artistUris"] == ["fake:artist:a"]

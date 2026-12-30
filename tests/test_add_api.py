@@ -604,3 +604,42 @@ def test_a_folder_that_fails_adds_nothing(
         error_of(response, status, code)
         assert library.calls == ["browse shelf:root", "lookup"]
         assert queued(mopidy) == []
+
+
+def test_a_folder_is_added_even_if_a_song_has_its_address(tmp_path: Path) -> None:
+    library = shelf(found=numbered(2))
+    with (
+        running_mopidy(libraries={"shelf": library}) as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        # The search finds a song under "shelf:found", which is then remembered.
+        with server.stream("/api/search", {"session": "a", "text": "x"}) as stream:
+            stream.rest()
+
+        response = add_folder(server, uri="shelf:found")
+
+        assert response.status == 204, response.body
+        assert queued(mopidy) == ["fake:0", "fake:1"]
+
+
+def test_only_a_folder_is_limited_to_100_songs(tmp_path: Path) -> None:
+    class Long(Shop):
+        def lookup(self, uri: Uri) -> list[Track]:
+            return [Track(uri=Uri(f"fake:{n}"), name=str(n)) for n in range(101)]
+
+    with (
+        running_mopidy(libraries={"shop": Long}) as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        added(server, "shop:album:long")
+
+        assert len(queued(mopidy)) == 101
+
+
+def test_only_true_makes_it_a_folder(shopping: tuple[FakeMopidy, Server, Any]) -> None:
+    mopidy, server, _ = shopping
+
+    response = server.post(ADD, {"uri": "fake:9", "at": "end", "folder": "false"})
+
+    assert response.status == 204, response.body
+    assert queued(mopidy) == ["fake:9"]
