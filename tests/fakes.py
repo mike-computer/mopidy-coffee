@@ -5,6 +5,7 @@ import functools
 import threading
 import time
 from collections.abc import Awaitable, Callable, Generator, Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,7 +19,13 @@ from mopidy.config import Config
 from mopidy.core import Core, CoreProxy
 from mopidy.mixer import MixerActor, MixerProxy
 from mopidy.models import SearchResult, Track
-from mopidy.types import DurationMs, Percentage, Uri, UriScheme
+from mopidy.types import (
+    DurationMs,
+    Percentage,
+    PlaybackState,
+    Uri,
+    UriScheme,
+)
 
 # Longer than anything may take, and shorter than pytest's own limit.
 LIMIT = 10
@@ -79,6 +86,8 @@ class Controls:
     # A started song makes no sound until `FakeMopidy.start_held_song()`.
     holds_start: bool = False
     held_uri: str | None = None
+    # Set when such a song has been started.
+    held: threading.Event = field(default_factory=threading.Event)
     position_ms: int = 0
     volume: int | None = 50
     mute: bool = False
@@ -184,6 +193,7 @@ class FakeAudio(pykka.ThreadingActor, Audio):
         if self._pending_uri and self._controls.holds_start:
             self._controls.held_uri = self._pending_uri
             self._pending_uri = None
+            self._controls.held.set()
         elif self._pending_uri:
             self._controls.position_ms = 0
             AudioListener.send("stream_changed", uri=self._pending_uri)
@@ -191,6 +201,15 @@ class FakeAudio(pykka.ThreadingActor, Audio):
         return True
 
     def pause_playback(self) -> bool:
+        if self._pending_uri:
+            # A song that was chosen while paused: GStreamer starts it, paused.
+            self.start_playback()
+            AudioListener.send(
+                "state_changed",
+                old_state=PlaybackState.PLAYING,
+                new_state=PlaybackState.PAUSED,
+                target_state=None,
+            )
         return True
 
     def stop_playback(self) -> bool:
@@ -255,6 +274,23 @@ class FakeMopidy:
         self.controls.held_uri = None
         self.controls.position_ms = 0
         AudioListener.send("stream_changed", uri=Uri(uri))
+
+    @contextmanager
+    def loading_slowly(self, seconds: float = 0.2) -> Generator[None]:
+        """The song that is started in here is heard only `seconds` later."""
+        self.controls.holds_start = True
+        self.controls.held.clear()
+
+        def load() -> None:
+            assert self.controls.held.wait(LIMIT), "no song has been started"
+            time.sleep(seconds)  # How long the source takes; nothing waits for it.
+            self.controls.holds_start = False
+            self.start_held_song()
+
+        with ThreadPoolExecutor(1) as source:
+            loaded = source.submit(load)
+            yield
+            loaded.result()
 
     def play(self) -> None:
         """Play the first track, and wait until core has reported it."""

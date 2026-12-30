@@ -1,5 +1,7 @@
 """The commands of the player, over HTTP, against a real Core."""
 
+import random
+import time
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -10,7 +12,7 @@ import pytest
 from mopidy.models import Track
 from mopidy.types import DurationMs, TracklistId, Uri
 
-from mopidy_coffee import player_api
+from mopidy_coffee import bridge, player_api
 from mopidy_coffee.frontend import CoffeeFrontend
 
 from .fakes import LIMIT, FakeMopidy, running_mopidy
@@ -207,16 +209,77 @@ def test_pressing_next_again_does_not_put_off_the_way_out(
     assert playing(mopidy) == ("stopped", None)
 
 
+def test_next_in_random_mode_goes_to_another_song(
+    mopidy: FakeMopidy, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Mopidy's "new random order" is then the order of the queue.
+    monkeypatch.setattr(random, "shuffle", lambda _: None)
+    mopidy.core.tracklist.set_random(True).get(timeout=LIMIT)
+    first, *_ = queue(mopidy, *SONGS)
+    start(mopidy, first)
+    queue(mopidy, "fake:4")
+    assert mopidy.core.tracklist.get_next_tlid().get(timeout=LIMIT) == first
+    mopidy.controls.position_ms = 9_000
+
+    done(server, "next", {"tlid": first})
+
+    state, current = playing(mopidy)
+    assert state == "playing"
+    assert current != first
+
+
 def test_two_people_press_next_together(mopidy: FakeMopidy, server: Server) -> None:
     first, second, _ = queue(mopidy, *SONGS)
     done(server, "play")
-    mopidy.controls.holds_start = True
-
-    done(server, "next", {"tlid": first})
-    done(server, "next", {"tlid": first})
-    mopidy.start_held_song()
+    with mopidy.loading_slowly():
+        done(server, "next", {"tlid": first})
+        done(server, "next", {"tlid": first})
 
     assert playing(mopidy) == ("playing", second)
+
+
+@pytest.mark.parametrize(
+    ("name", "entry"),
+    [("next", 0), ("previous", 2), ("play", None)],
+)
+def test_a_command_is_answered_when_mopidy_names_the_new_song(
+    mopidy: FakeMopidy, server: Server, name: str, entry: int | None
+) -> None:
+    ids = queue(mopidy, *SONGS)
+    body = {}
+    if entry is not None:
+        start(mopidy, ids[entry])
+        body = {"tlid": ids[entry]}
+
+    with mopidy.loading_slowly():
+        done(server, name, body)
+        answered = playing(mopidy)
+
+    new = {"next": ids[1], "previous": ids[1], "play": ids[0]}[name]
+    assert answered == ("playing", new)
+
+
+@pytest.mark.parametrize(
+    ("name", "repeat", "songs"),
+    [
+        ("next", False, 1),  # The end of the queue.
+        ("next", True, 1),  # The same song again.
+        ("previous", False, 1),
+        ("play", False, 1),
+    ],
+)
+def test_no_new_song_is_waited_for_when_none_is_to_come(
+    mopidy: FakeMopidy, server: Server, name: str, repeat: bool, songs: int
+) -> None:
+    mopidy.core.tracklist.set_repeat(repeat).get(timeout=LIMIT)
+    first, *_ = queue(mopidy, *SONGS[:songs])
+    start(mopidy, first)
+    mopidy.controls.holds_start = True
+    began = time.monotonic()
+
+    done(server, name, {} if name == "play" else {"tlid": first})
+
+    assert time.monotonic() - began < bridge.SWITCH_LIMIT / 2
 
 
 def test_a_late_next_does_nothing(mopidy: FakeMopidy, server: Server) -> None:
@@ -385,3 +448,11 @@ def test_without_a_mixer_volume_commands_are_answered_502(
 
     assert response.status == 502
     assert response.json()["code"] == "mopidy_error"
+
+
+def test_play_on_an_empty_queue_is_answered_at_once(server: Server) -> None:
+    began = time.monotonic()
+
+    done(server, "play")
+
+    assert time.monotonic() - began < bridge.SWITCH_LIMIT / 2

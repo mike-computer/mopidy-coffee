@@ -29,6 +29,16 @@ from .player_api import (
     go_back,
     go_next,
 )
+from .queue_api import (
+    ClearHandler,
+    History,
+    MoveHandler,
+    OptionsHandler,
+    QueuePlayHandler,
+    RemoveHandler,
+    ShuffleHandler,
+    UndoHandler,
+)
 from .search_api import OpenHandler, SearchHandler
 from .sources import Sources
 
@@ -107,7 +117,9 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     search = {"sources": sources, "requests": defaultdict(set), **checks}
     commands = {"core": core, "core_lane": core_lane, **checks}
     leave = {"last": LastLeft(), **commands}
+    steps = {"history": History(), **commands}
     player = base + "/api/playback/"
+    queue = base + "/api/queue/"
     # Never a catch-all: at "/" it would hide Mopidy and every other web client.
     routes: list[Route] = [
         (absolute_rule(base + "/"), PageHandler, page),
@@ -131,6 +143,13 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
         (absolute_rule(player + "seek"), SeekHandler, commands),
         (absolute_rule(base + "/api/mixer/volume"), VolumeHandler, commands),
         (absolute_rule(base + "/api/mixer/mute"), MuteHandler, commands),
+        (absolute_rule(queue + "play"), QueuePlayHandler, commands),
+        (absolute_rule(queue + "remove"), RemoveHandler, steps),
+        (absolute_rule(queue + "move"), MoveHandler, steps),
+        (absolute_rule(queue + "clear"), ClearHandler, steps),
+        (absolute_rule(queue + "shuffle"), ShuffleHandler, steps),
+        (absolute_rule(queue + "undo"), UndoHandler, steps),
+        (absolute_rule(base + "/api/options"), OptionsHandler, commands),
     ]
     if path == "/coffee":
         return routes  # Mopidy itself redirects "/coffee" to "/coffee/".

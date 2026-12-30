@@ -1,4 +1,6 @@
-import type { Entry } from "./store";
+import { useMemo } from "react";
+
+import { type Entry, type Move, useAppState } from "./store";
 
 export type SplitQueue =
   | { ordered: true; played: Entry[]; current: Entry; next: Entry[] }
@@ -78,5 +80,26 @@ export function groupQueue(
  */
 export function sameEntry(a: Entry, b: Entry): boolean {
   // Both were parsed by the same schema, so their fields are in one order.
-  return JSON.stringify(a) === JSON.stringify(b);
+  // The first test saves much during a drag, which compares every row per step.
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The queue with these moves made, one after the other. */
+export function applyMoves(queue: Entry[], moves: Move[]): Entry[] {
+  return moves.reduce((entries, { tlid, after }) => {
+    const moved = entries.find((entry) => entry.tlid === tlid);
+    if (!moved) return entries;
+    const others = entries.filter((entry) => entry !== moved);
+    const behind = others.findIndex((entry) => entry.tlid === after);
+    // Behind an entry that is gone, the move says nothing.
+    if (after !== null && behind === -1) return entries;
+    return others.toSpliced(behind + 1, 0, moved);
+  }, queue);
+}
+
+/** The queue as the user has arranged it; undefined until the server told it. */
+export function useQueue(): Entry[] | undefined {
+  const queue = useAppState(({ player }) => player?.queue);
+  const moves = useAppState(({ moves }) => moves);
+  return useMemo(() => queue && applyMoves(queue, moves), [queue, moves]);
 }

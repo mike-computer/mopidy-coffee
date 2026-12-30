@@ -19,6 +19,8 @@ from mopidy.backend import (
     LibraryProvider,
     LibraryProviderProxy,
 )
+from mopidy.core import CoreProxy
+from mopidy.types import TracklistId
 from pykka.messages import ProxyGetAttr
 
 type MopidyFuture[T] = pykka.Future[T]
@@ -30,6 +32,10 @@ METHODS = ("browse", "get_distinct", "lookup", "lookup_many", "search")
 QUIET = 0.01
 # Long enough for core to send its next call.
 PAUSE = 0.05
+# `play()` and `next()` answer before core names the new song: 0.01 to 0.12 s on a
+# real Mopidy. So long it is waited for, and so often core is asked.
+SWITCH_LIMIT = 1.0
+SWITCH_POLL = 0.02
 
 
 class MopidyTimeout(Exception):
@@ -139,6 +145,26 @@ def let_others_finish(backend: BackendProxy) -> MopidyFuture[bool]:
         return answer
 
     return backend.ping().map(pause)
+
+
+def switched(
+    core: CoreProxy, change: MopidyFuture[None], left: TracklistId | None
+) -> MopidyFuture[None]:
+    """The change to another song, answered only when Mopidy names that song.
+
+    Or the next command of the lane would still take `left` for the current one.
+    Only for a change that leads away from `left`: otherwise this waits in vain.
+    """
+
+    def wait(_: None) -> None:  # Runs in the lane's thread.
+        deadline = time.monotonic() + SWITCH_LIMIT
+        # None until the new song is there, if `left` has been removed.
+        while core.playback.get_current_tlid().get() in (None, left):
+            if time.monotonic() > deadline:
+                return
+            time.sleep(SWITCH_POLL)
+
+    return change.map(wait)
 
 
 def then[T, U](

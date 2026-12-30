@@ -7,7 +7,7 @@ Lets everyone on the page play, pause, skip, go back and seek from their own dev
 ## Requirements
 
 ### Requirement: Playback can be controlled over the API
-The server SHALL accept `POST <path>/api/playback/play`, `pause`, `next`, `previous` and `seek`, and answer 204 when Mopidy has carried the command out. Next and previous SHALL start playing the song they go to. Invalid values SHALL be answered with 400, and a command that Mopidy refuses with 502 and the code `mopidy_error`.
+The server SHALL accept `POST <path>/api/playback/play`, `pause`, `next`, `previous` and `seek`, and answer 204 when Mopidy has carried the command out. Next and previous SHALL start playing the song they go to. In random mode, next SHALL go to another song than the current one while the queue has one. Invalid values SHALL be answered with 400, and a command that Mopidy refuses with 502 and the code `mopidy_error`.
 
 #### Scenario: Play and pause
 - **GIVEN** a queue of three songs, stopped
@@ -28,6 +28,11 @@ The server SHALL accept `POST <path>/api/playback/play`, `pause`, `next`, `previ
 - **GIVEN** the second of three songs is paused
 - **WHEN** next is sent, and then previous twice
 - **THEN** the third, the second and the first song play in turn
+
+#### Scenario: Next in random mode goes to another song
+- **GIVEN** random mode is on, the first song is playing, and Mopidy's new random order begins with it
+- **WHEN** next is sent
+- **THEN** another song of the queue plays
 
 #### Scenario: Next at the last song ends playback
 - **GIVEN** the last song is playing

@@ -58,8 +58,9 @@ A command SHALL have the content type `application/json` and a JSON object of at
 Every error response of the API SHALL be a JSON object with a `code` for programs and a `message` for people. Internal details SHALL be logged and not sent.
 
 #### Scenario: A successful command has an empty response
-- **WHEN** Mopidy has carried out a command
+- **WHEN** Mopidy has carried out a command that has nothing to tell
 - **THEN** the response is 204 without a body
+- **AND** a command that has an answer responds 200 with a JSON object
 
 #### Scenario: A command that Mopidy rejects is reported
 - **WHEN** Mopidy raises an error for a command

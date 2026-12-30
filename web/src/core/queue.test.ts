@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { entry } from "../test/messages";
-import { sameEntry, splitQueue } from "./queue";
+import { applyMoves, sameEntry, splitQueue } from "./queue";
 import type { Entry } from "./store";
 
 const [a, b, c, d] = [entry(1), entry(2), entry(3), entry(4)];
@@ -54,4 +54,12 @@ test.each(changes)("an entry with another %o is not the same", (change) => {
 
 test("an entry from a later message is the same", () => {
   expect(sameEntry(a, { ...a, artists: [...a.artists] })).toBe(true);
+});
+
+test("a move behind an entry that is gone moves nothing", () => {
+  const queue = [entry(1), entry(2), entry(3)];
+
+  const moved = applyMoves(queue, [{ tlid: 3, after: 9, state: "sent" }]);
+
+  expect(moved.map(({ tlid }) => tlid)).toEqual([1, 2, 3]);
 });

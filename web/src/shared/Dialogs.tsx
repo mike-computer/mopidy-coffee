@@ -53,7 +53,7 @@ function focusLooks(): void {
 function focusEntry(tlid: number): void {
   const target =
     document.querySelector<HTMLElement>(
-      `[data-tlid="${String(tlid)}"] button`,
+      `[data-tlid="${String(tlid)}"] [data-details]`,
     ) ?? document.querySelector<HTMLElement>("[data-queue-heading]");
   target?.focus({ preventScroll: true });
 }
