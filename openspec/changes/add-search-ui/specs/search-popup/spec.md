@@ -27,6 +27,12 @@ Every template SHALL open the search from a control that is visible on its playe
 - **WHEN** Esc is pressed three times in quick succession
 - **THEN** the popup is closed and the page is still open
 
+#### Scenario: Esc leads back one step at a time
+- **GIVEN** an album that was opened from an artist
+- **WHEN** Esc is pressed three times, with a pause before each
+- **THEN** the artist, the results and the page are shown in turn
+- **AND** the search can be opened again
+
 #### Scenario: Reopening shows the last results
 - **GIVEN** results that were scrolled
 - **WHEN** the popup is closed and opened again
@@ -45,7 +51,12 @@ The page SHALL search only on Enter, the search button or the choice of a recent
 
 #### Scenario: A text of spaces is not searched
 - **WHEN** the user submits an empty text or only spaces
-- **THEN** no request is sent, and the last results stay
+- **THEN** no request is sent, and the list stays as it is, also in an opened album
+
+#### Scenario: Clearing the field starts anew
+- **GIVEN** results or an opened album
+- **WHEN** the user presses "Clear search"
+- **THEN** the start page is shown, the field is empty and has the focus, and going back once closes the popup
 
 #### Scenario: Late results never appear
 - **GIVEN** a search that is still running
@@ -90,7 +101,7 @@ The popup SHALL filter by type (all, songs, artists, albums) and by source. Unde
 #### Scenario: A filter without results is explained
 - **GIVEN** a finished search that found only songs
 - **WHEN** the user chooses "Artists"
-- **THEN** the popup says that there are none here
+- **THEN** the list says "No artists here."
 
 #### Scenario: Each source shows how it is doing
 - **WHEN** a search lists several sources that can search
@@ -112,6 +123,11 @@ The popup SHALL say in one place what the search is doing and offer what can be 
 #### Scenario: A search can be stopped
 - **WHEN** the user presses "Stop"
 - **THEN** the request is aborted, the results so far stay, and the popup says who had not answered and offers "Try again"
+
+#### Scenario: A search can be stopped before its sources are known
+- **GIVEN** a search whose list of sources has not arrived
+- **WHEN** the user presses "Stop"
+- **THEN** the popup says "Stopped." and offers "Try again"
 
 #### Scenario: A search that finds nothing says so
 - **WHEN** every source has answered without results

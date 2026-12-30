@@ -115,7 +115,7 @@ type Level = {
   id: number;            // Never reused, so late answers go nowhere.
   subject: { kind: "search"; text } | { kind: "artist"; source; uri: string | null; name }
          | { kind: "album"; source; uri; name; artists };
-  status: "searching" | "done" | "lost" | "invalid";   // lost: no answer at all
+  status: "searching" | "done" | "stopped" | "lost" | "invalid";   // The last three: without any source.
   link: boolean;
   sources: { id, name, status: "searching" | "done" | "failed" | "timed_out" | "stopped", tracks, artists, albums }[];
   arrived: string[];     // Source ids in the order of their answers: the order of the blocks.
@@ -128,8 +128,8 @@ type Level = {
 - `openSubject(subject, depth)` keeps `levels.slice(0, depth)` and adds one. It does not stop the search below.
 - A `start` line leaves `not_supported` sources out. In a retry it is ignored.
 - `retry(level)`: `missing` are the sources whose status is not `done`. They become `searching`, and those without rows leave `arrived`, so that their blocks come last. For a search, one request with `sources: missing`; the server lets the first stream go on. Without any sources, or for an opened item, the whole request again.
-- When a request ends other than `complete`: sources still `searching` become `failed`; without any sources the level is `lost`. "Stop" makes them `stopped`.
-- `clearSearch()` (the cross in the field) stops everything and empties text, levels and filters.
+- When a request ends other than `complete`: sources still `searching` become `failed`; without any sources the level is `lost`. "Stop" makes them `stopped`, and without any sources the level. A request that was stopped changes nothing when it ends.
+- `clearSearch()` stops everything and empties text, levels and filters.
 - `groupsOf(level, filters)` returns the lists to show: for each id in `arrived` tracks, artists, albums without the empty ones, 5, 3 and 3 rows under "All" unless unfolded. An opened item or a link is always shown whole and ignores the filters.
 - `noteOf(level)` returns the one line about the state with its action, in this order:
 
@@ -137,6 +137,7 @@ type Level = {
 | --- | --- | --- |
 | `invalid` | There is nothing to search for in this text. | |
 | `lost` | No connection to Mopidy Coffee. | Try again |
+| `stopped` (before `start`) | Stopped. | Try again |
 | searching | Searching YouTube and Spotify… ("Searching…" before `start`) | Stop |
 | some failed or too slow | YouTube did not answer. | Try again |
 | some stopped | Stopped before YouTube answered. | Try again |
@@ -183,7 +184,13 @@ function goBack(steps: number) {
 export const closeSearch = () => goBack(searchDepth());
 export const backInSearch = () => goBack(Math.min(searchDepth(), 1));
 /** From an opened album, back to the results first: the history must not stay deeper than the levels. */
-export function submitSearch(text: string) { search(text); goBack(searchDepth() - 1); }
+export function submitSearch(text: string) {
+  if (!text.trim()) return;   // An opened album stays open.
+  search(text);
+  goBack(searchDepth() - 1);
+}
+/** The cross in the field. */
+export function resetSearch() { clearSearch(); goBack(searchDepth() - 1); }
 ```
 
 `popstate` calls `announce`. `inApp` is what `core/page.ts` looks for. The shown level is `levels[Math.min(depth, levels.length) - 1]`; without one the start page is shown. The `search` kind of `core/dialog.ts` goes, with its case in `Dialogs.tsx` and its test.
@@ -193,24 +200,29 @@ export function submitSearch(text: string) { search(text); goBack(searchDepth() 
 - `useAdd(uri, title, place)` returns `{ pending, added, disabled, onPress }`. The command name is `add <place> <uri>`; a press while it is pending does nothing. `added` shows a check mark for 2 s. `disabled` is "next" in random mode: Mopidy shuffles again after every change, so the promise could not be kept.
 - **One after another:** the presses form a chain. `runCommand(name, path, body, turn?: Promise<unknown>)` in `core/commands.ts` sets the command to pending and then awaits `turn` before it sends. So order is kept, and the 20 s of the browser count from the sending. `runCommand` never rejects, so the chain goes on after a failure.
 - `useAddedText()` for screen readers: "Playing X", "Playing next: X", "Added to the end: X".
-- `useInQueue(uri)`: whether the song is the current one or still to come, from `splitQueue`; in random mode or without a current entry any entry counts. Cache the set of URIs in a `WeakMap` by the `queue` array and the current `tlid`, or 100 rows search 1,000 entries each.
+- `queuedUris(queue, current, random)`: the `Set` of the URIs that are playing or still to come, from `splitQueue`; in random mode or without a current entry, of all entries. `SearchPopup` builds it once with `useMemo` and passes it to the rows, or 100 rows search 1,000 entries each.
 
 ## 6. The popup: `shared/SearchDialog.tsx`, `shared/SearchPopup.tsx`, `shared/search.css`
 
-Structure and behaviour are shared, the look is the template's: each `Search.tsx` is `<SearchPopup look={look} />` with `look: { icons, Cover, Badge?, words?, sourceColour? }`, and CSS under `.pour` or `.line`. *Alternative:* the whole popup in each template: twice the states and accessibility for two looks that differ in rows and surfaces. A later template with another composition can still build its own from `core/`. `Cover`, `artistsText` and `drawingIndex` take `Pick<Entry, ...>`, so that results fit.
+Structure and behaviour are shared, the look is the template's: each `Search.tsx` is `<SearchPopup look={look} />` with `look: { icons, Cover, Badge?, words?, sourceColour? }` (`words` are the short ones on the action buttons of a row, Line's "Now", "Next" and "End"), and CSS under `.pour` or `.line`. *Alternative:* the whole popup in each template: twice the states and accessibility for two looks that differ in rows and surfaces. A later template with another composition can still build its own from `core/`. `Cover`, `artistsText` and `drawingIndex` take `Pick<Entry, ...>`, so that results fit.
 
 **`SearchDialog`** is a native `dialog` with `showModal()`, `aria-label="Search"`. Order matters here:
 
 1. On mount: `showModal()`, then the focus. With `(pointer: coarse)` and existing results the list gets it with `preventScroll`, otherwise the field, with its text selected.
-2. In a later layout effect with the level's id: `list.scrollTo({ top: remembered, behavior: "instant" })`. Before `showModal()` it does nothing. Do not assign `scrollTop`; ESLint rejects it. Remember the position in a module-level `Map` by level id, in `onScroll`.
+2. In a later layout effect that depends on the level's id **and** the depth: if the dialog is not open, `showModal()` and focus the list. Then `list.scrollTo({ top: remembered, behavior: "instant" })`. Before `showModal()` it does nothing. Do not assign `scrollTop`; ESLint rejects it. Remember the position in a module-level `Map` by level id, in `onScroll`.
 3. When the level changes and `document.activeElement` is `body`, focus the list: the pressed button is gone.
-4. `onCancel`: `preventDefault()` and `backInSearch()`. `onClose` while `searchDepth()` is not 0: `closeSearch()`, as some browsers close at the second Esc without asking. A click whose target is the dialog itself is beside it: `closeSearch()`. On unmount `close()`, which returns the focus.
+4. `onKeyDown`, for Esc unless `event.nativeEvent.isComposing`: `preventDefault()` and `backInSearch()`. The browser then sends no `cancel`.
+5. `onCancel`, for what is not a key, such as Android's back gesture: always `preventDefault()`, but `backInSearch()` only if `event.cancelable`. Otherwise the browser closes the dialog anyway, and `onClose` follows.
+6. `onClose`, when the dialog is not open and `searchDepth()` is not 0: `backInSearch()`. Point 2 opens the dialog again if a level is left.
+7. A click whose target is the dialog itself is beside it: `closeSearch()`. On unmount `close()`, which returns the focus.
+
+Points 2 and 4 to 6 belong together. Chromium lets a page refuse `cancel` only after a click or key press of the user since the last time. With `preventDefault()` in `onCancel` alone, Esc after a pause closed the dialog, the history stayed one step deep, and the search could not be opened again. Without the depth in point 2 the same happened after a reload with an album open, because the start page has the same level before and after.
 
 The list is a `div` with `tabIndex={-1}`, `role="region"`, `aria-label="Results"`. `<Messages />` lies at the bottom of the popup, because the plate of the page is inert behind it. Two `role="status"` texts for screen readers: the note, and what was added.
 
 **Parts, from the top**
 
-- Head: a form with `role="search"`; the field (`type="text"`, `inputMode` and `enterKeyHint` `"search"`, `maxLength` 2000, label "Song, artist, album or link"), "Clear search" when there is text, "Search", and "Close search" beside it. On submit the focus goes to the list, which also puts the phone's keyboard away.
+- Head: a form with `role="search"`; the field (`type="text"`, `inputMode` and `enterKeyHint` `"search"`, `maxLength` 2000, label "Song, artist, album or link"), "Clear search" when there is text, "Search", and "Close search" beside it. On submit the focus goes to the list, which also puts the phone's keyboard away; a blank text does nothing. "Clear search" calls `resetSearch()` and then focuses the field in the same handler, before point 3 can take the focus to the list.
 - Start page: the hint "Search all your music sources at once, or paste a link to a song, album or playlist.", or "Recent searches" with "Clear" and one button per text.
 - Filters, only for a search that is not a link: buttons with `aria-pressed`, All, Songs, Artists, Albums, and from two sources on All sources and one per source with a second line: Searching, 23 found, Nothing, Failed, Too slow, Stopped.
 - The note with its action, always 48 px high, so that a change of state moves nothing.
@@ -218,6 +230,7 @@ The list is a `div` with `tabIndex={-1}`, `role="region"`, `aria-label="Results"
 - Blocks with headings "Songs · YouTube". Write the heading as **one** string, ``{`${word} · ${name}`}``: as three text nodes axe leaves the contrast undecided.
 - A song: drawing, a button with title (2 lines) and by-line (artists, length, "In queue") that unfolds the row, and the actions, named "Play now: Title", "Play next: Title", "Add to end: Title". Unfolded, nothing is shortened, and album, source and address are added, and without a length "No length: a live stream, or an address that does not play." Use `MusicText` for every text of music.
 - An artist or album: one button for the whole row, with an arrow.
+- In the list, where the blocks would be, when `groupsOf` is empty although the level has results: "No songs here.", "No artists here.", "No albums here.", or under "All" with a source chosen "Nothing here." Only when every source that the filter lets through is `done`; otherwise the grey rows or the note say why.
 - While something is searching, three grey rows below the results, `aria-hidden`.
 
 | | Pour | Line |
@@ -245,6 +258,7 @@ Icons follow each concept's line weight; the concepts have search, cross and pla
 | Nothing searched | hint or recent searches |
 | Searching | note, "Stop", grey rows; results so far can be used |
 | Empty, failed, stopped, offline | the note of section 3, with its action |
+| Filtered to nothing | "No artists here." in the list |
 | Adding | the icon pulses after 0.4 s, `aria-busy`; without motion only the latter |
 | Added | check mark for 2 s, then "In queue" stays |
 | Adding failed, busy, reconnecting | the message plate at the bottom of the popup; the search keeps working when the server can be reached |
@@ -267,6 +281,8 @@ Icons follow each concept's line weight; the concepts have search, cross and pla
 
 Tried on the dev Mopidy: all of section 1, except a lookup that fails or exceeds its limit (`listed_tracks` only with a fake source); YouTube playlists of 12 to 20 songs (0.2 to 2.4 s) added as "next" while others pressed "next" and "now"; five quick presses while another client pressed play. In Chromium with both looks: history, focus and scroll positions, results arriving late, offline and broken streams, touch scrolling, and the odd music on all nine screens of `make layout`, without a finding at the end.
 
+Esc in Chromium 159 on a small page with the logic of sections 4 and 6, at depths 1 to 4, with pauses of 0 to 1,000 ms and after a reload: every press led one step back, and the dialog was never closed in between.
+
 Only partly: the unshortened names in the opened view, and the running search kept on a second submit (320 and 360 px only). Not tried: the block that moves to the end after a retry, an on-screen keyboard, iOS Safari, Firefox, Android's back gesture (it may arrive as `cancel`, which goes one step back too). The smoke run looks at a real phone if one is at hand.
 
 ## 9. Working beside `add-queue`
@@ -274,12 +290,14 @@ Only partly: the unshortened names in the opened view, and the running search ke
 - This change owns `api/queue/add` in `add_api.py` and `core/add.ts`. `add-queue` owns every other path below `api/queue/`, in a file of its own such as `queue_api.py`.
 - It reads `player.queue`, `splitQueue` and `options.random`, and needs their shape to stay.
 - Adding has no undo here. An undo there must cope with entries that somebody has added since.
-- `Messages` is now also shown in the popup, without an `action`.
-- The `turn` of `runCommand` is there for both. Whoever merges second adapts `web.py` and `contract.tsx`.
+- **Commands.** There, `postCommand` and the new `sendCommand` return `{ result, undo }`, and `runCommand` stays a wrapper that resolves to a boolean. `core/add.ts` uses only `runCommand` and its boolean; `queue/add` answers 204, so there is no `undo`. `turn` is the last, optional parameter of `runCommand`; once there is a `sendCommand`, it belongs there and `runCommand` passes it on.
+- **Messages.** The popup shows connection problems and failed commands, but no offer to undo: it would cover the lowest results for 20 s, and afterwards send the focus to the queue's heading, which is inert behind the popup. Today `<Messages />` makes no offers. Whoever merges second gives it a prop `offers` that is true by default, and the popup passes `offers={false}`. The offer stays on the page's own plate, and its time runs on.
+- `useQueue()` there is for showing the queue; the marks "In queue" read `player.queue`.
+- Whoever merges second also adapts `web.py`, `Dialogs.tsx` and `contract.tsx`.
 
 ## 10. Test support
 
-- Python: `running_mopidy(libraries={"shop": Shop})` with a small library that has `search` and `lookup`, and `Gate` for a stuck one. For "last seconds": give the fake tracks a length, `mopidy.play()`, set `controls.position_ms`, then start the server and read one state from `server.events()`, so that the hub knows it.
+- Python: `running_mopidy(libraries={"shop": Shop})` with a small library that has `search` and `lookup`, and `Gate` for a stuck one. `LibraryBackend` has no playback, so core skips songs with `shop:` addresses. Let `Shop.lookup("shop:album:1")` return songs with `fake:` addresses, which `FakeBackend` plays. For the web link, give the library the scheme `youtube`. For "last seconds": give the fake tracks a length, `mopidy.play()`, set `controls.position_ms`, then start the server and read one state from `server.events()`, so that the hub knows it.
 - `web/src/test/search.ts`: `fakeSources()` stubs `fetch` and keeps each request to `api/search` and `api/open` with `path`, `body`, `aborted`, `send(line)`, `end()` and `breakOff()`, on a `ReadableStream`; aborting makes the stream fail, as in a browser.
 - `test/contract.tsx`: before each test `clearSearch()`, `clearRecent()`; `localStorage` and the history state are reset there already. `test/setup.ts`: jsdom has no `Element.prototype.scrollTo`; let it set `scrollTop`. History works in jsdom, but goes back asynchronously: use `waitFor`. Its `dialog` does not return the focus, so focus is checked in `web/layout`.
 - The buttons that open the search have `data-opens="search"`. Line has two; CSS hides one.
@@ -289,5 +307,5 @@ Only partly: the unshortened names in the opened view, and the running search ke
 
 Left out on purpose; each gets the generic message or Mopidy's own behaviour:
 
-- Search: highlighting the matching letters; removing one recent search; the browser's forward button after a new search.
+- Search: highlighting the matching letters; removing one recent search; the browser's forward button after a new search; after a reload with an album open, the popup shows the start page and needs one more Esc.
 - Adding: a queue that is full (Mopidy adds what fits, without telling anybody), or that ends in the seconds in which a song is added; "play next" while a slow song has not started yet or with single mode; asking before adding a playlist of hundreds of songs.
