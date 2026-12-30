@@ -46,7 +46,7 @@ Reviews kept finding these, and each one cost another round:
 
 ## Smoke task
 
-Run the extension from your worktree in the dev Mopidy and exercise each new behaviour through the real UI, using `file:///music` and one `youtube:` search. For UI changes, take screenshots at phone and desktop width and look at them. Put trimmed output in the PR body and say where the screenshots are.
+Run the extension from your worktree in the dev Mopidy and exercise each new behaviour through the real UI, using `file:///music` and one `youtube:` search. Songs that Mopidy reads back from disk differ from new ones: try the feature also after a restart with `core/restore_state = true`, and with a YouTube song that has been played before. For UI changes, take screenshots at phone and desktop width and look at them. Put trimmed output in the PR body and say where the screenshots are.
 
 ## Finish
 
