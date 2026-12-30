@@ -27,7 +27,7 @@ It has two looks, and each user picks one on their own device while everyone sha
 At a computer, the keyboard works too:
 
 - Space plays or pauses, Left and Right seek 5 seconds, `-` and `+` change the volume
-- `/` opens the search, Down and Up move through the results, Enter adds a song or opens an artist, album or folder, Shift+Enter plays next, Ctrl or Cmd+Enter plays now
+- `/` opens the search, Down and Up move through the results, Enter adds a song or opens an artist, album, folder or playlist, Shift+Enter plays next, Ctrl or Cmd+Enter plays now
 - in the queue, Down and Up move, Enter plays, Delete removes, and Alt or Option with Up and Down moves a song
 
 Press `?`, or choose "Keyboard shortcuts" under "Change look", for the whole list. The same sheet turns the signs and digits off on a device, for speech input or a screen reader.

@@ -788,6 +788,10 @@ describeTemplates("keyboard shortcuts", (show) => {
     expect(within(help()).getAllByRole("term")).toHaveLength(
       Object.keys(shortcuts).length,
     );
+    // Everything that Enter opens.
+    expect(rows("In the search").map(([does]) => does)).toContain(
+      "Add to the end, or open an artist, album, folder or playlist",
+    );
     expect(rows("Everywhere").map(([, keys]) => keys)).toEqual([
       "Space",
       "LeftRight",
