@@ -30,11 +30,14 @@ Read a `tlid` with `read_int(body, name, 1)` of `player_api.py`, and check modes
 
 **Waiting.** Every request is one lane call through `run_command`: it waits in the thread of the core lane, never on the IOLoop, for at most 15 s. Commands of all users take turns there, so what a command has read is still true when it writes, unless another client (MPD, Iris) comes between. No command looks anything up in a source. Only `playback.play` and `next` (play, removing the current song, one case of undo) make core wait for the song's source, as in every Mopidy client; the page and the state stream do not wait.
 
-**Read first.** Each command begins with one look at the queue: `get_tl_tracks()`, `get_current_tlid()`, `get_random()` and `get_state()`, combined with `.join(...).map(...)` into a frozen dataclass `Look(entries, current, random, state)` with three properties:
+**Read first.** Each command begins with one look at the queue: `get_tl_tracks()`, `get_current_tlid()`, `get_random()` and `get_state()`, combined with `.join(...).map(...)` into a frozen dataclass `Look(entries, current, random, state)` with four properties:
 
 - `ids`: the `tlid`s in order.
 - `after_current`: the index after the current entry, 0 without one.
 - `waiting`: where the songs begin that still wait: 0 in random mode, otherwise `after_current`.
+- `played`: how many entries at the start have been played: 0 in random mode, otherwise those before the current one. A step keeps it, so that undo knows which songs go back before the current one.
+
+**The gap after `play` and `next`.** Both answer before core names the new song: it does so when the audio has switched, 0.01 to 0.12 s later on the dev Mopidy, and as late as the source is slow. A command that waited in the lane runs exactly then, and would take the old song for the current one: Clear after Next kept the old song and removed the new one. So the lane call ends only when core has switched. `switched(core, change, left)` in `bridge.py` asks `get_current_tlid()` every 20 ms, in the lane's thread, until it names another entry than `left`, for at most 1 s; `None` does not count, because `left` may have been removed. It follows every `play(tlid=...)` and `next()` that leads to another song, in the queue's and the player's commands, and nothing else: not resuming, playing the current entry again, stopping or the end of the queue. A second press on next then finds the new song current and does nothing. A song that cannot be played may make the command wait the full second. A source slower than that leaves the gap as it was.
 
 What Mopidy does and the commands avoid, all seen on 4.0.5:
 
@@ -163,7 +166,7 @@ Behaviour and names; classes and icons come from the templates. All are `Control
 
 - `PlayEntry`: "Play <title>", around the drawing of every row but the current one. The badge on the drawing shows that it plays. The text of the row still opens the details; mark that button `data-details`, because it is no longer the first one. `focusEntry` in `Dialogs.tsx` looks for it.
 - `RowActions`: "Remove <title>" (`data-remove`) and, when the state of the row is `next` or `plain`, "Move <title>" (`data-grip`, `touch-action: none`). A press on it, but not the click that ends a drag (section 5, point 8), shows in place of both: "Move <title> to the front", "earlier", "later" and "Done moving <title>". The focus goes to "earlier", and with Done back to "Move": use `flushSync`, then `focus()`. After each step a `role="status"` for screen readers says "3 of 12", and the row scrolls into view with `block: "nearest", behavior: "instant"`.
-- **A row that goes** gives its focus to the next row's `data-remove`, else the previous one's, else the queue's heading. Do it in the cleanup of a layout effect: there the row is still in the document, and `row.contains(document.activeElement)` still true.
+- **A row that goes** gives its focus to the next row's `data-remove`, else the previous one's, else the queue's heading. With `preventScroll`: the user may have scrolled elsewhere. Only if the row that goes could be seen, its heir is then scrolled into view with `block: "nearest"`, in a microtask, when the row is gone. Do it in the cleanup of a layout effect: there the row is still in the document, and `row.contains(document.activeElement)` still true.
 - `QueueToolButtons`, `ModeButtons`: "Shuffle", "Clear"; "Repeat", "Random", "Single", "Consume" with `aria-pressed` and the titles "Start the queue again after the last song", "Play the songs in any order", "Stop after the current song", "Remove songs from the queue once they have played". `aria-label` names them, because small screens hide the words.
 - **`Messages.tsx`** shows a connection problem, else a failed command, else the offer with the button "Undo". `onPointerEnter`, `onPointerLeave`, `onFocus` and `onBlur` hold the offer. When the button goes, for whatever reason, call `holdOffer(false)`: a removed element gets neither `blur` nor `pointerleave`, and the offer would never end. If it had the focus, the focus goes to the queue's heading.
 
@@ -172,8 +175,8 @@ Behaviour and names; classes and icons come from the templates. All are `Control
 About 150 lines with pointer events. **No library:** `@dnd-kit/core` 6.3.1 (MIT) has had no release for two years; its successor `@dnd-kit/react` 0.5.4 is not 1.0; `sortablejs` 1.15.7 (MIT) moves elements that React owns; `@atlaskit/pragmatic-drag-and-drop` 4.0.2 (Apache-2.0) builds on the browser's own drag and drop, where the browser and not the look draws the dragged card; `react-aria-components` 1.23.0 (Apache-2.0) brings a list component of its own. What is hard here, a list and a grid with rows of different heights and 1,000 entries, would be ours in any case.
 
 1. `pointerdown` on the button remembers pointer and row; one drag at a time. From 6 px on it is a drag. `pointermove`, `pointerup` and `pointercancel` are on `window`, compared by `pointerId` and removed together with an `AbortController`.
-2. The `<li>` stays in the list as the free place and gets `data-lifted`; its card (`data-card`) follows the pointer with `style.translate`. So nothing is measured in advance, and the order in the page is always the real one.
-3. In each animation frame: scroll, find the row under the pointer, move, then set `translate` from the row's new `getBoundingClientRect()`. Do the move with `flushSync(() => setMove(tlid, after, true))`, or the card is off its place for one frame.
+2. The `<li>` stays in the list as the free place and gets `data-lifted`; its card (`data-card`) follows the pointer with `style.translate`. So nothing is measured in advance, and the order in the page is always the real one. The card stays inside the visible part of the list, whatever the pointer does: outside it would be cut off, or lie under what covers the list's end (Pour's dock, which the list's `padding-bottom` leaves room for). Only the free place follows the pointer everywhere.
+3. In each animation frame: scroll, find the row under the pointer, move, then set `translate` from the row's new `getBoundingClientRect()`. Do the move with `flushSync(() => moveOnto(tlid, other))`, which holds the move with `setMove`, or the card is off its place for one frame.
 4. The row under the pointer is the first of `document.elementsFromPoint(x, y)` with a `closest("[data-tlid]")` that is **not** the dragged row; its own card always lies on top. Clamp `y` into the visible part of the list.
 5. Change places only when the new place would lie under the pointer. Otherwise rows of two heights change places in every frame:
 
@@ -213,6 +216,8 @@ Icons are the symbols of each concept's `index.html`: `i-x`, `i-move`, `i-up`, `
 - `[data-lifted]` needs `position: relative`, a `z-index` above the other rows and `content-visibility: visible`, or the card is cut off at the row.
 - In random mode rows can be moved, so they need the room for both buttons: Line's stacked buttons do not fit into less than 88 px.
 - With `content-visibility: auto`, change `contain-intrinsic-size` wherever the height of a row changes.
+- In Line the waiting time is beside the text button, not in it, because on a wide screen it stands below the drawing, outside the button's box.
+- Line's modes need 456 px from 1200 px on, so that each word and icon has 8 px on both sides.
 - Hide the words of the modes with `display: none`. Words that are only hidden from sight fail the layout checks.
 - Up to 339 px wide, Line hides the source badge in the rows; the colour of the line says it too.
 - All classes go into `@layer components`.
@@ -221,7 +226,7 @@ Icons are the symbols of each concept's `index.html`: `i-x`, `i-move`, `i-up`, `
 | --- | --- |
 | Connecting | tools and modes in their places, disabled; no list; the message plate says the rest |
 | Empty queue | "The queue is empty"; Shuffle and Clear disabled; the modes work |
-| Pending | the icon pulses after 0.4 s; without motion only `aria-busy`. A moved song is already in its new place |
+| Pending | the icon pulses after 0.4 s, the word where a button shows no icon; without motion only `aria-busy`. A moved song is already in its new place |
 | Failed | the message plate; a moved song goes back |
 | Disabled | 45% |
 | Busy, reconnecting | last known queue and working controls, the waiting times run on; a press that fails is explained |
@@ -254,6 +259,8 @@ Icons are the symbols of each concept's `index.html`: `i-x`, `i-move`, `i-up`, `
 ## 9. Test support
 
 `FakeAudio.pause_playback` must start a song that was chosen while paused, as GStreamer does; otherwise "keeps a pause" cannot be tested. With `self._pending_uri` set: `self.start_playback()`, then `AudioListener.send("state_changed", old_state=PlaybackState.PLAYING, new_state=PlaybackState.PAUSED, target_state=None)`.
+
+One check changed: `layoutProblems` no longer asks what covers a text whose middle is less than 1 px above the lower edge of its list. The browser hit-tests whole pixels and can name what lies below that edge.
 
 ## Later
 

@@ -73,7 +73,7 @@ function playing(
   return snapshot({
     state: state({
       playback: {
-        state: current ? "paused" : "stopped",
+        state: current ? "playing" : "stopped",
         current,
         positionMs: 61_000,
         streamTitle: current?.streamTitle ?? null,
@@ -506,6 +506,138 @@ for (const look of Object.keys(looks) as TemplateId[]) {
     },
   );
 
+  test(`${look}: a row that goes out of sight does not move the list`, async ({
+    page,
+  }) => {
+    const queue = Array.from({ length: 60 }, (_, i) => entry(i + 1));
+    const without = (...gone: number[]) =>
+      queue.filter(({ tlid }) => !gone.includes(tlid));
+    const remove = (tlid: number) =>
+      page.getByRole("button", {
+        name: `Remove Song ${String(tlid)}`,
+        exact: true,
+      });
+    // In a grid the rows around can change places; the list still does not
+    // go back to the focused button.
+    const far = page.locator('[data-tlid="50"]');
+    await open(page, look, "#/queue");
+    await send(page, playing(queue[0]!, queue));
+    // As after "Remove": the focus is on the next row's button.
+    await remove(2).focus();
+    await send(page, playing(queue[0]!, without(2)));
+    await expect(remove(3)).toBeFocused();
+
+    // Somebody else removes that row while this user reads further down.
+    await far.scrollIntoViewIfNeeded();
+    await send(page, playing(queue[0]!, without(2, 3)));
+    await expect(remove(4)).toBeFocused();
+    await expect(remove(4)).not.toBeInViewport();
+
+    // In consume mode it goes when the next song starts.
+    await send(
+      page,
+      playing(queue[4]!, without(1, 2, 3, 4), {
+        options: {
+          repeat: false,
+          random: false,
+          single: false,
+          consume: true,
+        },
+      }),
+    );
+    await expect(remove(5)).toBeFocused();
+    await expect(remove(5)).not.toBeInViewport();
+  });
+
+  test(`${look}: after a row in sight has gone, the next one is in view`, async ({
+    page,
+  }) => {
+    const queue = Array.from({ length: 60 }, (_, i) => entry(i + 1));
+    await open(page, look, "#/queue");
+    await send(page, playing(queue[0]!, queue));
+    const row = page.locator('[data-tlid="30"]');
+    // Only its upper edge shows.
+    await row.evaluate((element) => {
+      element.scrollIntoView({ block: "end" });
+      let node = element.parentElement;
+      while (node && !/auto|scroll/.test(getComputedStyle(node).overflowY)) {
+        node = node.parentElement;
+      }
+      (node ?? window).scrollBy(
+        0,
+        -element.getBoundingClientRect().height + 12,
+      );
+      element
+        .querySelector<HTMLElement>("[data-remove]")!
+        .focus({ preventScroll: true });
+    });
+
+    await send(
+      page,
+      playing(
+        queue[0]!,
+        queue.filter(({ tlid }) => tlid !== 30),
+      ),
+    );
+
+    const heir = page.locator('[data-tlid="31"]');
+    await expect(heir).toBeInViewport({ ratio: 0.99 });
+  });
+
+  test(
+    `${look}: a command that is under way shows on its button`,
+    { tag: "@edge" },
+    async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await open(page, look, "#/queue");
+      const queue = Array.from({ length: 6 }, (_, i) => entry(i + 1));
+      await send(page, playing(queue[0]!, queue));
+      // Never answered.
+      await page.route("**/api/queue/*", () => undefined);
+      for (const name of ["Shuffle", "Clear"]) {
+        const button = page.getByRole("button", { name, exact: true });
+        await button.click();
+        await expect(button).toHaveAttribute("aria-busy", "true");
+        // Something that is drawn moves: a hidden icon has no animation.
+        expect
+          .soft(
+            await button.evaluate(
+              (element) => element.getAnimations({ subtree: true }).length,
+            ),
+            name,
+          )
+          .toBeGreaterThan(0);
+      }
+    },
+  );
+
+  test(
+    `${look}: a song that is stepped past the edge stays in view`,
+    { tag: "@edge" },
+    async ({ page }) => {
+      const queue = Array.from({ length: 30 }, (_, i) => entry(i + 1));
+      await open(page, look, "#/queue");
+      await send(page, playing(queue[0]!, queue));
+      // Never answered: the song is shown where it was put.
+      await page.route("**/api/queue/*", () => undefined);
+      await page
+        .getByRole("button", { name: "Move Song 2", exact: true })
+        .click();
+      const row = page.locator('[data-tlid="2"]');
+      const later = page.getByRole("button", {
+        name: "Move Song 2 later",
+        exact: true,
+      });
+      await later.focus();
+      // More rows than any screen shows, also of five songs each.
+      for (let i = 0; i < 27; i++) await page.keyboard.press("Enter");
+      await drawn(page);
+
+      await expect(row).toBeInViewport({ ratio: 0.99 });
+      expect(await focusProblems(page)).toEqual([]);
+    },
+  );
+
   test(`${look}: the sliders are long enough to set and let the page scroll @edge`, async ({
     page,
   }) => {
@@ -916,6 +1048,30 @@ test("the dialog works with the keyboard", async ({ page }) => {
 
   await expect(dialog).toBeHidden();
   await expect(page.locator('.line [data-opens="templates"]')).toBeFocused();
+});
+
+test("line: the words of the modes have room beside them @edge", async ({
+  page,
+}) => {
+  test.skip(page.viewportSize()!.width < 1200, "icons only, or one above");
+  await open(page, "line", "#/queue");
+  await send(page, playing(entry(1)));
+
+  const room = await page.evaluate(() =>
+    [...document.querySelectorAll(".line-mode")].map((button) => {
+      const outer = button.getBoundingClientRect();
+      const parts = [...button.children].map((part) =>
+        part.getBoundingClientRect(),
+      );
+      return Math.min(
+        ...parts.map((part) => part.left - outer.left),
+        ...parts.map((part) => outer.right - part.right),
+      );
+    }),
+  );
+
+  expect(room).toHaveLength(4);
+  expect(Math.min(...room)).toBeGreaterThanOrEqual(8);
 });
 
 test("line: with no song, the sign's words start at the logo @edge", async ({

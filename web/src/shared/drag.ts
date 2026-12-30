@@ -46,6 +46,33 @@ function visible(scroller: Element | null): { top: number; bottom: number } {
   return { top: 0, bottom: root.clientHeight - covered };
 }
 
+/** Whether any of the row can be seen. */
+export function inSight(row: Element): boolean {
+  const { top, bottom } = visible(scrollerOf(row));
+  const box = row.getBoundingClientRect();
+  return box.bottom > top && box.top < bottom;
+}
+
+/**
+ * Where the dragged card can be drawn without any of it being lost: outside the
+ * list it is cut off, and what covers the list's end would lie on it.
+ */
+function cardRoom(scroller: Element | null) {
+  const { top, bottom } = visible(scroller);
+  if (!scroller) {
+    return {
+      top,
+      bottom,
+      left: 0,
+      right: document.documentElement.clientWidth,
+    };
+  }
+  const { left, right } = scroller.getBoundingClientRect();
+  // The list keeps its padding free for what lies on its end, as Pour's edge.
+  const covered = parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
+  return { top, bottom: bottom - covered, left, right };
+}
+
 function scrollNear(scroller: Element | null, y: number, seconds: number) {
   const { top, bottom } = visible(scroller);
   const up = top + EDGE - y;
@@ -80,6 +107,8 @@ function lift(
   const scroller = scrollerOf(row);
   const origin = row.getBoundingClientRect();
   row.dataset.lifted = "";
+  /** By how much the card is off its row. */
+  let off = { x: 0, y: 0 };
 
   const follow = () => {
     const { top, bottom } = visible(scroller);
@@ -99,9 +128,26 @@ function lift(
       });
     }
     const now = row.getBoundingClientRect();
-    const x = pointer.x - from.x - (now.left - origin.left);
-    const down = pointer.y - from.y - (now.top - origin.top);
-    card.style.translate = `${String(x)}px ${String(down)}px`;
+    const box = card.getBoundingClientRect();
+    const room = cardRoom(scroller);
+    // It goes with the pointer, but not out of sight.
+    const within = (by: number, start: number, end: number, size: number) =>
+      clamp(by, start, Math.max(start, end - size));
+    off = {
+      x: within(
+        pointer.x - from.x - (now.left - origin.left),
+        room.left - (box.left - off.x),
+        room.right - (box.left - off.x),
+        box.width,
+      ),
+      y: within(
+        pointer.y - from.y - (now.top - origin.top),
+        room.top - (box.top - off.y),
+        room.bottom - (box.top - off.y),
+        box.height,
+      ),
+    };
+    card.style.translate = `${String(off.x)}px ${String(off.y)}px`;
   };
 
   let before: number | undefined;

@@ -161,7 +161,8 @@ test("text of a fixed layer under another one", async ({ page }) => {
   expect(await layoutProblems(page)).toEqual(has("covers text of"));
 });
 
-// The browser gives the last half pixel to what lies below.
+// The browser hit-tests whole pixels: a point less than one above an edge can
+// count as what lies below.
 test("text that ends at the edge of a fixed bar", async ({ page }) => {
   await open(
     page,
@@ -172,8 +173,8 @@ test("text that ends at the edge of a fixed bar", async ({ page }) => {
     const range = document.createRange();
     range.selectNodeContents(document.querySelector("p")!);
     const { top, bottom } = range.getBoundingClientRect();
-    // A quarter of a pixel below the middle of the first line.
-    const edge = `${String((top + bottom) / 2 + 0.25)}px`;
+    // Three quarters of a pixel below the middle of the first line.
+    const edge = `${String((top + bottom) / 2 + 0.75)}px`;
     document.querySelector<HTMLElement>("#list")!.style.height = edge;
     document.querySelector<HTMLElement>("#bar")!.style.top = edge;
   });

@@ -18,7 +18,7 @@ import {
 } from "../core/queue-actions";
 import { type Entry, store, useAppState } from "../core/store";
 import { ControlButton } from "./Controls";
-import { useGrip } from "./drag";
+import { inSight, useGrip } from "./drag";
 
 export function focusQueueHeading(): void {
   document
@@ -81,8 +81,18 @@ function useFocusHeir() {
         (other) => !gone.has(other),
       );
       const button = heir?.querySelector<HTMLElement>("[data-remove]");
-      if (button) button.focus();
-      else focusQueueHeading();
+      if (!button) {
+        focusQueueHeading();
+        return;
+      }
+      // Not to a place that the user has scrolled away from.
+      button.focus({ preventScroll: true });
+      if (inSight(row)) {
+        // Once the row is gone, and the next one is where it will stay.
+        queueMicrotask(() => {
+          heir!.scrollIntoView({ block: "nearest", behavior: "instant" });
+        });
+      }
     };
   }, []);
   return ref;

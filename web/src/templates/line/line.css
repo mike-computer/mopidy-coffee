@@ -645,6 +645,10 @@
       &[aria-busy="true"] .line-glyph {
         animation: line-pulse 0.9s ease-in-out 0.4s infinite;
       }
+      /* Without room for the icons of the tools, their words do. */
+      &.line-tool[aria-busy="true"] span {
+        animation: line-pulse 0.9s ease-in-out 0.4s infinite;
+      }
     }
   }
 
@@ -831,12 +835,20 @@
     }
   }
 
-  .line-row-text {
+  /* The text of a row, and below it how long the song waits. */
+  .line-text {
     display: flex;
     flex-direction: column;
     justify-content: center;
     min-width: 0;
     height: 100%;
+  }
+  .line-row-text {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    min-height: 44px;
     text-align: left;
     cursor: pointer;
 
@@ -1160,20 +1172,12 @@
       gap: 4px;
     }
     /* The waiting time beside the text. */
-    .line-row[data-state="next"] .line-row-text {
+    .line-row[data-state="next"] .line-text {
       display: grid;
       grid-template-columns: minmax(0, 1fr) max-content;
       align-content: center;
+      align-items: center;
       column-gap: 8px;
-
-      & > :not(.line-wait) {
-        grid-column: 1;
-      }
-      & .line-wait {
-        grid-column: 2;
-        grid-row: 1 / span 2;
-        align-self: center;
-      }
     }
     .line-queue {
       padding-bottom: calc(139px + env(safe-area-inset-bottom));
@@ -1446,6 +1450,13 @@
     .line-arrow {
       rotate: -90deg;
     }
+    /* Then the wait is placed on the card, below the drawing. */
+    .line-text {
+      display: contents;
+    }
+    .line-row-text {
+      height: 100%;
+    }
     .line-wait {
       position: absolute;
       bottom: 12px;
@@ -1597,6 +1608,9 @@
     .line-tool .line-glyph {
       display: block;
     }
+    .line-tool[aria-busy="true"] span {
+      animation: none;
+    }
     .line-mode {
       flex-direction: row;
       gap: 8px;
@@ -1611,7 +1625,7 @@
       width: 440px;
     }
     .line-queue-head {
-      grid-template-columns: max-content minmax(0, 1fr) 220px 400px;
+      grid-template-columns: max-content minmax(0, 1fr) 220px 456px;
     }
   }
 }

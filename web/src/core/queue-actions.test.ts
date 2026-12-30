@@ -307,3 +307,12 @@ test("a mode is disabled until the player is known", () => {
 
   expect(result.current).toMatchObject({ pressed: false, disabled: true });
 });
+
+test("a second press on Shuffle while the first is pending sends nothing", () => {
+  serve([a, b, c]);
+
+  shuffle();
+  shuffle();
+
+  expect(sent.map(({ path }) => path)).toEqual(["queue/shuffle"]);
+});

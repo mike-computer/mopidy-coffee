@@ -263,6 +263,22 @@ describeTemplates("the queue can be changed", (show) => {
     expect(await findAxeViolations(container)).toEqual([]);
   });
 
+  test.each([
+    ["Song removed", ["Remove c"]],
+    ["Queue cleared", ["Clear"]],
+    ["Song moved", ["Move d", "Move d earlier"]],
+    ["Songs shuffled", ["Shuffle"]],
+  ])("an offer says what can be undone: %s", async (said, presses) => {
+    await show();
+    serve(queue);
+    for (const name of presses) press(name);
+
+    await requests[0]!.answer(200);
+
+    expect(screen.getByText(said)).toBeTruthy();
+    expect(button("Undo")).toBeTruthy();
+  });
+
   test("the queue is accessible while a command is pending and offered to be undone", async () => {
     const { container } = await show();
     serve(queue);

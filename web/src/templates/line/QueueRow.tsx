@@ -82,29 +82,32 @@ export const QueueRow = memo(
                 </span>
               </PlayEntry>
             )}
-            <button
-              type="button"
-              className="line-row-text"
-              data-details
-              onClick={() => {
-                openDialog({ kind: "song", entry, streamTitle: null });
-              }}
-            >
-              <MusicText
-                text={entry.title}
-                lines={2}
-                className="line-row-title"
-              />
-              <span className="line-row-by">
-                <Badge uri={entry.uri} />
-                <MusicText text={artistsText(entry)} lines={1} />
-                {entry.lengthMs !== null && (
-                  <span>{formatTime(entry.lengthMs)}</span>
-                )}
-              </span>
-              {/* Its room is kept, so that a pause does not move the list. */}
+            <div className="line-text">
+              <button
+                type="button"
+                className="line-row-text"
+                data-details
+                onClick={() => {
+                  openDialog({ kind: "song", entry, streamTitle: null });
+                }}
+              >
+                <MusicText
+                  text={entry.title}
+                  lines={2}
+                  className="line-row-title"
+                />
+                <span className="line-row-by">
+                  <Badge uri={entry.uri} />
+                  <MusicText text={artistsText(entry)} lines={1} />
+                  {entry.lengthMs !== null && (
+                    <span>{formatTime(entry.lengthMs)}</span>
+                  )}
+                </span>
+              </button>
+              {/* Not in the button: on a wide screen it stands elsewhere. Its
+                  room is kept, so that a pause does not move the list. */}
               {state === "next" && <span className="line-wait">{wait}</span>}
-            </button>
+            </div>
             <RowActions
               entry={entry}
               state={state}

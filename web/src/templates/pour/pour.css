@@ -645,6 +645,10 @@
       &[aria-busy="true"] .pour-icon {
         animation: pour-pulse 0.9s ease-in-out 0.4s infinite;
       }
+      /* "Clear" has no icon: its word does. */
+      &.pour-tool[aria-busy="true"]:not(:has(.pour-icon)) span {
+        animation: pour-pulse 0.9s ease-in-out 0.4s infinite;
+      }
     }
   }
 

@@ -20,7 +20,7 @@ function playing(queue: State["queue"], current = queue[1]!) {
   return snapshot({
     state: state({
       playback: {
-        state: "paused",
+        state: "playing",
         current,
         positionMs: 0,
         streamTitle: null,
@@ -365,3 +365,55 @@ test("line: the dragged card lies over the route", async ({ page }, {
   expect(stations).not.toContain(false);
   await page.mouse.up();
 });
+
+for (const look of looks) {
+  test(`${look}: the dragged card stays in sight`, async ({ page }, {
+    project,
+  }) => {
+    test.skip(!["phone", "desktop"].includes(project.name));
+    const low = project.name === "phone";
+    // The least room: a small phone on its side.
+    if (low) await page.setViewportSize({ width: 568, height: 320 });
+    await open(page, look, songs(30));
+    await grip(page, 8).evaluate((button) => {
+      button.scrollIntoView({ block: "center" });
+    });
+    const from = await centre(grip(page, 8));
+    const { width, height } = page.viewportSize()!;
+    const hand = low ? await finger(page) : null;
+    if (hand) await hand.down(from);
+    else {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+    }
+
+    let at = from;
+    for (const to of [
+      { x: from.x, y: height - 1 },
+      { x: width - 1, y: 1 },
+    ]) {
+      if (hand) await hand.move(at, to);
+      else await page.mouse.move(to.x, to.y, { steps: 10 });
+      at = to;
+      await frames(page);
+      await frames(page);
+
+      // Its upper and its lower edge are drawn, and nothing lies on them.
+      await expect
+        .poll(() =>
+          row(page, 8)
+            .locator("[data-card]")
+            .evaluate((card) => {
+              const box = card.getBoundingClientRect();
+              const x = box.left + box.width / 2;
+              return [box.top + 4, box.bottom - 4].map((y) =>
+                card.contains(document.elementFromPoint(x, y)),
+              );
+            }),
+        )
+        .toEqual([true, true]);
+    }
+    if (hand) await hand.up();
+    else await page.mouse.up();
+  });
+}
