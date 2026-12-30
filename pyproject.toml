@@ -1,17 +1,24 @@
 [project]
 name = "mopidy-coffee"
-description = "Shared jukebox web client for Mopidy"
+description = "Shared jukebox web client for Mopidy: one queue for everyone, from their phones"
 readme = "README.md"
 requires-python = ">= 3.13"
 # The fonts in the built page are under the SIL Open Font License.
 license = "Apache-2.0 AND OFL-1.1"
 license-files = ["LICENSE", "licenses/*.txt"]
 authors = [{ name = "mike-computer" }]
+keywords = ["mopidy", "jukebox", "party", "music", "player", "web-client"]
 classifiers = [
+    "Development Status :: 4 - Beta",
     "Environment :: No Input/Output (Daemon)",
     "Environment :: Web Environment",
     "Intended Audience :: End Users/Desktop",
+    "Natural Language :: English",
     "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Multimedia :: Sound/Audio :: Players",
 ]
 dynamic = ["version"]
@@ -25,6 +32,9 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/mike-computer/mopidy-coffee"
+Source = "https://github.com/mike-computer/mopidy-coffee"
+Issues = "https://github.com/mike-computer/mopidy-coffee/issues"
+Changelog = "https://github.com/mike-computer/mopidy-coffee/blob/main/CHANGELOG.md"
 
 [project.entry-points."mopidy.ext"]
 coffee = "mopidy_coffee:Extension"
