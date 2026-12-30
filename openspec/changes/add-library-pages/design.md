@@ -76,7 +76,7 @@ async def _list(self, uri: str) -> tuple[Ref, ...]:
 | `POST api/browse` | `{"session"}` | A stream like that of a search. Listed are the sources with a `root` that `can("browse")` |
 | `POST api/open` | `{"session", "source", "type": "folder", "uri"}` | The same for one source; `not_supported` if it cannot browse |
 
-- The message of a source has `folders` and `more` beside `tracks`, `artists` and `albums`. Errors are those of `api/open`: 400 `invalid_request`, 403, 413, 415. The limit is 20 s per source.
+- The message of a source has `folders` and `more` beside `tracks`, `artists` and `albums`. Errors are those of `api/open`: 400 `invalid_request`, also for a folder without `uri`, 403, 413, 415. The limit is 20 s per source.
 - The requests of `api/browse` have the kind `"browse"` in their key, `(session, "browse")`. With `"open"`, opening a folder would end the list of the sources that are still answering.
 - `source` in `api/open` may be any scheme of the source: `source_id in s.library.schemes`. A page knows only the address of a song, and `yt:` belongs to the source `youtube`.
 
@@ -138,7 +138,7 @@ Everything else follows from the existing history: one entry per step without a 
 - **`Opened`**: name "Folders", or the folder's name with "Folder"; "Folder with too many songs to add at once" if it has more than 100, or any while `more` is true. Only otherwise, and from 2 songs on, `AddAll` with `folder`, which `useAdd` passes on as `folder: true`. Albums and artists get `<look.Cover size="row">` beside the name.
 - **`Results`**: a third column `search-folders` before songs and others, over the whole width on a desktop. `FolderItem` looks like an artist's row with the icon in place of a drawing, name in 2 lines.
 - **What is not known is not said.** An album's row without artists has no second line and a name of up to 2 lines. A song in a folder without artists and length has no artist line and no sentence about a missing length.
-- **`SearchDialog`** gets `opened`: whether the level is something other than a search. Then the list gets the focus instead of the field, on every device: no keyboard covers the page, and Down goes to its first song. `hasResults` is also true while a search is running, for an artist that is searched for from a phone.
+- **`SearchDialog`** gets `opened`: whether there is a level that is something other than a search. Then the list gets the focus instead of the field, on every device: no keyboard covers the page, and Down goes to its first song. `hasResults` is also true while a search is running, for an artist that is searched for from a phone.
 - **`Look.icons`** gets `folder`, drawn in each look's own line weight. In `core/shortcuts.ts`, `addEnd` "does" becomes "Add to the end, or open an artist, album or folder". No new shortcuts.
 
 | Size | Both looks |
@@ -181,11 +181,11 @@ These existing tests change, because the behaviour does. All others must pass un
 - `layout/search.spec.ts`, "Recent searches are offered on the next visit": the first list of the popup is now "Browse folders".
 - `layout/templates.spec.ts`, "every shortened text is readable in full": look for each artist by itself.
 
-Support: `test/search.ts` and `layout/search.ts` also answer `browse`; `search-lines.ts` gets `folder(name)`, and `answered` takes `folders` and `more`. In Python a `LibraryProvider` with `root_directory`, `browse`, `lookup_many` and a list of its calls. `layout/search.ts` answers only the last request, so wait for the new one before answering.
+Support: `test/search.ts` and `layout/search.ts` name the paths that are streams, and need `browse` too: otherwise it counts as a command; `search-lines.ts` gets `folder(name)`, and `answered` takes `folders` and `more`. In Python a `LibraryProvider` with `root_directory`, `browse`, `lookup_many` and a list of its calls. `layout/search.ts` answers only the last request, so wait for the new one before answering.
 
 ## 7. What was tried, and what was not
 
-With the prototype on the dev Mopidy: all requests of section 2 for local, files and YouTube, also with a channel. With fake backends: the parts of a folder, a search between them, a folder opened while a source is stuck, 101 and 2,500 entries, failure and empty folders. In Chromium with both looks at 360 and 1280 px: album, artist and unknown artist from the queue, back by Esc, button and browser, the focus afterwards, the kept search, a search from an opened album, four levels of folders and back, and a reload in between. The odd names on all nine screens, also tapping and contrast; the only fault was the button of 42 px.
+With the prototype on the dev Mopidy: all requests of section 2 for local, files and YouTube, also with a channel. With fake backends: the parts of a folder, a search between them, a folder opened while a source is stuck, 101 and 2,500 entries, failure and empty folders; in jsdom the keys, "Try again" for the top folders, adding a folder and both kinds of artists. In Chromium with both looks at 360 and 1280 px: album, artist and unknown artist from the queue, back in all four ways, the focus and scroll position afterwards, the kept search, a search from an opened album, four levels of folders and back, and a reload in between. The odd names on all nine screens, also tapping and contrast; the only fault was the button of 42 px.
 
 Not tried: Spotify; a network disk; a real phone, iOS Safari and Firefox; a folder that is too slow; the pages with a screen reader.
 
