@@ -1,6 +1,7 @@
 """The commands of the queue, over HTTP, against a real Core."""
 
 import random
+import time
 from collections.abc import Generator
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ import pytest
 from mopidy.models import Track
 from mopidy.types import DurationMs, TracklistId, Uri
 
+from mopidy_coffee import queue_api
 from mopidy_coffee.frontend import CoffeeFrontend
 
 from .fakes import LIMIT, FakeMopidy, running_mopidy
@@ -31,7 +33,9 @@ def queue(mopidy: FakeMopidy, names: str) -> list[int]:
     """One song of 100 seconds for each letter or word."""
     uris = [f"fake:{name}" for name in names.split()]
     for uri in uris:
-        mopidy.controls.tracks[uri] = Track(uri=Uri(uri), length=DurationMs(100_000))
+        mopidy.controls.tracks[uri] = Track(
+            uri=Uri(uri), name=uri, length=DurationMs(100_000)
+        )
     return mopidy.add(*uris)
 
 
@@ -324,3 +328,182 @@ def test_invalid_modes_are_rejected(
     assert response.status == 400
     assert response.json()["code"] == "invalid_request"
     assert options(mopidy) == [False, False, False, False]
+
+
+def undo(server: Server, name: str) -> None:
+    done(server, "undo", {"undo": name})
+
+
+def test_undo_brings_a_removed_song_back_to_its_place(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    _, _, c, _ = queue(mopidy, "a b c d")
+    mopidy.play()
+    name = step(server, "remove", {"tlid": c})
+    queue(mopidy, "x")
+
+    undo(server, name)
+
+    assert queued(mopidy) == "a b c d x"
+
+
+def test_undo_of_clear_keeps_what_others_have_added(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    _, b, _, _ = queue(mopidy, "a b c d")
+    start(mopidy, b)
+    name = step(server, "clear")
+    x, _ = queue(mopidy, "x y")
+    start(mopidy, x)
+    mopidy.controls.position_ms = 7_000
+
+    undo(server, name)
+
+    assert queued(mopidy) == "a b x c d y"
+    assert playing(mopidy) == ("playing", "x")
+    assert position(mopidy) == 7_000
+
+
+def test_undo_of_clear_fills_every_gap(mopidy: FakeMopidy, server: Server) -> None:
+    _, b, *_ = queue(mopidy, "a b c d e")
+    start(mopidy, b)
+    name = step(server, "clear")
+
+    undo(server, name)
+
+    assert queued(mopidy) == "a b c d e"
+    assert playing(mopidy) == ("playing", "b")
+
+
+def test_a_removed_current_song_comes_back_as_the_next_one(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    _, b, _ = queue(mopidy, "a b c")
+    start(mopidy, b)
+    name = step(server, "remove", {"tlid": b})
+
+    undo(server, name)
+
+    assert queued(mopidy) == "a c b"
+    assert playing(mopidy) == ("playing", "c")
+
+
+def test_undo_starts_the_music_that_removing_had_stopped(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    [a] = queue(mopidy, "a")
+    start(mopidy, a)
+    name = step(server, "remove", {"tlid": a})
+    assert playing(mopidy) == ("stopped", None)
+
+    undo(server, name)
+
+    assert queued(mopidy) == "a"
+    assert playing(mopidy) == ("playing", "a")
+
+
+def test_undo_does_not_start_music_that_was_paused(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    [a] = queue(mopidy, "a")
+    start(mopidy, a)
+    pause(mopidy)
+    name = step(server, "remove", {"tlid": a})
+
+    undo(server, name)
+
+    assert queued(mopidy) == "a"
+    assert playing(mopidy)[0] == "stopped"
+
+
+def test_undo_moves_an_entry_back(mopidy: FakeMopidy, server: Server) -> None:
+    a, _, _, d = queue(mopidy, "a b c d")
+    start(mopidy, a)
+    name = step(server, "move", {"tlid": d, "after": a})
+    assert queued(mopidy) == "a d b c"
+    queue(mopidy, "x")
+
+    undo(server, name)
+
+    assert queued(mopidy) == "a b c d x"
+
+
+def test_undo_of_shuffle_restores_the_order(mopidy: FakeMopidy, server: Server) -> None:
+    ids = queue(mopidy, " ".join(str(number) for number in range(10)))
+    start(mopidy, ids[1])
+    old = queued(mopidy)
+    name = step(server, "shuffle")
+    queue(mopidy, "x")
+    mopidy.controls.position_ms = 7_000
+
+    undo(server, name)
+
+    assert queued(mopidy) == f"{old} x"
+    assert playing(mopidy) == ("playing", "1")
+    assert position(mopidy) == 7_000
+
+
+def test_steps_are_undone_one_after_the_other(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    a, b, _, d = queue(mopidy, "a b c d")
+    start(mopidy, a)
+    moved = step(server, "move", {"tlid": d, "after": a})
+    first = step(server, "remove", {"tlid": d})
+    second = step(server, "remove", {"tlid": b})
+
+    for name in (second, first, moved):
+        undo(server, name)
+
+    assert queued(mopidy) == "a b c d"
+
+
+def test_a_step_is_undone_only_once(mopidy: FakeMopidy, server: Server) -> None:
+    _, b = queue(mopidy, "a b")
+    name = step(server, "remove", {"tlid": b})
+    undo(server, name)
+
+    response = send(server, "undo", {"undo": name})
+
+    assert response.status == 404
+    assert response.json()["code"] == "unknown_undo"
+    assert queued(mopidy) == "a b"
+
+
+def test_a_step_that_newer_ones_have_pushed_out_is_unknown(
+    mopidy: FakeMopidy, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(queue_api, "KEPT_STEPS", 2)
+    a, b, c = queue(mopidy, "a b c")
+    oldest, middle, newest = [
+        step(server, "remove", {"tlid": tlid}) for tlid in (a, b, c)
+    ]
+
+    assert send(server, "undo", {"undo": oldest}).status == 404
+    undo(server, newest)
+    undo(server, middle)
+    assert queued(mopidy) == "b c"
+
+
+@pytest.mark.parametrize("body", [{}, {"undo": 5}, {"undo": ""}])
+def test_an_undo_without_a_name_is_rejected(server: Server, body: Any) -> None:
+    response = send(server, "undo", body)
+
+    assert response.status == 400
+    assert response.json()["code"] == "invalid_request"
+
+
+def test_undo_does_not_ask_a_music_source(mopidy: FakeMopidy, server: Server) -> None:
+    _, b = queue(mopidy, "a b")
+    name = step(server, "remove", {"tlid": b})
+    mopidy.controls.search_gate.close()
+    mopidy.backend.library.search({"any": ["slow"]})
+    mopidy.controls.search_gate.wait_until_reached()
+
+    began = time.monotonic()
+    undo(server, name)
+
+    assert time.monotonic() - began < 1
+    tracks = mopidy.core.tracklist.get_tracks().get(timeout=LIMIT)
+    assert [track.name for track in tracks] == ["fake:a", "fake:b"]
+    mopidy.controls.search_gate.open()

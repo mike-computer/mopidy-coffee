@@ -9,13 +9,14 @@ import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cached_property, partial
+from http import HTTPStatus
 from typing import Any
 
 from mopidy.core import CoreProxy
 from mopidy.models import TlTrack, Track
 from mopidy.types import PlaybackState, TracklistId
 
-from .api import CommandHandler, invalid
+from .api import ApiError, CommandHandler, invalid
 from .bridge import MopidyFuture, in_turn, then
 from .player_api import make_play, other_than, read_int
 
@@ -61,13 +62,15 @@ class Look:
 class Step:
     """What was, not what to do, so that it fits whatever the queue is by then.
 
-    With `removed` it comes from remove or clear, else from a move or a shuffle.
+    With `removed` it comes from remove or clear, with `moved` from a move, with
+    neither from a shuffle.
     """
 
     before: list[TracklistId]
     played: int = 0  # So many entries at the start had been played.
     removed: dict[TracklistId, Track] = field(default_factory=dict)
     stopped: TracklistId | None = None  # Was playing, and nothing came after it.
+    moved: TracklistId | None = None
 
 
 class History:
@@ -87,6 +90,17 @@ class History:
     def kept(self, change: MopidyFuture[Any], step: Step) -> MopidyFuture[StepName]:
         """Keep the step, but only when its change is done."""
         return change.map(lambda _: self.keep(step))
+
+    def get(self, name: str) -> Step | None:
+        return self._steps.get(name)
+
+    def finish(self, name: str, new_ids: dict[TracklistId, TracklistId]) -> None:
+        """Forget an undone step, and name the songs that came back by new ids."""
+        del self._steps[name]
+        for step in self._steps.values():
+            step.before = [new_ids.get(tlid, tlid) for tlid in step.before]
+            if step.moved is not None:
+                step.moved = new_ids.get(step.moved, step.moved)
 
 
 def look(core: CoreProxy) -> MopidyFuture[Look]:
@@ -188,7 +202,7 @@ def move(
         change = shift(core, seen, tlid, after)
         if change is None:
             return None
-        return history.kept(change, Step(seen.ids))
+        return history.kept(change, Step(seen.ids, moved=tlid))
 
     return then(look(core), follow)
 
@@ -199,6 +213,115 @@ def shuffle(core: CoreProxy, history: History) -> MopidyFuture[StepName]:
             return None
         change = core.tracklist.shuffle(seen.after_current, len(seen.entries))
         return history.kept(change, Step(seen.ids))
+
+    return then(look(core), follow)
+
+
+def put_back(
+    core: CoreProxy, seen: Look, step: Step
+) -> MopidyFuture[dict[TracklistId, TracklistId]]:
+    """Add the removed songs again, each behind the nearest earlier one still there."""
+    at = {tlid: index for index, tlid in enumerate(seen.ids)}
+    groups: list[tuple[int, list[TracklistId]]] = []
+    behind = 0
+    for index, tlid in enumerate(step.before):
+        if tlid in at:
+            behind = at[tlid] + 1
+        elif tlid in step.removed:
+            # One that was still to come comes after the song that plays now.
+            place = behind if index < step.played else max(behind, seen.waiting)
+            if groups and groups[-1][0] == place:
+                groups[-1][1].append(tlid)
+            else:
+                groups.append((place, [tlid]))
+    # From the back, so that no place changes; of two at one place, the later first.
+    groups.reverse()
+    groups.sort(key=lambda group: group[0], reverse=True)
+
+    # `tracks` is deprecated, but `uris` would ask the source, inside core.
+    adds = [
+        partial(
+            core.tracklist.add,
+            tracks=[step.removed[tlid] for tlid in group],
+            at_position=place,
+        )
+        for place, group in groups
+    ]
+    return in_turn(adds).map(
+        lambda added: {
+            old: new.tlid
+            for (_, group), entries in zip(groups, added, strict=True)
+            for old, new in zip(group, entries, strict=True)
+        }
+    )
+
+
+def move_back(
+    core: CoreProxy, seen: Look, step: Step, moved: TracklistId
+) -> MopidyFuture[None] | None:
+    earlier = step.before[: step.before.index(moved)]
+    after = next((tlid for tlid in reversed(earlier) if tlid in seen.ids), None)
+    return shift(core, seen, moved, after)
+
+
+def unshuffle(
+    core: CoreProxy, seen: Look, step: Step
+) -> MopidyFuture[dict[TracklistId, TracklistId]] | None:
+    """Add the songs to come again in their old order, then remove them.
+
+    Moving them back one by one would send an event for each. Add before remove:
+    if the second call fails, songs are double but not lost.
+    """
+    old = seen.entries[seen.after_current :]
+    rank = {tlid: index for index, tlid in enumerate(step.before)}
+    known = iter(sorted((e for e in old if e.tlid in rank), key=lambda e: rank[e.tlid]))
+    # Songs that others have added keep their places.
+    new = [next(known) if entry.tlid in rank else entry for entry in old]
+    if new == old:
+        return None
+    tracklist = core.tracklist
+    adding = tracklist.add(
+        tracks=[entry.track for entry in new], at_position=len(seen.entries)
+    )
+
+    def drop_old(added: list[TlTrack]) -> MopidyFuture[dict[TracklistId, TracklistId]]:
+        new_ids = {was.tlid: now.tlid for was, now in zip(new, added, strict=True)}
+        return tracklist.remove({"tlid": [entry.tlid for entry in old]}).map(
+            lambda _: new_ids
+        )
+
+    return then(adding, drop_old)
+
+
+def undo(core: CoreProxy, history: History, name: str) -> MopidyFuture[bool]:
+    """Undo a step. The result is whether there was one of this name."""
+
+    def follow(seen: Look) -> MopidyFuture[bool] | bool:
+        step = history.get(name)
+        if step is None:
+            return False
+
+        def finish(new_ids: dict[TracklistId, TracklistId] | None = None) -> bool:
+            history.finish(name, new_ids or {})
+            return True
+
+        if step.removed:
+
+            def restart(
+                new_ids: dict[TracklistId, TracklistId],
+            ) -> MopidyFuture[bool] | bool:
+                finish(new_ids)
+                if step.stopped is None or seen.current is not None:
+                    return True
+                playing = core.playback.play(tlid=new_ids[step.stopped])
+                return playing.map(lambda _: True)
+
+            return then(put_back(core, seen, step), restart)
+        if step.moved is not None:
+            moving = move_back(core, seen, step, step.moved)
+            return finish() if moving is None else moving.map(lambda _: finish())
+        adding = unshuffle(core, seen, step)
+        return finish() if adding is None else adding.map(finish)
 
     return then(look(core), follow)
 
@@ -270,6 +393,20 @@ class ShuffleHandler(StepHandler):
     async def post(self) -> None:
         self.read_body()
         await self.run_step(lambda core: shuffle(core, self._history))
+
+
+class UndoHandler(StepHandler):
+    async def post(self) -> None:
+        name = self.read_body().get("undo")
+        if not isinstance(name, str) or not name:
+            raise invalid("undo must be the name of a step.")
+        if not await self.run_command(lambda core: undo(core, self._history, name)):
+            raise ApiError(
+                HTTPStatus.NOT_FOUND,
+                "unknown_undo",
+                "There is no step of this name to undo.",
+            )
+        self.set_status(204)
 
 
 class OptionsHandler(CommandHandler):

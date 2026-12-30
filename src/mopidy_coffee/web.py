@@ -37,6 +37,7 @@ from .queue_api import (
     QueuePlayHandler,
     RemoveHandler,
     ShuffleHandler,
+    UndoHandler,
 )
 from .search_api import OpenHandler, SearchHandler
 from .sources import Sources
@@ -147,6 +148,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
         (absolute_rule(queue + "move"), MoveHandler, steps),
         (absolute_rule(queue + "clear"), ClearHandler, steps),
         (absolute_rule(queue + "shuffle"), ShuffleHandler, steps),
+        (absolute_rule(queue + "undo"), UndoHandler, steps),
         (absolute_rule(base + "/api/options"), OptionsHandler, commands),
     ]
     if path == "/coffee":
