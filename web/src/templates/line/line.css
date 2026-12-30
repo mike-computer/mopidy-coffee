@@ -727,6 +727,11 @@
     }
   }
 
+  /* Picked with the keys. Inside the row: all outside of it is cut off. */
+  .line-row:focus-visible {
+    outline-offset: -3px;
+  }
+
   .line-row-in {
     --station: 50%;
     /* Or the card's margin would move the whole row, and break the line. */

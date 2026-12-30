@@ -22,6 +22,14 @@ It has two looks, and each user picks one on their own device while everyone sha
 - **Pour** (the default): marbled ink that takes its colours from the cover and drifts while music plays, with the queue on a sheet, or always open on a large screen.
 - **Line**: transit signage, with the queue as a metro line in the colours of the sources and the songs as its stations.
 
+At a computer, the keyboard works too:
+
+- Space plays or pauses, Left and Right seek 5 seconds, `-` and `+` change the volume
+- `/` opens the search, Down and Up move through the results, Enter adds, Shift+Enter plays next, Ctrl or Cmd+Enter plays now
+- in the queue, Down and Up move, Enter plays, Delete removes, and Alt or Option with Up and Down moves a song
+
+Press `?`, or choose "Keyboard shortcuts" under "Change look", for the whole list. The same sheet turns the signs and digits off on a device, for speech input or a screen reader.
+
 Everyone who can open the page has full control. There are no accounts, so run it only on a network you trust.
 
 ## Configuration

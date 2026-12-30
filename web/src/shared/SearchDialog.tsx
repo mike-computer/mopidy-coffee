@@ -14,6 +14,8 @@ import { backInSearch, closeSearch, searchDepth } from "../core/search-page";
 
 /** Where each level was scrolled to; level IDs are never used again. */
 const positions = new Map<number, number>();
+/** Which row of each level had the focus last, by its place in the list. */
+const picks = new Map<number, number>();
 
 export function SearchDialog({
   levelId,
@@ -71,9 +73,13 @@ export function SearchDialog({
   }, [levelId, depth, list]);
 
   useLayoutEffect(() => {
-    // The control that was pressed may be gone with its level.
-    if (document.activeElement === document.body) {
-      list.current?.focus({ preventScroll: true });
+    // The control that was pressed may be gone with its level. The list stays
+    // for every level, and may still have the focus from the one before.
+    const active = document.activeElement;
+    if (active === document.body || active === list.current) {
+      const rows = list.current?.querySelectorAll<HTMLElement>("[data-pick]");
+      const row = rows?.[picks.get(levelId) ?? -1];
+      (row ?? list.current)?.focus({ preventScroll: true });
     }
   }, [levelId, list]);
 
@@ -106,6 +112,13 @@ export function SearchDialog({
         if (event.target === event.currentTarget && pressedBeside.current) {
           closeSearch();
         }
+      }}
+      // A row, or a button inside one that was clicked.
+      onFocus={({ target }) => {
+        const row = target.closest("[data-pick]");
+        if (!row) return;
+        const rows = list.current!.querySelectorAll("[data-pick]");
+        picks.set(levelId, [...rows].indexOf(row));
       }}
       onScrollCapture={(event) => {
         if (event.target === list.current) {

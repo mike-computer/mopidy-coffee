@@ -21,6 +21,7 @@ import {
   useVolume,
 } from "../core/player";
 import { spokenTime } from "../core/position";
+import { useTooltip } from "../core/shortcuts";
 
 export function ControlButton({
   label,
@@ -169,11 +170,13 @@ const seek = (seconds: number) => {
 export function SeekSlider({ className }: { className?: string }) {
   const { position, lengthMs, canSeek } = useProgress();
   const max = Math.floor((lengthMs ?? 0) / 1000);
+  const tooltip = useTooltip();
   const value = Math.min(Math.floor((position ?? 0) / 1000), max);
   return (
     <Slider
       className={className}
       aria-label="Song position"
+      title={tooltip("seek", "Song position")}
       aria-valuetext={
         lengthMs === null
           ? "No length"
@@ -198,6 +201,7 @@ const releaseVolume = (value: number) => {
 
 export function VolumeSlider({ className }: { className?: string }) {
   const { volume, muted } = useVolume();
+  const tooltip = useTooltip();
   let text = "Not available";
   if (volume !== null)
     text = muted ? `${String(volume)}, muted` : String(volume);
@@ -205,6 +209,7 @@ export function VolumeSlider({ className }: { className?: string }) {
     <Slider
       className={className}
       aria-label="Volume"
+      title={tooltip("volume", "Volume")}
       aria-valuetext={text}
       data-muted={muted || undefined}
       disabled={volume === null}
