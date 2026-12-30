@@ -159,12 +159,6 @@ test("the details stay open when the track changes", () => {
   expect(fields()[0]).toBe(`Title: ${long}`);
 });
 
-test("the search popup is not one of these dialogs", () => {
-  const { container } = open({ kind: "search" });
-
-  expect(container.innerHTML).toBe("");
-});
-
 test("a dialog that the browser closes is forgotten", async () => {
   open({ kind: "templates" });
   const dialog = screen.getByRole<HTMLDialogElement>("dialog");

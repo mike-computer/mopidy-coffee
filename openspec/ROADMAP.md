@@ -37,7 +37,7 @@ Each change delivers the shared logic once and its UI in both Pour and Line.
 | `add-player-controls` | Now playing with artwork and progress; play, pause, next, previous, seek. Volume and mute, in sync across clients | merged |
 | `add-queue` | View the queue; play an entry, remove, reorder, clear, shuffle; repeat, random, single and consume modes. Undo after removing, clearing, moving or shuffling. Waiting time per upcoming song ("in 7 min"), hidden when it cannot be known (random on, unknown length) | merged |
 | `add-search-engine` | Server side of search, see "Search" below. Needs only `add-app-foundation`, so it can run alongside `add-templates` | merged |
-| `add-search-ui` | Shared search session in the frontend core and the search popup in Pour and Line, see "Search" below. After `add-search-engine` and `add-templates` | todo |
+| `add-search-ui` | Shared search session in the frontend core and the search popup in Pour and Line, see "Search" below. After `add-search-engine` and `add-templates` | merged |
 | `add-keyboard-shortcuts` | See "Keyboard shortcuts" below. After the other Wave 2 changes | todo |
 
 ### Search
@@ -58,7 +58,6 @@ Search is the feature users touch most and the main reason for replacing mopidy-
 - Search runs only on submit (Enter, the search button, or choosing a recent search), never while typing. Late results of an old query never appear.
 - Results open in a modal popup above the current screen, so the layout underneath never moves or reflows. It fills the screen on a phone and is a large dialog on desktop, with its own scrolling.
 - The popup holds the search field too, so a new search does not need closing it. Esc, the close button or the phone's back button closes it and returns focus to where it was. Reopening shows the last results.
-- Playback and volume shortcuts keep working while it is open.
 - Results already on screen do not jump while other sources are still arriving.
 - Filter by type (all, tracks, artists, albums) and by source without searching again.
 - Track actions: play now, play next, add to end. Add several songs in a row without losing the place. Songs already in the queue are marked, live.
@@ -76,6 +75,7 @@ One shortcut registry in the shared core, identical in every template; templates
 - Global: play/pause, next, previous, seek, volume, mute, open search, open queue, shuffle, repeat, undo, close or go back, and `?` for a help sheet listing them all.
 - In search: move through results, add to end, play next, play now, switch type filter, all without the mouse.
 - In the queue: move through entries, play, remove, reorder.
+- Playback and volume shortcuts keep working while the search popup is open. It is a modal dialog with key handling of its own.
 - Never fire while typing in a field or on a focused control that uses the same key, and never override browser or screen-reader shortcuts.
 - Single-letter shortcuts can be turned off (WCAG 2.1.4). Button tooltips show the shortcut on devices with a keyboard.
 
@@ -116,6 +116,8 @@ Rare cases left out on purpose. They end in the generic message or in Mopidy's o
 - Queue: a change in the last seconds of a song, when Mopidy has already chosen the next one. Seeking to the current position made it choose again.
 - Queue: undoing the removal of the playing song starts it from the beginning; a command that timed out but still happened has no undo; two people who remove neighbouring songs and undo in the same order get them back in swapped places.
 - Queue: undo when the queue has become full; another client that changes the queue between our read and write; a dragged song that starts to play; redo.
+- Search: highlighting the matching letters; removing one recent search; the browser's forward button after a new search; a reload with an album open needs one more Esc; a double click on "Try again" also presses "Stop"; a retry that fails without rows drops the earlier ones.
+- Adding: a queue that is full or that ends while a song is added; "play next" while a slow song has not started yet, in single mode, or right after the next song was moved in the last seconds; asking before a playlist of hundreds of songs is added.
 - Sliders: lifting a second finger ends the drag early.
 
 ## Not planned

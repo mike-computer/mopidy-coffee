@@ -4,15 +4,18 @@ import { type CommandState, store, useAppState } from "./store";
 /**
  * Send a command and track it under a name chosen by its control.
  *
- * Only the latest command of a name counts. Never rejects.
+ * Only the latest command of a name counts. It is sent only when `turn` has
+ * settled, and is pending until then. Never rejects.
  */
 export async function sendCommand(
   name: string,
   path: string,
   body: Record<string, unknown> = {},
+  turn?: Promise<unknown>,
 ): Promise<Answer> {
   const pending: CommandState = { status: "pending" };
   setCommand(name, pending);
+  if (turn) await turn;
   const answer = await postCommand(path, body);
   const { result } = answer;
   if (store.getState().commands[name] === pending) {
@@ -29,8 +32,9 @@ export async function runCommand(
   name: string,
   path: string,
   body?: Record<string, unknown>,
+  turn?: Promise<unknown>,
 ): Promise<boolean> {
-  return (await sendCommand(name, path, body)).result === "done";
+  return (await sendCommand(name, path, body, turn)).result === "done";
 }
 
 /** Forget a failure. A pending command stays. */

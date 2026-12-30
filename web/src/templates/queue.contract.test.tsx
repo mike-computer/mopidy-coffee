@@ -307,17 +307,23 @@ describeTemplates("the connection status is always visible", (show) => {
   });
 });
 
+/*
+ * Which entries change does not depend on the length, and a slow machine needs
+ * seconds for 1,000 rows in jsdom. Those are checked in `web/layout`.
+ */
+const LONG = 200;
+
 describeTemplates("long queues stay fast", (show) => {
   test("a new track updates only the entries that changed", async () => {
     const { container } = await show();
-    const queue = songs(1000);
-    live(queue, queue[500]!);
+    const queue = songs(LONG);
+    live(queue, queue[100]!);
 
     const changed = await changedEntries(container, () => {
-      live(queue, queue[501]!);
+      live(queue, queue[101]!);
     });
 
-    expect([...changed].sort()).toEqual(["501", "502"]);
+    expect([...changed].sort()).toEqual(["101", "102"]);
   });
 
   test("the passing time does not touch the queue", async () => {
@@ -325,7 +331,7 @@ describeTemplates("long queues stay fast", (show) => {
       toFake: ["setInterval", "clearInterval", "performance"],
     });
     const { container } = await show();
-    const queue = songs(1000);
+    const queue = songs(LONG);
     live(queue, queue[0]!, { playing: true });
 
     const changed = await changedEntries(container, () => {
@@ -334,12 +340,12 @@ describeTemplates("long queues stay fast", (show) => {
       });
     });
 
-    // Only there: a search of the whole page reads all 1,000 rows.
+    // Only there: a search of the whole page reads every row.
     const progress = container.querySelector<HTMLElement>(
       '[data-slot="progress"]',
     )!;
     expect(within(progress).getByText("0:05")).toBeTruthy();
-    expect(rows(container)).toHaveLength(1000);
+    expect(rows(container)).toHaveLength(LONG);
     expect([...changed].filter((tlid) => tlid !== "1")).toEqual([]);
   });
 

@@ -1,0 +1,116 @@
+"""`<path>/api/queue/add`: put a song, album, playlist or link into the queue.
+
+A source is asked first, in its own lane. Core only gets the finished songs, so
+it never waits for a lookup.
+"""
+
+import asyncio
+import logging
+from collections.abc import Iterable, Sequence
+from http import HTTPStatus
+from typing import Any, Literal
+
+from mopidy.core import CoreProxy
+from mopidy.models import TlTrack, Track
+
+from .api import ApiError, CommandHandler, invalid, not_done
+from .bridge import MopidyFuture, switched, then
+from .hub import StateHub
+from .links import to_uri
+from .results import Answer, make_rows
+from .search import Question, can_open_uri
+from .search_api import read_text
+from .sources import Source, Sources, find_owner
+
+logger = logging.getLogger(__name__)
+
+COMMAND_LIMIT = 15.0  # For everything, below the browser's 20 s.
+LOOKUP_LIMIT = 10.0
+
+type Place = Literal["now", "next", "end"]
+
+
+def add(
+    core: CoreProxy, tracks: Sequence[Track], place: Place, *, ending: bool
+) -> MopidyFuture[Any]:
+    tracklist = core.tracklist
+    if place == "end":
+        return tracklist.add(tracks)
+
+    def insert(seen: Iterable[Any]) -> MopidyFuture[Any]:
+        current, playing = seen  # The current song's index, and its ID.
+        # Without a current song, the first of the queue is the next one.
+        position = 0 if current is None else current + 1
+        if place == "next" and current is not None and ending:
+            position += 1  # Mopidy has already chosen the song after this one.
+        added = tracklist.add(tracks, at_position=position)
+        if place == "next":
+            return added
+
+        def start(new: list[TlTrack]) -> MopidyFuture[None]:
+            # Or the next command would still act on the song that was left.
+            return switched(core, core.playback.play(tlid=new[0].tlid), playing)
+
+        return then(added, start)
+
+    # Without arguments, `index` is that of the current song.
+    return then(tracklist.index().join(core.playback.get_current_tlid()), insert)
+
+
+async def find_tracks(source: Source, uri: str) -> Sequence[Track]:
+    known = source.find_track(uri)
+    if known:
+        return [known]
+    if not can_open_uri(source, uri):
+        return []
+    question = Question(source)
+    try:
+        async with asyncio.timeout(LOOKUP_LIMIT) as limit:
+            await question.open_uri(uri)
+    except Exception as error:
+        if limit.expired():
+            raise ApiError(
+                HTTPStatus.GATEWAY_TIMEOUT,
+                "mopidy_timeout",
+                f"{source.name} did not answer in time. Nothing was added.",
+                sent=False,
+            ) from None
+        logger.warning(
+            "Mopidy Coffee: %s could not look up a song: %r", source.name, error
+        )
+        raise not_done() from error
+    return await asyncio.to_thread(listed_tracks, question.found)
+
+
+def listed_tracks(found: Answer) -> list[Track]:
+    """The songs that the opened album shows: duplicates are listed once."""
+    tracks = {track.uri: track for track in found.tracks}
+    return [tracks[row["uri"]] for row in make_rows(found)["tracks"]]
+
+
+class AddHandler(CommandHandler):
+    def initialize(self, *, sources: Sources, hub: StateHub, **options: Any) -> None:  # ty: ignore[incompatible-method-override]
+        super().initialize(**options)
+        self._sources, self._hub = sources, hub
+
+    async def post(self) -> None:
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        body = self.read_body()
+        text = read_text(body, "uri").strip()
+        place = body.get("at")
+        if not text or place not in ("now", "next", "end"):
+            raise invalid('uri must be a text, and at "now", "next" or "end".')
+        # A pasted link, translated as in a search. "" is one that nobody opens.
+        uri = to_uri(text)
+        uri = text if uri is None else uri
+        source = find_owner(await self._sources.ready(), uri)
+        tracks = await find_tracks(source, uri) if source else []
+        if not tracks:
+            raise ApiError(HTTPStatus.NOT_FOUND, "not_found", "There is no such song.")
+        ending = self._hub.is_ending()
+        left = COMMAND_LIMIT - (loop.time() - started)
+        await self.run_command(
+            lambda core: add(core, tracks, place, ending=ending), left
+        )
+        self.set_status(204)

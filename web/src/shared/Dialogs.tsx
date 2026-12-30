@@ -35,8 +35,6 @@ export function Dialogs() {
           <SongDetails entry={dialog.entry} streamTitle={dialog.streamTitle} />
         </Modal>
       );
-    // The search popup is each template's own.
-    case "search":
     case undefined:
       return null;
   }

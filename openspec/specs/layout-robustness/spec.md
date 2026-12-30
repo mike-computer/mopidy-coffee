@@ -55,12 +55,17 @@ On touch screens every control SHALL be at least 44 by 44 px, inside the page or
 - **THEN** no focused control is hidden behind a fixed part
 
 ### Requirement: Shortening is deliberate
-Text that does not fit SHALL be shortened with an ellipsis at its reading end, also in right-to-left scripts. It SHALL NOT be cut off in any other way: no accent is cut, and nothing of a hidden line shows. Each shortened text SHALL be readable in full in the song details, which SHALL NOT shorten anything.
+Text that does not fit SHALL be shortened with an ellipsis at its reading end, also in right-to-left scripts. It SHALL NOT be cut off in any other way: no accent is cut, and nothing of a hidden line shows. Each shortened text of the player and the queue SHALL be readable in full in the song details, and each one of a search result in its unfolded row or in the opened artist or album. None of these SHALL shorten anything.
 
 #### Scenario: Every shortened text is readable in full
 - **WHEN** each odd track is current or queued
 - **THEN** each text that is shortened has the full text in the song details
 - **AND** in the song details nothing is shortened
+
+#### Scenario: Every shortened text of a search result is readable in full
+- **WHEN** each odd track is a search result, also as the name of an artist and of an album
+- **THEN** each text that a song's row shortens is there in full after the row is unfolded
+- **AND** the name that an artist's or album's row shortens is there in full after it is opened
 
 #### Scenario: Accents are neither cut nor left over
 - **WHEN** titles in Vietnamese capitals with stacked accents are shown at every text size, whole and shortened

@@ -14,7 +14,7 @@ export function MusicText({
 }: {
   text: string;
   /** Without it, nothing is shortened. */
-  lines?: 1 | 2 | 3;
+  lines?: 1 | 2 | 3 | undefined;
   /** The size was chosen so that the text fits: more room, tighter lines. */
   fit?: boolean;
   className?: string;

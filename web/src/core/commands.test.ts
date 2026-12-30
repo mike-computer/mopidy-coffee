@@ -157,3 +157,20 @@ test("a failed command is pending when it is sent again", async () => {
   await again;
   expect(command()).toBeUndefined();
 });
+
+test("a command that waits for its turn is pending and not sent", async () => {
+  answer(204);
+  let turnCame = () => {};
+  const turn = new Promise<void>((resolve) => {
+    turnCame = resolve;
+  });
+
+  const done = runCommand("add", "queue/add", {}, turn);
+  await Promise.resolve();
+
+  expect(command("add")).toEqual({ status: "pending" });
+  expect(fetchMock).not.toHaveBeenCalled();
+  turnCame();
+  expect(await done).toBe(true);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});

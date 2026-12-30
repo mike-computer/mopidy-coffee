@@ -5,8 +5,7 @@ import type { Entry } from "./store";
 
 export type Dialog =
   | { kind: "templates" }
-  | { kind: "song"; entry: Entry; streamTitle: string | null }
-  | { kind: "search" };
+  | { kind: "song"; entry: Entry; streamTitle: string | null };
 
 const dialogStore = createStore<{ dialog: Dialog | null }>(() => ({
   dialog: null,

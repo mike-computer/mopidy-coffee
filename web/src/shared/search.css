@@ -1,0 +1,571 @@
+/*
+ * The shape of the search popup, design.md section 6. Surfaces, colours and
+ * the looks' own rows are in their style sheets, under their class.
+ */
+@layer components {
+  /* A phone: the whole screen. */
+  .search-popup {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0
+      env(safe-area-inset-left);
+    border: 0;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    /* It is in the top layer, but the contrast check does not know that. */
+    z-index: 10;
+    font: 500 16px/1.35 var(--font-body);
+
+    /* Only when open, or the closed dialog shows. */
+    &[open] {
+      display: flex;
+      flex-direction: column;
+    }
+    &::backdrop {
+      background: rgb(0 0 0 / 0.6);
+    }
+  }
+
+  .search-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 6px 8px 12px;
+  }
+
+  .search-field {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    height: 52px;
+    padding: 0 4px 0 16px;
+
+    & input {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-size: 18px;
+      outline: none;
+      text-overflow: ellipsis;
+
+      /* The field around it shows the focus. */
+      &:focus-visible {
+        outline: none;
+      }
+    }
+  }
+
+  .search-tap {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .search-close {
+    width: 48px;
+    height: 48px;
+  }
+
+  /* Always as high, so that a change of state moves nothing. */
+  .search-note {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    padding: 0 8px 0 20px;
+    /* Without one, headless Chromium left the player's pixels in this row. */
+    background: inherit;
+    font-size: 14px;
+
+    & > p {
+      flex: 1;
+      min-width: 0;
+      color: var(--muted);
+    }
+  }
+
+  .search-action {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+    font-size: 15px;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+
+  .search-filters {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px 12px 0;
+  }
+
+  .search-kinds {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .search-sources {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 6px;
+  }
+
+  .search-filter {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 44px;
+    padding: 2px 6px;
+    background: var(--wash);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+    cursor: pointer;
+
+    & > span {
+      max-width: 100%;
+    }
+    &[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--on-accent);
+    }
+  }
+
+  .search-source {
+    min-height: 48px;
+  }
+
+  .search-state {
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .search-list {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    /* So that the last row can be scrolled above the message. */
+    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+    overflow: hidden auto;
+    overflow-anchor: none;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+
+    /* It is focused by the page itself, after a search. */
+    &:focus {
+      outline: none;
+    }
+  }
+
+  .search-empty {
+    padding: 16px 20px;
+    font-size: 17px;
+  }
+
+  /*
+   * No message under this one needs room, and a low screen would show it
+   * scrolled half away.
+   */
+  .search-list:has(.search-empty) {
+    padding-bottom: 0;
+  }
+
+  .search-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    padding: 0 8px 0 20px;
+    font-size: 15px;
+    font-weight: 700;
+
+    & > span {
+      min-width: 0;
+    }
+  }
+
+  .search-recent li > button {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 20px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  /*
+   * Rows have a height that is known, so that the browser lays out only those
+   * near the visible part.
+   */
+  .search-song {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+    height: 68px;
+    padding: 0 8px 0 20px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 68px;
+  }
+
+  .search-item {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 68px;
+  }
+
+  .search-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    text-align: left;
+  }
+
+  /* Or a long text makes its column as wide as itself. */
+  .search-text > span,
+  .search-by > span {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .search-title {
+    font-weight: 700;
+  }
+
+  .search-by {
+    display: flex;
+    align-items: center;
+    column-gap: 6px;
+    min-width: 0;
+    color: var(--muted);
+    font-size: 14px;
+    white-space: nowrap;
+
+    & > span[dir] {
+      min-width: 0;
+    }
+  }
+
+  .search-facts {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    line-height: 18px;
+  }
+
+  .search-length {
+    line-height: inherit;
+  }
+
+  .search-queued {
+    color: var(--on-surface);
+    font-weight: 700;
+  }
+
+  /* A narrow screen has no room for both. */
+  @media (max-width: 559px) {
+    .search-facts[data-queued] .search-length {
+      display: none;
+    }
+  }
+
+  .search-song > .search-text {
+    align-self: stretch;
+    cursor: pointer;
+
+    /* Inside the row: all outside of it is cut off. */
+    &:focus-visible {
+      outline-offset: -3px;
+    }
+  }
+
+  /* Unfolded, a row is as high as all that it says. */
+  .search-song[data-open] {
+    row-gap: 8px;
+    height: auto;
+    padding-block: 10px;
+    content-visibility: visible;
+
+    & .search-by {
+      flex-wrap: wrap;
+      white-space: normal;
+    }
+  }
+
+  .search-details {
+    grid-column: 1 / -1;
+    font-size: 14px;
+    line-height: 1.4;
+
+    & dt {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    & dd {
+      margin-bottom: 4px;
+    }
+  }
+
+  .search-acts {
+    display: flex;
+    gap: 4px;
+  }
+
+  .search-add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 44px;
+    min-height: 44px;
+    white-space: nowrap;
+    cursor: pointer;
+
+    & > svg {
+      flex: none;
+    }
+
+    &[aria-disabled="true"] {
+      opacity: 0.45;
+      cursor: default;
+    }
+    /* Late, so that a quick answer shows nothing. */
+    @media (prefers-reduced-motion: no-preference) {
+      &[aria-busy="true"] svg {
+        animation: search-pulse 0.9s ease-in-out 0.4s infinite;
+      }
+    }
+  }
+
+  .search-more {
+    margin-left: 12px;
+  }
+
+  .search-item {
+    & > button {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      min-height: 68px;
+      padding: 0 20px;
+      cursor: pointer;
+
+      &:focus-visible {
+        outline-offset: -3px;
+      }
+    }
+  }
+
+  .search-opened {
+    padding: 0 20px 12px;
+
+    & .search-acts {
+      margin-top: 10px;
+
+      /* By its words, or "Add to end" does not fit a third of a phone. */
+      & > .search-add {
+        flex: 1 1 auto;
+        max-width: 220px;
+        gap: 4px;
+        padding-inline: 8px;
+        font-size: 14px;
+      }
+    }
+  }
+
+  .search-back {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin-left: -4px;
+    padding: 0 4px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .search-name {
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1.25;
+  }
+
+  .search-kind {
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .search-songs,
+  .search-others {
+    min-width: 0;
+  }
+
+  .search-waiting {
+    & > i {
+      display: block;
+      position: relative;
+      height: 68px;
+
+      &::before {
+        position: absolute;
+        top: 10px;
+        left: 20px;
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: var(--wash);
+        content: "";
+      }
+      &::after {
+        position: absolute;
+        top: 20px;
+        left: 80px;
+        width: min(240px, 50%);
+        height: 28px;
+        background:
+          linear-gradient(var(--wash) 0 0) 0 0 / 100% 12px no-repeat,
+          linear-gradient(var(--wash) 0 0) 0 100% / 60% 10px no-repeat;
+        content: "";
+      }
+    }
+  }
+
+  /* The plate of the page is inert behind the popup, so it has its own. */
+  .search-notice {
+    display: grid;
+    position: absolute;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 12px;
+    height: 48px;
+    pointer-events: none;
+  }
+
+  /* A phone has no room for a word beside its icon. */
+  @media (max-width: 559px) {
+    .search-opened .search-acts > .search-add {
+      flex: 1 1 0;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      min-height: 52px;
+    }
+  }
+
+  /* The narrowest screens, or "Add to end" has no room around it. */
+  @media (max-width: 359px) {
+    .search-opened .search-add .search-word,
+    .pour-find .search-song[data-open] .search-word {
+      font-size: 13px;
+    }
+  }
+
+  /*
+   * A low screen: the filters in one row that scrolls sideways, and less
+   * around them, so that two whole rows of songs can be seen.
+   */
+  @media (max-height: 420px) {
+    .search-head {
+      padding-block: 4px;
+    }
+
+    .search-filters {
+      flex-direction: row;
+      gap: 24px;
+      padding-block: 4px;
+      overflow: auto hidden;
+      overscroll-behavior: contain;
+      scrollbar-width: none;
+    }
+
+    .search-kinds,
+    .search-sources {
+      display: flex;
+      flex: none;
+    }
+
+    .search-popup .search-filters > div > .search-filter {
+      /* Of one width, or a filter moves when another's words change. */
+      flex: none;
+      width: 104px;
+      height: 44px;
+      min-height: 44px;
+      padding: 0 8px;
+    }
+
+    .search-popup .search-kinds > .search-filter {
+      width: 72px;
+    }
+
+    .search-note {
+      height: 44px;
+    }
+  }
+
+  @media (min-width: 900px) and (min-height: 560px) {
+    .search-popup {
+      width: min(1080px, 100vw - 64px);
+      height: min(820px, 100dvh - 64px);
+      margin: auto;
+      border-radius: 24px;
+    }
+    .search-head {
+      padding: 16px 16px 8px 20px;
+    }
+    .search-filters {
+      flex-direction: row;
+      /* Or two chosen filters look like two choices of one group. */
+      gap: 24px;
+      padding-inline: 20px;
+    }
+    .search-kinds {
+      flex: none;
+      grid-template-columns: repeat(4, 84px);
+    }
+    .search-sources {
+      flex: 1;
+    }
+    /* Songs left, artists and albums right. */
+    .search-block {
+      display: grid;
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      align-items: start;
+
+      & > :only-child {
+        grid-column: 1 / -1;
+      }
+    }
+  }
+}
+
+@keyframes search-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}

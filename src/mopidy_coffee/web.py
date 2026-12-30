@@ -14,6 +14,7 @@ from tornado.web import (
     StaticFileHandler,
 )
 
+from .add_api import AddHandler
 from .api import EventsHandler, VersionHandler
 from .bridge import ActorLane
 from .frontend import CoffeeFrontend
@@ -136,6 +137,11 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
             search,
         ),
         (absolute_rule(base + r"/api/open"), OpenHandler, search),
+        (
+            absolute_rule(base + r"/api/queue/add"),
+            AddHandler,
+            {"sources": sources, "hub": hub, **commands},
+        ),
         (absolute_rule(player + "play"), PlayHandler, commands),
         (absolute_rule(player + "pause"), PauseHandler, commands),
         (absolute_rule(player + "next"), LeaveHandler, {"go": go_next, **leave}),
