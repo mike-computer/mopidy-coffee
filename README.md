@@ -1,8 +1,58 @@
 # mopidy-coffee
 
-A shared jukebox web client for [Mopidy](https://mopidy.com) 4: several people control one queue from their phones.
+A shared jukebox for [Mopidy](https://mopidy.com) 4: a web client that several people use at once from their phones.
 
-> Early development. You can control playback, volume and the queue, search your sources and add music; see the [roadmap](https://github.com/mike-computer/mopidy-coffee/blob/main/openspec/ROADMAP.md).
+- **Everyone controls one queue.** No accounts, no host, no turns.
+- **Fast search that never blocks others.** Results arrive source by source, and a slow source holds up neither playback nor anybody else.
+- **No voting.** Skip is a button.
+
+![The Pour look on a computer: the cover's colours as marbled ink, the player below and the queue at the side](https://raw.githubusercontent.com/mike-computer/mopidy-coffee/main/docs/images/pour-desktop.webp)
+
+![Four phone screens: the player and the search results in Pour, the queue and the search results in Line](https://raw.githubusercontent.com/mike-computer/mopidy-coffee/main/docs/images/phones.webp)
+
+## Installation
+
+You need Mopidy 4 with Python 3.13 or newer; `mopidy --version` tells the version. Install the extension into the same Python environment as Mopidy. That depends on how you [installed Mopidy](https://docs.mopidy.com/latest/installation/):
+
+- **Debian, Ubuntu or Raspberry Pi OS**, with Mopidy from [apt.mopidy.com](https://apt.mopidy.com/):
+
+  ```bash
+  sudo apt install python3-pip
+  sudo python3 -m pip install --break-system-packages mopidy-coffee
+  ```
+
+- **macOS with Homebrew.** You may have to repeat this after an upgrade of Mopidy.
+
+  ```bash
+  $(brew --prefix mopidy)/libexec/bin/python -m pip install mopidy-coffee
+  ```
+
+- **Mopidy installed with pip.** In its virtual environment:
+
+  ```bash
+  python3 -m pip install mopidy-coffee
+  ```
+
+  Without a virtual environment, use `sudo python3 -m pip install --break-system-packages mopidy-coffee`.
+
+The packages of Arch Linux and Fedora were still pre-releases of Mopidy 4 when this was written. There, [install Mopidy with pip](https://docs.mopidy.com/latest/installation/manual/) first.
+
+Then check that Mopidy has found it: the output of `mopidy config`, or of `sudo mopidyctl config` when Mopidy runs as a system service, has a `[coffee]` section.
+
+### Let phones in
+
+Out of the box, Mopidy's web server answers only the computer it runs on (`hostname = 127.0.0.1`), so no phone can open the page. Add this to `mopidy.conf`, which is in `/etc/mopidy/` for the system service and in `~/.config/mopidy/` otherwise:
+
+```ini
+[http]
+hostname = ::
+```
+
+`::` means every network interface. **Do this only on a network you trust.** Anyone who can reach port 6680 has full control of the player, through this page and through Mopidy's own interfaces. Never forward the port to the internet.
+
+Restart Mopidy (`sudo systemctl restart mopidy` for the system service) and open `http://<address of that computer>:6680/` on your phones, for example `http://192.168.1.20:6680/`.
+
+## Features
 
 On every device that has the page open:
 
@@ -27,6 +77,8 @@ It has two looks, and each user picks one on their own device while everyone sha
 - **Pour** (the default): marbled ink that takes its colours from the cover and drifts while music plays, with the queue on a sheet, or always open on a large screen.
 - **Line**: transit signage, with the queue as a metro line in the colours of the sources and the songs as its stations.
 
+![The Line look on a computer: the player above, and the queue as a metro line whose stations are the songs](https://raw.githubusercontent.com/mike-computer/mopidy-coffee/main/docs/images/line-desktop.webp)
+
 At a computer, the keyboard works too:
 
 - Space plays or pauses, Left and Right seek 5 seconds, `-` and `+` change the volume
@@ -34,8 +86,6 @@ At a computer, the keyboard works too:
 - in the queue, Down and Up move, Enter plays, Delete removes, and Alt or Option with Up and Down moves a song
 
 Press `?`, or choose "Keyboard shortcuts" under "Change look", for the whole list. The same sheet turns the signs and digits off on a device, for speech input or a screen reader.
-
-Everyone who can open the page has full control. There are no accounts, so run it only on a network you trust.
 
 ## Configuration
 
@@ -107,6 +157,19 @@ docker compose -f dev/mopidy/compose.yaml up -d --build --wait
 
 `pnpm -C web dev` serves the frontend with hot reload against that Mopidy.
 
+### Releases
+
+1. In a pull request, replace "unreleased" in [CHANGELOG.md](https://github.com/mike-computer/mopidy-coffee/blob/main/CHANGELOG.md) with the date, and merge it.
+2. When CI has passed on `main`, tag that commit and push the tag:
+
+   ```bash
+   git switch main && git pull
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+The [release workflow](https://github.com/mike-computer/mopidy-coffee/blob/main/.github/workflows/release.yml) takes the version from the tag, publishes to PyPI and makes the GitHub release. A tag such as `v0.1.0rc1` publishes a pre-release, which `pip` installs only with `--pre`.
+
 ## License
 
-[Apache-2.0](LICENSE). The wheel also ships the fonts Commissioner and Geologica under the [SIL Open Font License 1.1](licenses/), so its license is `Apache-2.0 AND OFL-1.1`.
+[Apache-2.0](https://github.com/mike-computer/mopidy-coffee/blob/main/LICENSE). The wheel also ships the fonts Commissioner and Geologica under the [SIL Open Font License 1.1](https://github.com/mike-computer/mopidy-coffee/tree/main/licenses), so its license is `Apache-2.0 AND OFL-1.1`.
