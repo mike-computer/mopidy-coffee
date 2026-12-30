@@ -577,18 +577,13 @@ for (const look of looks) {
     test("Every library page is readable and accessible", async ({ page }) => {
       await open(page, look, queueHash(look));
       const check = async (where: string) => {
-        // A dialog is in the top layer, but the contrast check does not know
-        // that, and takes what is behind it for something that lies on it.
-        const hidden = await page.addStyleTag({
-          content: "#root > :not(:has(dialog)) { visibility: hidden }",
-        });
         await page.waitForFunction(() => document.getAnimations().length === 0);
+        await expect(page.locator("dialog[open]")).toBeVisible();
         expect.soft(await contrastProblems(page), where).toEqual([]);
-        await hidden.evaluate((style: Element) => {
-          style.remove();
-        });
       };
       await openDetails(page);
+      // It is in the top layer, but the contrast check does not know that.
+      await page.addStyleTag({ content: "dialog:modal { z-index: 1000 }" });
       await check("details");
       await openAlbum(page);
       // Axe cannot judge a row that is half scrolled away.
