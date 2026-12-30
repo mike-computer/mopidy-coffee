@@ -15,10 +15,11 @@ On every device that has the page open:
 - undo your own removing, clearing, moving and shuffling, for 20 seconds after the last step
 - switch repeat, random, single and consume
 - see in about how many minutes each song starts
+- see the covers of songs, albums and artists where your sources have them; the others get a drawing
 
 It has two looks, and each user picks one on their own device while everyone shares the same queue:
 
-- **Pour** (the default): marbled ink that recolours with each album, with the queue on a sheet, or always open on a large screen.
+- **Pour** (the default): marbled ink that takes its colours from the cover and drifts while music plays, with the queue on a sheet, or always open on a large screen.
 - **Line**: transit signage, with the queue as a metro line in the colours of the sources and the songs as its stations.
 
 Everyone who can open the page has full control. There are no accounts, so run it only on a network you trust.
@@ -45,6 +46,8 @@ template = pour
 | `/party/box` | `/party/box/` |
 
 `/coffee/`, the address in Mopidy's list of web clients, always leads to the page.
+
+Mopidy's `[proxy]` settings are used to fetch covers from other servers, with the schemes `http`, `https` and, where the `socksio` package is installed, `socks5`.
 
 ### Other web clients
 
