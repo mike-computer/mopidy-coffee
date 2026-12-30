@@ -64,6 +64,8 @@ class Shelf(backend.LibraryProvider):
     def search(self, query: Any, uris: Any = None, exact: bool = False) -> SearchResult:
         [text] = query["any"]
         self.calls.append(f"search {text}")
+        if text == "stuck":
+            self.browse_gate.pass_through()
         return SearchResult(tracks=(Track(uri=Uri("shelf:found"), name=text),))
 
 

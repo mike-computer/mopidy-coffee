@@ -21,13 +21,29 @@ def make_entry(tl_track: TlTrack) -> Json:
 
 def make_track_row(track: Track) -> Json:
     """A track as clients get it. Any metadata may be missing."""
-    return {
+    artists = names_of(track.artists)
+    row: Json = {
         "uri": track.uri,
         "title": make_title(track.name, track.uri),
-        "artists": names_of(track.artists),
+        "artists": artists,
         "album": (track.album and track.album.name) or None,
         "lengthMs": track.length or None,
     }
+    # Addresses are left out if there are none, so that a long queue does not grow.
+    if track.album and track.album.name and track.album.uri:
+        row["albumUri"] = track.album.uri
+    uris = _uris_of(artists, track.artists)
+    if any(uris):
+        row["artistUris"] = uris
+    return row
+
+
+def _uris_of(names: list[str], artists: Iterable[Artist]) -> list[str | None]:
+    """The address of each name, in the order of the names."""
+    known = sorted((a.name, a.uri) for a in artists if a.name and a.uri)
+    # Of two with the same name, the first address wins.
+    by_name: dict[str, str] = dict(reversed(known))
+    return [by_name.get(name) for name in names]
 
 
 def names_of(artists: Iterable[Artist]) -> list[str]:

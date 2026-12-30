@@ -6,7 +6,7 @@ Test first in every task: write the named scenarios as tests, see them fail, the
 
 - [x] 1.1 **Folders.** `root` in `bridge.py`; `from_refs`, `with_details` and `make_folder_rows` in `results.py`; `make_title` in `state.py`; `show_root`, `open_folder` and `_list` in `search.py`; `weigh` in `sources.py`; the types `sources` and `folder` and sources by any scheme in `search_api.py` (section 2).
   - Tests in the new `tests/test_browse_api.py`, over HTTP with `running_server`: all scenarios of "The sources with folders are listed", "A folder can be opened" and "Browsing holds up nobody", and "The source of a song is found by the scheme of its address". Hold the slow source at a `Gate` and wait until it is reached. In `tests/test_sources.py`: a large folder leaves other answers in the cache.
-- [ ] 1.2 **Adding a folder, and addresses of a song.** `folder` in `add_api.py`; `albumUri` and `artistUris` in `state.py` (section 2).
+- [x] 1.2 **Adding a folder, and addresses of a song.** `folder` in `add_api.py`; `albumUri` and `artistUris` in `state.py` (section 2).
   - Tests in `tests/test_add_api.py`: all scenarios of "The songs of a folder can be added together"; patch `add_api.LOOKUP_LIMIT` for the slow one; 101 entries of which two are the same song are added. In `tests/test_state.py` and `tests/test_hub.py`: both scenarios of "A song names the addresses of its artists and album".
 
 ## 2. Shared core
