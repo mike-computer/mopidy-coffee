@@ -44,6 +44,8 @@ What Mopidy does and the commands avoid, all seen on 4.0.5:
 | `remove({"tlid": []})` removes every second song | never send an empty list |
 | Removing the playing song leaves `playing` without a song, and then starts the queue from the top | leave the song first (below) |
 | With repeat on and one song in the queue, `get_next_tlid()` is that song | removing it stops playback |
+| In random mode, every change of the queue shuffles again, with the current song: `get_next_tlid()` can name the song that is to be removed | choose another one with `random.choice`. While paused, it stops instead of keeping the pause |
+| In the last seconds of a song, Mopidy has already chosen the next one: a song that is removed then still plays, and one that is moved to the next place is skipped | left as it is: it concerns a few seconds per song and is right again with the song after it (see "Later") |
 | `move` puts an entry among the played ones | the target is at least `waiting` |
 | `add(uris=...)` looks them up inside core | undo uses `add(tracks=...)`. It is deprecated without a replacement; a `DeprecationWarning` that Mopidy does not log |
 | Every `move` sends an event | undo of a shuffle does not move (section 2) |
@@ -57,11 +59,14 @@ What Mopidy does and the commands avoid, all seen on 4.0.5:
       return kept(tracklist.remove({"tlid": [tlid]}), step)
 
   def leave(target: TracklistId | None) -> MopidyFuture[None]:
+      others = [other for other in seen.ids if other != tlid]
+      playing = seen.state == PlaybackState.PLAYING
+      if target == tlid and others and playing:
+          target = random.choice(others)  # Only random mode names it again.
       if target is None or target == tlid:
-          if seen.state == PlaybackState.PLAYING:
-              step.stopped = tlid
+          step.stopped = tlid if playing else None
           return playback.stop()
-      if seen.state == PlaybackState.PLAYING:
+      if playing:
           return playback.play(tlid=target)
       return playback.next()  # Keeps a pause.
 
@@ -70,6 +75,8 @@ What Mopidy does and the commands avoid, all seen on 4.0.5:
   leaving: MopidyFuture[None] = then(tracklist.get_next_tlid(), leave)
   return then(leaving, take_out)
   ```
+
+  Without a target, the queue has come to its end, in random mode when all songs have been played: it stops, as Mopidy would.
 
 - **Clear** removes all entries but the current one in one `remove`. The music plays on, as in Line's concept. *Alternative:* Pour's concept stops it; that would be the only button that silences the room by accident.
 - **Move** does nothing when `after` is gone or the entry is not in `ids[waiting:]`. With `others = ids` without the entry: `to = 0 if after is None else others.index(after) + 1`, then `to = max(to, waiting)`; nothing if `to` is its old index; `tracklist.move(at, at + 1, to)`. `move_back` below shares this as `shift(seen, tlid, after)`.
@@ -137,11 +144,15 @@ Songs that others added keep their places. Their ids change too, so `new_ids` ho
 ## 3. Shared logic in the web core
 
 - **`api/commands.ts`**: `postCommand` returns `{ result, undo: string | null }`; `undo` is parsed from a 200. **`core/commands.ts`**: `sendCommand` returns that; `runCommand` stays as a wrapper that resolves to a boolean.
-- **`core/store.ts`**: `move: { tlid, after: number | null, held: boolean } | null` and `steps: { undo, text, moved?: number }[]`. Reset both wherever tests reset the store.
-- **`core/queue.ts`**: `applyMove(queue, move)`, unchanged when an entry is gone, and `useQueue()`: the queue as the user has arranged it. Both `QueueList.tsx` read it instead of `player.queue`. `sameEntry` begins with `a === b ||`: during a drag, 1,000 rows are compared per step.
-- **`core/queue-actions.ts`** is the one place that sends these commands; `add-keyboard-shortcuts` will call it too: `playEntry(tlid)`, `removeEntry(tlid)`, `shuffle()`, `clear()`, `toggleMode(mode)`, `stepMove(tlid, "first" | -1 | 1)`, `setMove`, `dropMove`, and the hooks `useQueueTools()` and `useMode(mode)`. Each does nothing while its own command is pending or its button would be disabled. Command names: `play-<tlid>`, `remove-<tlid>`, `move`, `shuffle`, `clear`, `undo`, and the mode. `arrangeable(app)` lists the `tlid`s that can be moved: those after the current one, or all when `splitQueue` finds no order.
-- **Moving:** one `move` request at a time; while it is under way only the newest place is kept, and sent next. The override `move` goes 1 s after the last answer (the push that shows it comes just before or after the answer), and at once when the command fails. `after` for the first place is the current entry, or `null` when there is no order.
-- **`core/undo.ts`**: `runStep(name, path, body, text, moved?)` sends a command and puts its step on a stack; the last one is offered. Texts: "Song removed", "Queue cleared", "Song moved", "Songs shuffled", without titles, so that every offer fits. A move of the entry that the last step has moved adds no step: the first one knows where it was. One timer drops all steps 20 s after the last one; `holdOffer(true)` stops it. `undo()` drops its step also after a failure, which is explained.
+- **`core/store.ts`**: `moves: { tlid, after: number | null, state: "held" | "waiting" | "sent" }[]` and `steps: { undo, text, moved?: number }[]`. Reset both wherever tests reset the store.
+- **`core/queue.ts`**: `applyMoves(queue, moves)`, which applies them in order and skips one whose entries are gone, and `useQueue()`: the queue as the user has arranged it. Both `QueueList.tsx` read it instead of `player.queue`. `sameEntry` begins with `a === b ||`: during a drag, 1,000 rows are compared per step.
+- **`core/queue-actions.ts`** is the one place that sends these commands; `add-keyboard-shortcuts` will call it too: `playEntry(tlid)`, `removeEntry(tlid)`, `shuffle()`, `clear()`, `toggleMode(mode)`, `stepMove(tlid, "first" | -1 | 1)`, `setMove(tlid, after, held)`, `dropHeldMove()`, and the hooks `useQueueTools()` and `useMode(mode)`. Each does nothing while its own command is pending or its button would be disabled. Command names: `play-<tlid>`, `remove-<tlid>`, `move-<tlid>`, `shuffle`, `clear`, `undo`, and the mode. `arrangeable(app)` lists the `tlid`s that can be moved: those after the current one, or all when `splitQueue` finds no order.
+- **Moving.** `moves` holds the moves that the server may not show yet, in the order in which they were made. They are sent one by one in that order, whatever song they are for, so none is lost while core is busy.
+  - `setMove` removes the held move, if there is one, and adds the new one at the end. It replaces the last move when that one is still `waiting` and of the same song. *Not* an earlier one of the same song: when 5 was put behind 4 and then 4 is moved again, replacing the first move of 4 would send 5 to a wrong place.
+  - A move goes from the list: when it is `held` and the drag is cancelled or the song disappears; when its command fails, at once; 1 s after its own answer, because the push that shows it comes just before or after it; and when its song is moved back by undo (below). Others stay, and still apply.
+  - One command name per song, so that the failure of one move stays visible while the next is sent.
+  - `after` for the first place is the current entry, or `null` when there is no order.
+- **`core/undo.ts`**: `runStep(name, path, body, text, moved?)` sends a command and puts its step on a stack; the last one is offered. Texts: "Song removed", "Queue cleared", "Song moved", "Songs shuffled", without titles, so that every offer fits. A move of the entry that the last step has moved adds no step: the first one knows where it was. One timer drops all steps 20 s after the last one; `holdOffer(true)` stops it. `undo()` first drops all `moves` of the song in `step.moved`: otherwise they would hide for up to 1 s that it goes back. It drops its step also after a failure, which is explained.
 - **`core/waits.ts`**: `useWaits(queue)` returns a `Map` from `tlid` to text. It starts with the rest of the current song (`positionAt`) and adds the lengths; the first song without a length is the last with a text. `minutes = Math.max(1, Math.round(ms / 60_000))`; up to 90 "in N min", above `in ${Math.round(minutes / 60)} h`. An interval of 10 s runs only while the times are known. Rows get the text as a prop and compare it in their `memo`. With 1,000 songs and the slowed-down processor, neither a tick nor a new track took 50 ms.
 
 ## 4. Shared controls: `shared/QueueControls.tsx`
@@ -149,10 +160,10 @@ Songs that others added keep their places. Their ids change too, so `new_ids` ho
 Behaviour and names; classes and icons come from the templates. All are `ControlButton`s, which get an optional `title`.
 
 - `PlayEntry`: "Play <title>", around the drawing of every row but the current one. The badge on the drawing shows that it plays. The text of the row still opens the details; mark that button `data-details`, because it is no longer the first one. `focusEntry` in `Dialogs.tsx` looks for it.
-- `RowActions`: "Remove <title>" (`data-remove`) and, when the state of the row is `next` or `plain`, "Move <title>" (`data-grip`, `touch-action: none`). A press on it, but not the click that ends a drag, shows in place of both: "Move <title> to the front", "earlier", "later" and "Done moving <title>". The focus goes to "earlier", and with Done back to "Move": use `flushSync`, then `focus()`. After each step a `role="status"` for screen readers says "3 of 12", and the row scrolls into view with `block: "nearest", behavior: "instant"`.
+- `RowActions`: "Remove <title>" (`data-remove`) and, when the state of the row is `next` or `plain`, "Move <title>" (`data-grip`, `touch-action: none`). A press on it, but not the click that ends a drag (section 5, point 8), shows in place of both: "Move <title> to the front", "earlier", "later" and "Done moving <title>". The focus goes to "earlier", and with Done back to "Move": use `flushSync`, then `focus()`. After each step a `role="status"` for screen readers says "3 of 12", and the row scrolls into view with `block: "nearest", behavior: "instant"`.
 - **A row that goes** gives its focus to the next row's `data-remove`, else the previous one's, else the queue's heading. Do it in the cleanup of a layout effect: there the row is still in the document, and `row.contains(document.activeElement)` still true.
 - `QueueToolButtons`, `ModeButtons`: "Shuffle", "Clear"; "Repeat", "Random", "Single", "Consume" with `aria-pressed` and the titles "Start the queue again after the last song", "Play the songs in any order", "Stop after the current song", "Remove songs from the queue once they have played". `aria-label` names them, because small screens hide the words.
-- **`Messages.tsx`** shows a connection problem, else a failed command, else the offer with the button "Undo". `onPointerEnter`, `onPointerLeave`, `onFocus` and `onBlur` hold the offer. When the button goes while it has the focus, the focus goes to the queue's heading.
+- **`Messages.tsx`** shows a connection problem, else a failed command, else the offer with the button "Undo". `onPointerEnter`, `onPointerLeave`, `onFocus` and `onBlur` hold the offer. When the button goes, for whatever reason, call `holdOffer(false)`: a removed element gets neither `blur` nor `pointerleave`, and the offer would never end. If it had the focus, the focus goes to the queue's heading.
 
 ## 5. Dragging: `shared/drag.ts`
 
@@ -160,7 +171,7 @@ About 150 lines with pointer events. **No library:** `@dnd-kit/core` 6.3.1 (MIT)
 
 1. `pointerdown` on the button remembers pointer and row; one drag at a time. From 6 px on it is a drag. `pointermove`, `pointerup` and `pointercancel` are on `window`, compared by `pointerId` and removed together with an `AbortController`.
 2. The `<li>` stays in the list as the free place and gets `data-lifted`; its card (`data-card`) follows the pointer with `style.translate`. So nothing is measured in advance, and the order in the page is always the real one.
-3. In each animation frame: scroll, find the row under the pointer, move, then set `translate` from the row's new `getBoundingClientRect()`. Do the move with `flushSync(() => setMove({ tlid, after, held: true }))`, or the card is off its place for one frame.
+3. In each animation frame: scroll, find the row under the pointer, move, then set `translate` from the row's new `getBoundingClientRect()`. Do the move with `flushSync(() => setMove(tlid, after, true))`, or the card is off its place for one frame.
 4. The row under the pointer is the first of `document.elementsFromPoint(x, y)` with a `closest("[data-tlid]")` that is **not** the dragged row; its own card always lies on top. Clamp `y` into the visible part of the list.
 5. Change places only when the new place would lie under the pointer. Otherwise rows of two heights change places in every frame:
 
@@ -173,7 +184,7 @@ About 150 lines with pointer events. **No library:** `@dnd-kit/core` 6.3.1 (MIT)
 
 6. Within 56 px of the visible edge the list scrolls, up to 900 px per second at the edge, with `scrollBy({ top, behavior: "instant" })`. The scroller is the nearest parent with `overflow-y` auto or scroll, or the page. In Line the page scrolls and the dock covers its lower part: subtract the `scroll-padding-bottom` that the page already has.
 7. `pointerup` sends the move. `pointercancel` and unmounting (somebody removed the song) drop it and send nothing.
-8. A drag with the mouse ends in a click: ignore it.
+8. A drag with the mouse ends in a click, one with a finger does not. So a flag that is set when the drag begins is cleared by every `pointerdown` and every click, and a click is ignored only when the flag was set **and** `event.detail !== 0`. A click by keyboard or screen reader has `detail` 0 and always opens the buttons.
 
 With 1,000 songs and the processor slowed down four times, half of the frames took 17 ms, 95% at most 50 ms. Two people who dragged at the same time on the dev Mopidy, one per look, ended with the same queue, and so did both undos; a finger that started on the text or the drawing scrolled.
 
@@ -234,7 +245,9 @@ Icons are the symbols of each concept's `index.html`: `i-x`, `i-move`, `i-up`, `
 - They own the commands that add songs and their handlers, in a file of their own. They use the same core lane and `CommandHandler`. Adding has no undo here: "Remove" is one press.
 - We expect that they add entries only through core, so that ours see them. Undo then keeps their songs, wherever they put them.
 - They can expect: the queue in the store as today, `player.queue`, for marking songs that are already queued; `useQueue()` only for showing it; an order in which the current song and those before it never change by our commands, except by Clear and Remove; and `postCommand`, which now also returns `undo`.
-- Both touch `web.py` (routes), `core/store.ts` and `shared/Messages.tsx`. Whoever merges second rebases.
+- Both touch `web.py` (routes), `core/commands.ts`, `core/store.ts` and `shared/Messages.tsx`. Whoever merges second rebases:
+  - `runCommand` gets their fourth parameter `turn`, and hands it to `sendCommand(name, path, body, turn?)`, which awaits it between "pending" and sending. Its result stays a boolean. Moves have their own order and need no `turn`.
+  - Their popup shows `Messages` too, and with it the offer to undo. The queue's heading is inert behind it, so there the focus goes to the popup's list instead.
 
 ## 9. Test support
 
@@ -242,4 +255,4 @@ Icons are the symbols of each concept's `index.html`: `i-x`, `i-move`, `i-up`, `
 
 ## Later
 
-Left out on purpose; each gets the generic message or Mopidy's own behaviour: undoing the removal of the playing song starts it from the beginning and not at its old position; no undo for a command that was answered with a timeout but still happened; undo when the queue has become full (`core/max_tracklist_length`); another client (MPD, Iris) that changes the queue between our read and write; redo; a row that starts to play while its move buttons are open.
+Left out on purpose; each gets the generic message or Mopidy's own behaviour: changes in the last seconds of a song (seeking to the current position made Mopidy choose the next song again, once); two people who remove neighbouring songs and undo in the same order get them back in swapped places; a dragged song that starts to play is still dragged until release; undoing the removal of the playing song starts it from the beginning and not at its old position; no undo for a command that was answered with a timeout but still happened; undo when the queue has become full (`core/max_tracklist_length`); another client (MPD, Iris) that changes the queue between our read and write; redo; a row that starts to play while its move buttons are open.

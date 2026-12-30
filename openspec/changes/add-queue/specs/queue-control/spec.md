@@ -30,6 +30,11 @@ The server SHALL accept `POST <path>/api/queue/play`, `remove`, `move`, `clear` 
 - **WHEN** remove is sent for b
 - **THEN** the queue is a, c, and c is current and paused
 
+#### Scenario: Removing the current song in random mode plays another one
+- **GIVEN** random mode is on, a is playing in a queue of songs a, b, c, d, and Mopidy's new random order begins with a
+- **WHEN** remove is sent for a
+- **THEN** a is gone and one of the other songs plays
+
 #### Scenario: Removing the last song stops playback
 - **GIVEN** a queue of songs a, b, and b is playing
 - **WHEN** remove is sent for b
@@ -182,7 +187,7 @@ After the user has removed, cleared, moved or shuffled, the place for messages S
 - **THEN** a message says that it did not work, and that step is not offered again
 
 ### Requirement: An entry can be moved by dragging
-Every template SHALL let the user drag a song that is still to come by its "Move" button, with a finger and with a mouse. The other entries SHALL make room while it is dragged, and the queue SHALL scroll near its edges. One command SHALL be sent, on release, and the entry SHALL stay in its new place until the server shows it. A finger anywhere else on an entry SHALL scroll the page.
+Every template SHALL let the user drag a song that is still to come by its "Move" button, with a finger and with a mouse. The other entries SHALL make room while it is dragged, and the queue SHALL scroll near its edges. One command SHALL be sent, on release, and the entry SHALL stay in its new place until the server shows it. No move SHALL be lost when several songs are moved while Mopidy is busy. A finger anywhere else on an entry SHALL scroll the page.
 
 #### Scenario: A drag moves a song and sends one command
 - **GIVEN** a queue of 30 songs of which the second is current
@@ -208,6 +213,12 @@ Every template SHALL let the user drag a song that is still to come by its "Move
 - **WHEN** another song is removed, and the next song starts
 - **THEN** the drag goes on
 - **AND** when the dragged song itself is removed, the drag ends and nothing is sent
+
+#### Scenario: Two songs moved while the first command is pending are both sent
+- **GIVEN** a move command for song b that is pending
+- **WHEN** the user moves song c and then song d
+- **THEN** all three are shown in their new places, and the commands for c and d are sent in this order, each after the answer to the one before
+- **AND** when the command for b fails, only b goes back
 
 #### Scenario: A failed move puts the song back
 - **WHEN** a move command fails
