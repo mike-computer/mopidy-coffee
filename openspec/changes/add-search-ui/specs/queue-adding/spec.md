@@ -30,6 +30,11 @@ Puts songs, albums, playlists and links into the shared queue, without losing wh
 - **THEN** its songs stand together in the order in which the opened album lists them
 - **AND** with `now` the first of them plays
 
+#### Scenario: A song that an album lists once is added once
+- **GIVEN** an album or playlist in which a source returns the same song several times
+- **WHEN** it is added
+- **THEN** as many songs are added as the opened album shows
+
 #### Scenario: A link is added like the songs it leads to
 - **WHEN** `uri` is a web link that a source can open
 - **THEN** the songs that a search for this link lists are added

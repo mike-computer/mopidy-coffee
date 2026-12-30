@@ -59,7 +59,12 @@ async def find_tracks(source: Source, uri: str) -> Sequence[Track]:
                 f"{source.name} did not answer in time. Nothing was added.", sent=False) from None
         logger.warning("Mopidy Coffee: %s could not look up a song: %r", source.name, error)
         raise not_done() from error
-    return question.found.tracks
+    return await asyncio.to_thread(listed_tracks, question.found)
+
+def listed_tracks(found: Answer) -> list[Track]:
+    """The songs that the opened album shows: duplicates are listed once."""
+    tracks = {track.uri: track for track in found.tracks}
+    return [tracks[row["uri"]] for row in make_rows(found)["tracks"]]
 
 class AddHandler(CommandHandler):
     def initialize(self, *, sources: Sources, hub: StateHub, **options: Any) -> None:  # ty: ignore[incompatible-method-override]
@@ -90,7 +95,7 @@ Route in `web.py`: `(absolute_rule(base + "/api/queue/add"), AddHandler, {"sourc
 - **`Source.find_track(uri)`** in `sources.py` goes through the entries of `self._cache` whose key starts with this source's `id`. An entry is an `Answer` (use its `tracks`) or a tuple that may hold `Track`s (also `Names`, so check with `isinstance`). It returns the first `Track` with that URI, or `None`. A song from a search is therefore added in 1 ms, also while its source is stuck; asking again took as long as the source was busy. *Alternative:* always look up; needed anyway for albums and for songs that the cache has forgotten.
 - **`add(tracks)` and not `add(uris=...)`**: with `uris`, core looks them up itself and stands still meanwhile. Mopidy calls `tracks` deprecated, but 4.0.5 has no other way to add songs that were looked up already. Its warning is raised in Pykka's thread and does not trip pytest's filter.
 - **`StateHub.is_ending()`** in `hub.py`, constant `ENDING = 6_000` (ms): false without a current song, without a length, or when stopped; otherwise `length - self._playback.position_at(self._clock()) < ENDING`. No wait, only the cached state. Measured with 20 s tones: a song inserted straight after the current one was played with 4 s left and skipped with 3 s left. With this rule, songs added with 7 to 0.4 s left went in behind the chosen one, and "now" worked at each of these moments.
-- One request adds one URI, 500 songs at most (the lookup's own limit). Entries by others stay: `at_position` only inserts. Five "now" at once lost nothing. "Now" ends the current song; it is not resumed.
+- One request adds one URI, 500 songs at most (the limit of `from_tracks`), and exactly the listed ones: an answer still holds duplicates, which only `make_rows` removes. Without `listed_tracks`, an album of 10 songs that shows 3 would add 10. Entries by others stay: `at_position` only inserts. Five "now" at once lost nothing. "Now" ends the current song; it is not resumed.
 
 **Waiting.** The lookup waits in `Source.ask`, in that source's own lane. The core call waits in the shared core lane, through `run_command`. Neither is on the IOLoop. `index`, `add` and `play` are one lane call, so no other command of this extension comes between them. As in every Mopidy client, `play` makes core wait for the song's backend: the first YouTube song took 12.5 s. Then other commands wait, but searches and the page do not.
 
@@ -260,7 +265,7 @@ Icons follow each concept's line weight; the concepts have search, cross and pla
 
 ## 8. What was tried, and what was not
 
-Tried on the dev Mopidy: all of section 1, except a lookup that fails or exceeds its limit; YouTube playlists of 12 to 20 songs (0.2 to 2.4 s) added as "next" while others pressed "next" and "now"; five quick presses while another client pressed play. In Chromium with both looks: history, focus and scroll positions, results arriving late, offline and broken streams, touch scrolling, and the odd music on all nine screens of `make layout`, without a finding at the end.
+Tried on the dev Mopidy: all of section 1, except a lookup that fails or exceeds its limit (`listed_tracks` only with a fake source); YouTube playlists of 12 to 20 songs (0.2 to 2.4 s) added as "next" while others pressed "next" and "now"; five quick presses while another client pressed play. In Chromium with both looks: history, focus and scroll positions, results arriving late, offline and broken streams, touch scrolling, and the odd music on all nine screens of `make layout`, without a finding at the end.
 
 Only partly: the unshortened names in the opened view, and the running search kept on a second submit (320 and 360 px only). Not tried: the block that moves to the end after a retry, an on-screen keyboard, iOS Safari, Firefox, Android's back gesture (it may arrive as `cancel`, which goes one step back too). The smoke run looks at a real phone if one is at hand.
 
