@@ -24,6 +24,7 @@ A queue that took an evening to build is gone afterwards, and playlists that are
 - `search-engine`: stored playlists are never answered from the cache.
 - `frontend-core`: a name that is taken is not a failed command.
 - `library-pages`: "Browse folders" is no longer the last row, "Playlists" follows it.
+- `search-popup`: an opened playlist lasts as long as an opened album.
 - `keyboard-shortcuts`: the keys of the results also work on playlists.
 - `layout-robustness`: the shortened name of a playlist is read in full in the opened playlist.
 
