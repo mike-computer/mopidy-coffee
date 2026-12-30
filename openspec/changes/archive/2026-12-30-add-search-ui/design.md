@@ -30,7 +30,8 @@ def add(core: CoreProxy, tracks: Sequence[Track], place: Place, *, ending: bool)
     if place == "end":
         return tracklist.add(tracks)
 
-    def insert(current: int | None) -> MopidyFuture[Any]:
+    def insert(seen: Iterable[Any]) -> MopidyFuture[Any]:
+        current, playing = seen
         # Without a current song, the first of the queue is the next one.
         position = 0 if current is None else current + 1
         if place == "next" and current is not None and ending:
@@ -38,10 +39,11 @@ def add(core: CoreProxy, tracks: Sequence[Track], place: Place, *, ending: bool)
         added = tracklist.add(tracks, at_position=position)
         if place == "next":
             return added
-        return then(added, lambda new: core.playback.play(tlid=new[0].tlid))
+        # Ends when Mopidy names the new song, not the old one (bridge.py).
+        return then(added, lambda new: switched(core, core.playback.play(tlid=new[0].tlid), playing))
 
     # Without arguments: the index of the current song.
-    return then(tracklist.index(), insert)
+    return then(tracklist.index().join(core.playback.get_current_tlid()), insert)
 
 async def find_tracks(source: Source, uri: str) -> Sequence[Track]:
     known = source.find_track(uri)
