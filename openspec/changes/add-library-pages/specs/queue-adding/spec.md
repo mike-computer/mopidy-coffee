@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: The songs of a folder can be added together
-With `folder` set to true, `POST <path>/api/queue/add` SHALL add the songs directly in the folder that `uri` names, as the opened folder lists them, under the same rules as an album. A folder with more than 100 songs SHALL be refused.
+With `folder` set to true, `POST <path>/api/queue/add` SHALL add the songs directly in the folder that `uri` names, as the opened folder lists them, under the same rules as an album. A folder that lists more than 100 songs SHALL be refused.
 
 #### Scenario: A folder is added in its own order
 - **GIVEN** a folder with a subfolder and three songs
