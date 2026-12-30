@@ -774,6 +774,17 @@ def test_a_playlist_that_is_gone_is_not_found(tmp_path: Path, uri: str) -> None:
         assert queued(mopidy) == ["fake:1"]
 
 
+@pytest.mark.parametrize("flag", ["true", 1, None])
+def test_only_true_names_a_stored_playlist(tmp_path: Path, flag: object) -> None:
+    write_m3u(tmp_path, "Mix", ("A", "fake:1"))
+    with playlists_served(tmp_path) as (mopidy, server):
+        body = {"uri": "m3u:Mix.m3u8", "at": "end", "playlist": flag}
+
+        error_of(server.post(ADD, body), 404, "not_found")
+
+        assert queued(mopidy) == []
+
+
 @pytest.mark.parametrize(
     ("status", "code"), [(502, "mopidy_error"), (504, "mopidy_timeout")]
 )

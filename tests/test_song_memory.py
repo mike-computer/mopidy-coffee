@@ -1,6 +1,8 @@
 """The file that remembers what `m3u` does not keep of a song."""
 
+import gc
 import sqlite3
+import warnings
 from contextlib import closing
 from pathlib import Path
 
@@ -108,3 +110,15 @@ def test_a_damaged_memory_does_no_harm(
     ]
     assert "Mopidy Coffee: could not remember songs" in caplog.text
     assert "Mopidy Coffee: could not recall songs" in caplog.text
+
+
+def test_the_file_is_closed_after_each_use(tmp_path: Path) -> None:
+    memory = memory_in(tmp_path)
+    with warnings.catch_warnings(record=True) as warned:
+        warnings.simplefilter("always")
+
+        memory.remember([FULL])
+        memory.recall(["fake:full"])
+        gc.collect()  # A connection that was left open warns when it goes.
+
+    assert [str(w.message) for w in warned if w.category is ResourceWarning] == []

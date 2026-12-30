@@ -481,3 +481,26 @@ async def test_a_large_folder_leaves_other_answers_in_the_cache(
     await calls.search("first")
 
     assert calls.sent == ["first"]
+
+
+@in_event_loop
+async def test_a_fresh_answer_is_neither_taken_from_the_cache_nor_kept(
+    mopidy: FakeMopidy,
+) -> None:
+    source = await fake_source()
+    sent: list[bool] = []
+
+    async def ask(*, fresh: bool) -> None:
+        def send() -> Any:
+            sent.append(fresh)
+            query = source.library.calls.search({"any": ["mua"]})
+            return query.map(lambda result: (result,))
+
+        await source.ask(("search", "mua"), send, fresh=fresh)
+
+    await ask(fresh=True)
+    await ask(fresh=False)  # Nothing was kept.
+    await ask(fresh=False)  # Now it is.
+    await ask(fresh=True)  # And not taken.
+
+    assert sent == [True, False, True]

@@ -192,6 +192,9 @@ describeTemplates("saving the queue", (show) => {
     expect(nameField().value).toBe("");
     expect(nameField().maxLength).toBe(60);
     expect(nameField().getAttribute("autocomplete")).toBe("off");
+    expect(nameField().getAttribute("enterkeyhint")).toBe("done");
+    // The page is not left, as a browser would do for a form by itself.
+    expect(fireEvent.submit(nameField().form!)).toBe(false);
     expect(button("Save").getAttribute("aria-disabled")).toBeNull();
   });
 
@@ -249,6 +252,11 @@ describeTemplates("saving the queue", (show) => {
     expect(server.requests).toHaveLength(1);
     fireEvent.change(nameField(), { target: { value: "Friday 2" } });
     expect(line()).toBe("Save the queue as a playlist");
+    await enter();
+    await answer(409, { code: "name_taken", message: "no" });
+    queue();
+    // There is nothing to save under any name.
+    expect(line()).toBe("The queue is empty: nothing to save.");
   });
 
   test.each([
@@ -500,6 +508,7 @@ describeTemplates("playlists", (show) => {
 
     expect(title()).toBe("Friday");
     expect(facts()).toBe("Playlist · 12 songs");
+    expect(noButton("Save")).toBeNull();
     expect(said()).toContain("12 songs");
     expect(button("Play now: Friday, 12 songs")).toBeTruthy();
     expect(button("Play next: Friday, 12 songs")).toBeTruthy();

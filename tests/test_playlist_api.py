@@ -283,6 +283,24 @@ def test_a_playlist_without_a_name_is_named_by_its_address(tmp_path: Path) -> No
     assert names(messages["tube"]) == ["Road trip"]
 
 
+class HalfStored(backend.PlaylistsProvider):
+    """Lists playlists that nobody can open."""
+
+    gate = Gate()
+    write_gate = Gate()
+
+    def as_list(self) -> list[Ref]:
+        return [Ref.playlist(uri=Uri("half:1"), name="Half")]
+
+
+def test_a_source_that_cannot_open_its_playlists_is_not_listed(tmp_path: Path) -> None:
+    half = Extra(cast(type[Stored], HalfStored))
+    with serving(tmp_path, sources={"half": half}) as (_, server):
+        messages = list_playlists(server)
+
+    assert list(messages) == ["m3u"]
+
+
 def test_a_source_that_answers_nothing_has_no_playlists(tmp_path: Path) -> None:
     silent = Extra(stored())
     silent.playlists.silent = True
@@ -558,6 +576,48 @@ def test_equal_songs_of_two_sources_are_both_listed(tmp_path: Path) -> None:
     ]
 
 
+def test_an_address_that_is_there_twice_has_its_first_title(tmp_path: Path) -> None:
+    write_m3u(tmp_path, "Mix", ("First", "nobody:1"), ("Second", "nobody:1"))
+    with serving(tmp_path) as (_, server):
+        message = open_playlist(server, "m3u:Mix.m3u8")
+
+    assert [row["title"] for row in message["tracks"]] == ["First"]
+
+
+@pytest.mark.parametrize(
+    "known",
+    [
+        {"artists": frozenset([Artist(name="Ann")])},
+        {"length": DurationMs(1000)},
+    ],
+)
+def test_a_song_that_is_remembered_is_not_looked_up(
+    tmp_path: Path, known: dict[str, Any]
+) -> None:
+    song = Track(uri=Uri("tape:song:1"), **known)
+    SongMemory(Config({"core": {"data_dir": tmp_path}})).remember([song])
+    write_m3u(tmp_path, "Mix", ("Listed", "tape:song:1"))
+    library = tape()
+    with tapes(tmp_path, tape=library) as (_, server):
+        open_playlist(server, "m3u:Mix.m3u8")
+
+    assert library.calls == []
+
+
+def test_a_song_of_a_playlist_that_was_opened_is_still_looked_up_to_be_added(
+    tmp_path: Path,
+) -> None:
+    # An opened playlist gives little about a song, so it must not stay in the
+    # cache, where adding the song would find it.
+    write_m3u(tmp_path, "Mix", ("Listed", "tape:gone:1"))
+    library = tape()
+    with tapes(tmp_path, tape=library) as (_, server):
+        open_playlist(server, "m3u:Mix.m3u8")
+        added = server.post("/api/queue/add", {"uri": "tape:gone:1", "at": "end"})
+
+    assert added.status == 404, added.body
+
+
 @pytest.mark.parametrize(("songs", "more"), [(500, False), (1000, True)])
 def test_a_long_playlist_is_cut_and_says_so(
     tmp_path: Path, songs: int, more: bool
@@ -778,7 +838,9 @@ def test_an_empty_queue_is_not_saved(tmp_path: Path) -> None:
         ("raise", ["as_list", "create Friday", "save"]),
     ],
 )
-def test_a_failed_save_says_so(tmp_path: Path, refuses: str, asked: list[str]) -> None:
+def test_a_failed_save_says_so(
+    tmp_path: Path, refuses: str, asked: list[str], caplog: pytest.LogCaptureFixture
+) -> None:
     source = Extra(stored())
     source.playlists.refuses = refuses
     with serving(tmp_path, m3u=False, sources={"m3u": source}) as (mopidy, server):
@@ -787,6 +849,12 @@ def test_a_failed_save_says_so(tmp_path: Path, refuses: str, asked: list[str]) -
         error_of(save(server), 502, "mopidy_error")
 
     assert source.playlists.calls == asked
+    reason = {
+        "create": "'Friday' could not be created",
+        "save": "'Friday' could not be written",
+        "raise": "broken",
+    }[refuses]
+    assert reason in caplog.text
 
 
 @pytest.mark.parametrize("m3u_songs", [False, True])
@@ -882,6 +950,18 @@ def test_a_save_from_elsewhere_is_rejected(
         error_of(server.post(SAVE, {"name": "Friday"}, headers), status, code)
 
     assert files(tmp_path) == {}
+
+
+def test_a_song_without_a_title_is_saved_without_one(tmp_path: Path) -> None:
+    disk = Extra(stored())
+    with serving(tmp_path, m3u=False, sources={"m3u": disk}) as (mopidy, server):
+        mopidy.controls.tracks["fake:1"] = Track(uri=Uri("fake:1"))
+        mopidy.add("fake:1")
+
+        assert save(server).status == 204
+
+    [saved] = disk.playlists.stored.values()
+    assert [track.name for track in saved.tracks] == [None]
 
 
 # Saving never replaces a playlist.

@@ -208,8 +208,7 @@ class Question:
         with suppress(TimeoutError):
             async with asyncio.timeout(DETAILS_LIMIT):
                 await asyncio.gather(*(ask(*owned) for owned in unknown.items()))
-        if found:
-            await asyncio.to_thread(memory.remember, found)
+        await asyncio.to_thread(memory.remember, found)
 
     async def show_root(self) -> None:
         """The source itself, as a folder. Asks nobody."""
