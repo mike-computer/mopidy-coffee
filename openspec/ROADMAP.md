@@ -85,7 +85,7 @@ These pages use one shared layout that takes each template's colours and type.
 
 | Change | Scope | Status |
 | --- | --- | --- |
-| `add-library-pages` | Artist and album pages; add a whole album to the queue; browse each source's folders | todo |
+| `add-library-pages` | Artist and album pages; add a whole album to the queue; browse each source's folders | spec |
 | `add-playlists` | View stored playlists, add one to the queue, save the queue as a playlist | todo |
 
 ## Wave 4: release 0.1.0
