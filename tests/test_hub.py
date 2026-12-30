@@ -722,6 +722,8 @@ def test_mopidy_says_it_plays_but_has_no_song(state: str) -> None:
             mopidy.add("fake:next", "fake:after")
             hub.on_core_event("tracklist_changed")
             await client.until("queue")
+            # The queue comes first: its playback read must not see the pause.
+            await nothing_new(mopidy, hub, client)
             if state == "paused":
                 mopidy.core.playback.pause().get(timeout=LIMIT)
                 hub.on_core_event("playback_state_changed")
