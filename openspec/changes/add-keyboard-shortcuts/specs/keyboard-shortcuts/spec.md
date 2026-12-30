@@ -39,7 +39,7 @@ Space SHALL play or pause, the left and right arrow keys SHALL seek 5 seconds ba
 - **THEN** no command is sent and nothing is said
 
 ### Requirement: Keys leave everything else alone
-A shortcut SHALL NOT fire while the user types in a field, with other modifier keys than its own, or when the focused control uses the key itself. Letters SHALL never be shortcuts. The one key that the search field gives away SHALL be the down arrow key, except while an input method composes.
+A shortcut SHALL NOT fire while the user types in a field, with other modifier keys than its own, or when the focused control uses the key itself. A button that got the focus by a click SHALL give Space away, and a slider its arrow keys, until the user presses Tab. Letters SHALL never be shortcuts. The one key that the search field gives away SHALL be the down arrow key, except while an input method composes.
 
 #### Scenario: Typing is never a shortcut
 - **GIVEN** the search field has the focus
@@ -51,9 +51,15 @@ A shortcut SHALL NOT fire while the user types in a field, with other modifier k
 - **THEN** no command is sent and the browser's own action is not prevented
 
 #### Scenario: A slider keeps its arrow keys
-- **GIVEN** the volume slider has the focus
+- **GIVEN** the volume slider was focused with Tab
 - **WHEN** the user presses the right arrow key
 - **THEN** the volume changes by 1 and the song is not sought
+
+#### Scenario: A clicked slider gives its arrow keys away
+- **GIVEN** the user has clicked the slider of the song's position with the mouse, and it has the focus
+- **WHEN** they press the right arrow key and then Down
+- **THEN** one seek is sent, to 5 seconds after the clicked position
+- **AND** the current song in the queue has the focus
 
 #### Scenario: Space presses a button that was reached with the keyboard
 - **GIVEN** "Mute" was focused with Tab
@@ -62,8 +68,8 @@ A shortcut SHALL NOT fire while the user types in a field, with other modifier k
 
 #### Scenario: Space pauses after a click with the mouse
 - **GIVEN** the user has clicked "Next song", or "Remove" of an entry that has gone since
-- **WHEN** they press Space
-- **THEN** playback is paused, and no other song is skipped or removed
+- **WHEN** they press Space, or `/`, Esc and Space, or `?`, `?` and Space
+- **THEN** playback is paused once, and no other song is skipped or removed
 
 #### Scenario: Signs work with input methods and other keyboards
 - **WHEN** the browser reports `+`, `-`, `/`, `?`, Space or a digit as hidden by an input method, as a dead key or as a letter such as "ă", or reports the sign from another place of the keyboard or from the number pad
@@ -158,7 +164,7 @@ After a key has changed the playback, the position, the volume or the place of a
 - **THEN** the message for failed commands is shown
 
 ### Requirement: A help sheet lists every shortcut
-`?` SHALL open a dialog that lists every shortcut with its keys, and close it again. Without a keyboard it SHALL open from the dialog in which the look is chosen, and on devices with a mouse or trackpad also from a button on the player of every template. It SHALL name the keys as on the user's system: Cmd and Option on a Mac, Ctrl and Alt elsewhere.
+`?` SHALL open a dialog that lists every shortcut with its keys, and close it again. It SHALL also open from the dialog in which the look is chosen, on every device. It SHALL name the keys as on the user's system: Cmd and Option on a Mac, Ctrl and Alt elsewhere.
 
 #### Scenario: The help opens and closes with one key
 - **WHEN** the user presses `?` twice, on the page and in the search popup
@@ -167,7 +173,6 @@ After a key has changed the playback, the position, the volume or the place of a
 #### Scenario: The help opens without a keyboard
 - **WHEN** the user presses "Change look" and then "Keyboard shortcuts"
 - **THEN** the help is shown from its beginning
-- **AND** on a device with a mouse, a button "Keyboard shortcuts" on the player opens it too
 
 #### Scenario: The help lists what works
 - **WHEN** the help is shown
@@ -179,9 +184,9 @@ After a key has changed the playback, the position, the volume or the place of a
 - **WHEN** the user presses `/`, Down or 2
 - **THEN** nothing happens behind the dialog
 
-#### Scenario: The help and its button fit every screen
-- **WHEN** the help is open, with the signs on and off, and when the player shows a failed command, at each screen size and in every template
-- **THEN** nothing scrolls sideways, overlaps or is cut off, and the message can be read whole
+#### Scenario: The help fits every screen
+- **WHEN** the help is open, with the signs on and off, at each screen size and in every template
+- **THEN** nothing scrolls sideways, overlaps or is cut off
 
 ### Requirement: Tooltips name the keys
 On devices with a mouse or trackpad, the tooltip of each control that a shortcut stands for SHALL name its keys. Other devices SHALL NOT get these tooltips.

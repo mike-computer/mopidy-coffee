@@ -89,7 +89,9 @@ function handleKey(event: KeyboardEvent): void {
 /** Whether the control with the focus needs this key itself. */
 function isOwn(event: KeyboardEvent, key: string): boolean {
   const element = event.target as Element;
-  if (element.matches('input[type="range"]')) return key.startsWith("Arrow");
+  if (element.matches('input[type="range"]')) {
+    return key.startsWith("Arrow") && !pressed;
+  }
   if (element.matches("button")) {
     // After a click with the mouse, Space is meant for the player.
     return key.endsWith("Enter") || (key === "Space" && !pressed);
@@ -102,7 +104,16 @@ function isOwn(event: KeyboardEvent, key: string): boolean {
 }
 ```
 
-- **`pressed`: the focus came from a press.** In Chrome a clicked button keeps the focus, and after "Remove" the next row's "Remove" gets it. Space would then skip or remove another song instead of pausing. `:focus-visible` does not tell: both engines turn it on before the `keydown` handler runs. So keep two variables: `pressing` is true after `pointerdown` and false after `keydown` (both on `window` with `capture`), and `focusin` copies `pressing` to `pressed`. Enter still presses such a button.
+- **`pressed`: the focus came from a press.** In Chrome a clicked button keeps the focus, and after "Remove" the next row's "Remove" gets it. Space would then skip or remove another song instead of pausing. A clicked slider keeps the focus too, and Right would seek 1 s and Down move the song back. `:focus-visible` does not tell: both engines turn it on before the `keydown` handler runs. So keep two variables, both set to false when the listener is mounted, or one test leaks into the next. Enter still presses a clicked button.
+
+  | Event on `window` | Does |
+  | --- | --- |
+  | `pointerdown`, with `capture` | `pressing = true` |
+  | `keydown` of Tab, with `capture`, also with Shift or Option | `pressing = false` |
+  | `pick()`, just before its `focus()` | `pressing = false` |
+  | `focusin` | `pressed = pressing` |
+
+  **No other key may clear `pressing`.** A dialog that closes gives the focus back to the clicked button, and so does a return to the window. Had `/`, Esc or Cmd cleared it, the next Space would press the button. Rows that other code focuses afterwards (after Delete, or back from an album) stay chosen, because `pick()` came before.
 - `PACE` is 100 ms: some systems repeat 30 times a second, and a room should not get from quiet to full volume in half a second.
 - `/`: `openSearch()`, then focus and select the popup's field if it is there already. `preventDefault` keeps the "/" out of the field.
 - `?`: a new dialog kind `shortcuts`. It opens above the search popup, and Esc closes only the dialog on top.
@@ -115,8 +126,8 @@ function isOwn(event: KeyboardEvent, key: string): boolean {
 
 **The row itself gets the focus.** Queue rows (`li` in both `QueueRow.tsx`), songs, artists, albums and recent searches (`li` in `SearchPopup.tsx`) get `data-pick` and `tabIndex={-1}`. The focus works in Safari without Tab, a screen reader reads the row, and React keeps it when the row moves. *Alternative:* focus a button in the row; then Enter would press that button instead of playing the song.
 
-- `pick(list, by, first)`: the row that contains the focus decides where Down and Up go; at the ends they stay. Without one, start in the queue at `aria-current="true"`, and in the results at the first row whose top is not above the top of `.search-list`; else at the first row. Then `focus({ preventScroll: true })` and `scrollIntoView({ block: "nearest", behavior: "instant" })`.
-- **Into the queue.** Down and Up work on the page wherever the focus is, except on a slider. This replaces the browser's scrolling by arrow keys; Page Up, Page Down, Home, End and the wheel still scroll. In a small window Pour hides its queue: find it by `[data-queue-heading]`, and do nothing while its computed `visibility` is `hidden`. There it is opened by its link, which has no key. In Line's rows of a large screen, Down goes to the next song, which stands to the right.
+- `pick(list, by, first)`: the row that contains the focus decides where Down and Up go; at the ends they stay. Without one, start in the queue at `aria-current="true"`, and in the results at the first row whose top is not above the top of `.search-list`; else at the first row. Then `pressing = false`, `focus({ preventScroll: true })` and `scrollIntoView({ block: "nearest", behavior: "instant" })`.
+- **Into the queue.** Down and Up work on the page wherever the focus is, except on a slider that was reached with Tab. This replaces the browser's scrolling by arrow keys; Page Up, Page Down, Home, End and the wheel still scroll. In a small window Pour hides its queue: find it by `[data-queue-heading]`, and do nothing while its computed `visibility` is `hidden`. There it is opened by its link, which has no key. In Line's rows of a large screen, Down goes to the next song, which stands to the right.
 - **`picked()`**: the focused element, if it has `data-pick` and `pressed` is false. On macOS, Safari does not focus a clicked button but the nearest element around it that can be focused, which is now the row. Without this check, Delete after a click would remove a song that is not marked.
 - **Results** press the row's own button with `.click()`: `[data-place="end"]`, `next` or `now`, and `data-enter` on the button of artists, albums and recent searches. So the button shows pending and done as always. Pour hides two of the three in small windows; when `getClientRects()` is empty, say the button's `aria-label`. Filters get `data-kind`: press the one of that number and focus `.search-list`, because the row may be gone.
 - **Queue rows**: `playEntry`, `removeEntry`, and `stepMove` inside `flushSync`, then say "2 of 4" by `arrangeable` and scroll the row into view.
@@ -132,21 +143,13 @@ While a text is said, the "Undo" button gets the class `sr-only` instead of its 
 
 *Alternative:* a large symbol in the middle of the screen. It would have to lie above modal dialogs, and be announced inside them.
 
-## 5. The help sheet, its button and the tooltips
+## 5. The help sheet and the tooltips
 
 **Sheet:** `Shortcuts` in `Dialogs.tsx`, inside `Modal` with a new prop `wide`: width `min(52rem, 100vw - 24px)`, and the title gets `tabIndex={-1}` and the focus, or the sheet would open at its end. Three groups, "Everywhere", "In the search" and "In the queue", each a `dl` with rows of at least 36 px, words on the left and `kbd` on the right; two columns from 768 px on (`md:columns-2`, `break-inside-avoid`), one below, where the sheet scrolls. Below them, 16 px apart, a `button` with `role="switch"` and `aria-checked` in the style of the dialog's other buttons, "Use - + / ? and 1 to 4" with "On" or "Off" (`aria-hidden`) at its right end, and "Turn them off if speech input or a screen reader presses them by mistake. Only this device changes." While off, these rows say "Off" instead of their keys. Do not strike them through: `line-through` is already a class of Line and takes the rows out of the layout. *Alternative:* a checkbox; the check for 44 px targets rejects it.
 
-**Ways to open it:** `?`; a button "Keyboard shortcuts" at the end of the dialog "Choose a look", on every device; and `ShortcutsButton` (in `Controls.tsx`) right after "Change look" on the player, shown only with `@media (any-hover: hover) and (any-pointer: fine)`. *Alternative:* the button on phones too: one more icon that means nothing there.
+**Ways to open it:** `?`, and a button "Keyboard shortcuts" at the end of the dialog "Choose a look", on every device. *Alternative:* a button of its own on the player: one more icon beside the search, for something that is needed once.
 
-| | Pour | Line |
-| --- | --- | --- |
-| Icon | `<path d="M5.5 6.5h13a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V9.5a3 3 0 0 1 3-3zM7 10.5h.01M12 10.5h.01M17 10.5h.01M8.5 14.2h7" />` | `<path d="M2 6h20v12H2zM6 10.5h2M11 10.5h2M16 10.5h2M8 14.5h8" />` in the class `line-icon` |
-| Button | classes `pour-look pour-keys`, 44 px, `margin-left: -6px` | classes `line-look line-keys`, the same |
-| Room | the name plate may be 250 px instead of 200 px wide. Make it a variable `--pour-name`: the plate's `max-width`; landscape: the message's `right` is `calc(var(--pour-name) + 8px)`; desktop: the search is at `left: calc(var(--pour-name) + 44px)` with `width: min(480px, 100vw - var(--pour-side) - var(--pour-name) - 92px)` | from 900 to 1199 px (and 560 px high) the search is 226 px wide instead of 280 px, or the message is cut short. Only where the button is shown |
-
-Both looks have it in the same place on a phone-sized window, in landscape and on a desktop. Pour's open queue hides the whole plate, as today.
-
-**Tooltips** are the native `title`, as on the mode buttons. `useTooltip()` returns `tooltip(id, text, nth?)`: "Pause (Space)", or undefined when the media query above does not match (read while rendering) or a sign is turned off. On: play, both sliders, search, close queue, close search, the four types, the three buttons of a result, "Play", "Remove" and "Move" of an entry, and the help button. *Alternative:* own tooltips: more code and one more thing that can cover a control.
+**Tooltips** are the native `title`, as on the mode buttons. `useTooltip()` returns `tooltip(id, text, nth?)`: "Pause (Space)", or undefined when `(any-hover: hover) and (any-pointer: fine)` does not match (read with `window.matchMedia` while rendering) or a sign is turned off. On: play, both sliders, search, close queue, close search, the four types, the three buttons of a result, and "Play", "Remove" and "Move" of an entry. *Alternative:* own tooltips: more code and one more thing that can cover a control.
 
 | State | What both looks show |
 | --- | --- |
@@ -172,7 +175,7 @@ No new wait on Mopidy: keys send the commands of the buttons, whose waits are in
 
 1. Down enters the queue and the marked row has a ring; Delete, and Option with Up and Down.
 2. Cmd+Enter on a result.
-3. Click "Next song" with the mouse, then Space.
+3. Click "Next song" with the mouse, then Space; then `/`, Esc, Space; then switch to another program and back, and Space. It pauses or plays each time.
 4. With Telex and VNI switched on: `/`, `?`, `+`, `-`, 1 to 4, and Down from the field right after typing a word.
 5. VoiceOver: Control+Option+arrows still move its cursor, and the volume is announced.
 
@@ -181,4 +184,6 @@ No new wait on Mopidy: keys send the commands of the buttons, whose waits are in
 - A digit on a French keyboard without Shift; Alt+Up and Alt+Down on ChromeOS, which sends Page Up and Page Down.
 - A key for a whole opened album, for the filter by source, for "Show all" and for "Undo".
 - Going back to the chosen result after closing and opening the popup.
+- A row that was clicked with the mouse shows the ring at the next key press, but ignores Enter and Delete until Down or Up.
+- `-` while muted turns the sound on.
 - Said texts are dimmed and not announced while a small dialog is open.
