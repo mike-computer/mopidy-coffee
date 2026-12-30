@@ -9,12 +9,14 @@ COPY dev/mopidy/ /app/dev/mopidy/
 RUN pnpm run build
 
 FROM debian:trixie-slim
-# Debian's python3-gi saves compiling PyGObject here.
+# Debian's python3-gi saves compiling PyGObject here. Many YouTube songs are AAC
+# and need libav to play.
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends \
     ca-certificates \
     gir1.2-gst-plugins-base-1.0 \
     gir1.2-gstreamer-1.0 \
+    gstreamer1.0-libav \
     gstreamer1.0-plugins-good \
     python3-gi \
     python3-venv \
