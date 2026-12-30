@@ -2,7 +2,7 @@
 import { useRef } from "react";
 
 import { useShowCurrent } from "../../core/page";
-import { groupQueue } from "../../core/queue";
+import { groupQueue, useQueue } from "../../core/queue";
 import { useAppState } from "../../core/store";
 import { QueueRow } from "./QueueRow";
 
@@ -18,7 +18,7 @@ function showCurrent(list: HTMLElement): void {
 }
 
 export function QueueList() {
-  const queue = useAppState(({ player }) => player?.queue);
+  const queue = useQueue();
   const current = useAppState(({ player }) => player?.playback.current) ?? null;
   const random = useAppState(({ player }) => player?.options.random) ?? false;
   const list = useRef<HTMLDivElement>(null);

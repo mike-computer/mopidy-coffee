@@ -26,6 +26,13 @@ export async function undo(): Promise<void> {
   const { steps, commands } = store.getState();
   const step = steps.at(-1);
   if (!step || commands.undo?.status === "pending") return;
+  const { moved } = step;
+  if (moved !== undefined) {
+    // Otherwise they would hide for up to a second that the song goes back.
+    store.setState(({ moves }) => ({
+      moves: moves.filter(({ tlid }) => tlid !== moved),
+    }));
+  }
   await sendCommand("undo", "queue/undo", { undo: step.undo });
   // Also after a failure, which is explained: it would only fail again.
   store.setState(({ steps }) => ({
