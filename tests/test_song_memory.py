@@ -96,8 +96,10 @@ def test_a_damaged_memory_does_no_harm(
     static.mkdir()
 
     with static_files(static), serving(tmp_path, libraries={"shelf": shelf()}) as parts:
-        _, server = parts
-        message = open_playlist(server, "m3u:Friday.m3u8")
+        mopidy, server = parts
+        mopidy.add("shelf:1")
+        assert server.post("/api/playlists/save", {"name": "Saved"}).status == 204
+        message = open_playlist(server, "m3u:Saved.m3u8")
         assert server.get("/").status == 200
 
     assert message["status"] == "done"

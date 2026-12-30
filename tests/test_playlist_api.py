@@ -1,6 +1,9 @@
 """Stored playlists over HTTP: Mopidy's own `m3u` on a temporary folder, a real
 Core and fake sources."""
 
+import queue
+import threading
+import unicodedata
 from collections.abc import Generator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -10,17 +13,21 @@ from pathlib import Path
 from typing import Any, cast
 from unittest import mock
 
+import pykka
 import pytest
 from mopidy import backend, ext
 from mopidy.config import Config
+from mopidy.core import CoreListener
 from mopidy.models import Artist, Playlist, Ref, Track
 from mopidy.types import DurationMs, Uri, UriScheme
 
-from mopidy_coffee import search
+from mopidy_coffee import playlist_api, search
+from mopidy_coffee.hub import StateHub
 from mopidy_coffee.song_memory import SongMemory
+from mopidy_coffee.sources import Source
 
 from .fakes import LIMIT, FakeMopidy, Gate, running_mopidy
-from .mopidy_http import Server, running_server
+from .mopidy_http import Response, Server, running_server
 from .test_browse_api import OPEN, SEARCH, Shelf, open_messages, shelf
 
 
@@ -32,6 +39,8 @@ class Stored(backend.PlaylistsProvider):
     gate: Gate  # In the way of everything.
     broken: bool
     silent: bool  # Answers None, as a provider may.
+    write_gate: Gate  # In the way of `save` only.
+    refuses: str | None  # "create", "save", or "raise" for a save that raises.
 
     def as_list(self) -> list[Ref]:
         self._asked("as_list")
@@ -45,6 +54,24 @@ class Stored(backend.PlaylistsProvider):
     def lookup(self, uri: Uri) -> Playlist | None:
         self._asked(f"lookup {uri}")
         return self.stored.get(uri)
+
+    def create(self, name: str) -> Playlist | None:
+        self._asked(f"create {name}")
+        if self.refuses == "create":
+            return None
+        created = playlist(f"m3u:{name}", name)
+        self.stored[str(created.uri)] = created
+        return created
+
+    def save(self, playlist: Playlist) -> Playlist | None:
+        self._asked("save")
+        self.write_gate.pass_through()
+        if self.refuses == "raise":
+            raise RuntimeError("broken")
+        if self.refuses == "save":
+            return None
+        self.stored[str(playlist.uri)] = playlist
+        return playlist
 
     def _asked(self, call: str) -> None:
         self.calls.append(call)
@@ -65,6 +92,8 @@ def stored(*playlists: Playlist) -> type[Stored]:
         "gate": Gate(),
         "broken": False,
         "silent": False,
+        "write_gate": Gate(),
+        "refuses": None,
     }
     return cast(type[Stored], type("Stored", (Stored,), attributes))
 
@@ -131,6 +160,7 @@ def serving(
         finally:
             for extra in sources.values():
                 extra.playlists.gate.open()
+                extra.playlists.write_gate.open()
 
 
 def write_m3u(data_dir: Path, name: str, *songs: tuple[str, str]) -> None:
@@ -602,3 +632,363 @@ def test_a_stored_playlist_is_read_again_when_it_has_changed(tmp_path: Path) -> 
 
     assert [row["title"] for row in before["tracks"]] == ["Old"]
     assert [row["title"] for row in after["tracks"]] == ["New"]
+
+
+# The queue can be saved as a playlist.
+
+SAVE = "/api/playlists/save"
+
+
+def save(server: Server, name: object = "Friday") -> Response:
+    return server.post(SAVE, {"name": name})
+
+
+def files(data_dir: Path) -> dict[str, str]:
+    """What the folder for playlists holds."""
+    return {
+        path.name: path.read_text(encoding="utf-8")
+        for path in (data_dir / "playlists").iterdir()
+    }
+
+
+def error_of(response: Response, status: int, code: str) -> dict[str, Any]:
+    assert response.status == status, response.body
+    body = response.json()
+    assert body["code"] == code
+    return body
+
+
+class Listener(pykka.ThreadingActor, CoreListener):
+    """Another program that is told what core does."""
+
+    def __init__(self, heard: "queue.Queue[Playlist]") -> None:
+        super().__init__()
+        self._heard = heard
+
+    def playlist_changed(self, playlist: Playlist) -> None:
+        self._heard.put(playlist)
+
+
+def test_the_queue_is_saved_and_listed(tmp_path: Path) -> None:
+    heard: queue.Queue[Playlist] = queue.Queue()
+    with serving(tmp_path, libraries={"shelf": shelf()}) as (mopidy, server):
+        Listener.start(heard)
+        mopidy.add("shelf:1", "fake:2", "shelf:1")
+
+        response = save(server)
+
+        assert response.status == 204, response.body
+        assert names(list_playlists(server)["m3u"]) == ["Friday"]
+        saved = heard.get(timeout=LIMIT)
+
+    assert (saved.uri, saved.name) == ("m3u:Friday.m3u8", "Friday")
+    assert files(tmp_path) == {
+        "Friday.m3u8": "#EXTM3U\n"
+        "#EXTINF:-1,Title of shelf:1\nshelf:1\n"
+        "#EXTINF:-1,fake:2\nfake:2\n"
+        "#EXTINF:-1,Title of shelf:1\nshelf:1\n"
+    }
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r\n", "\u2028"])
+def test_a_title_with_a_line_break_stays_one_song(
+    tmp_path: Path, line_break: str
+) -> None:
+    with serving(tmp_path) as (mopidy, server):
+        title = f"Evil{line_break}fake:other"
+        mopidy.controls.tracks["fake:1"] = Track(uri=Uri("fake:1"), name=title)
+        mopidy.add("fake:1", "fake:2")
+
+        assert save(server).status == 204
+
+        message = open_playlist(server, "m3u:Friday.m3u8")
+
+    assert [row["uri"] for row in message["tracks"]] == ["fake:1", "fake:2"]
+    assert files(tmp_path) == {
+        "Friday.m3u8": "#EXTM3U\n#EXTINF:-1,Evil fake:other\nfake:1\n"
+        "#EXTINF:-1,fake:2\nfake:2\n"
+    }
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("AC/DC", "AC|DC"),
+        ("../../x", "..|..|x"),
+        (".hidden", ".hidden"),
+        ("\N{GUITAR}" * 60, "\N{GUITAR}" * 60),
+        ("Nhạc buổi tối ở Huế", "Nhạc buổi tối ở Huế"),
+        (" \n Road \n trip \t ", "Road trip"),
+    ],
+)
+def test_any_name_can_be_used(tmp_path: Path, name: str, shown: str) -> None:
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    with serving(data_dir) as (mopidy, server):
+        mopidy.add("fake:1")
+
+        response = save(server, name)
+
+        assert response.status == 204, response.body
+        [row] = list_playlists(server)["m3u"]["albums"]
+        message = open_playlist(server, row["uri"])
+
+    assert row["name"] == shown
+    assert [track["uri"] for track in message["tracks"]] == ["fake:1"]
+    assert list(files(data_dir)) == [f"{shown}.m3u8"]
+    assert [path.name for path in tmp_path.iterdir()] == ["data"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"name": None},
+        {"name": 1},
+        {"name": ["Friday"]},
+        {"name": ""},
+        {"name": "x" * 61},
+        {"name": "  \n "},
+        {"name": "."},
+        {"name": ". ."},
+        {"name": " .. . "},
+    ],
+)
+def test_an_unusable_name_is_rejected(tmp_path: Path, body: dict[str, Any]) -> None:
+    with serving(tmp_path) as (mopidy, server):
+        mopidy.add("fake:1")
+
+        error_of(server.post(SAVE, body), 400, "invalid_request")
+
+    assert files(tmp_path) == {}
+
+
+def test_an_empty_queue_is_not_saved(tmp_path: Path) -> None:
+    with serving(tmp_path) as (_, server):
+        error_of(save(server), 400, "invalid_request")
+
+    assert files(tmp_path) == {}
+
+
+@pytest.mark.parametrize(
+    ("refuses", "asked"),
+    [
+        ("create", ["as_list", "create Friday"]),
+        ("save", ["as_list", "create Friday", "save"]),
+        ("raise", ["as_list", "create Friday", "save"]),
+    ],
+)
+def test_a_failed_save_says_so(tmp_path: Path, refuses: str, asked: list[str]) -> None:
+    source = Extra(stored())
+    source.playlists.refuses = refuses
+    with serving(tmp_path, m3u=False, sources={"m3u": source}) as (mopidy, server):
+        mopidy.add("fake:1")
+
+        error_of(save(server), 502, "mopidy_error")
+
+    assert source.playlists.calls == asked
+
+
+@pytest.mark.parametrize("m3u_songs", [False, True])
+def test_without_a_place_for_playlists_nothing_is_saved(
+    tmp_path: Path, m3u_songs: bool
+) -> None:
+    other = Extra(stored())
+    # A library of that scheme without playlists is no place for them either.
+    libraries = {"m3u": shelf()} if m3u_songs else {}
+    with serving(tmp_path, m3u=False, sources={"tube": other}, libraries=libraries) as (
+        mopidy,
+        server,
+    ):
+        mopidy.add("fake:1")
+
+        error_of(save(server), 404, "not_found")
+
+    assert other.playlists.calls == []
+
+
+def test_a_slow_disk_holds_up_nobody(tmp_path: Path) -> None:
+    disk = Extra(stored())
+    with serving(tmp_path, m3u=False, sources={"m3u": disk}) as (mopidy, server):
+        mopidy.add("fake:1")
+        list_playlists(server)  # The sources are described by now.
+        disk.playlists.write_gate.close()
+        with (
+            mock.patch.object(playlist_api, "SAVE_LIMIT", 2.0),
+            ThreadPoolExecutor(1) as person,
+        ):
+            saving = person.submit(save, server)
+            disk.playlists.write_gate.wait_until_reached()
+
+            assert server.post("/api/mixer/volume", {"volume": 20}).status == 204
+            with server.stream(SEARCH, {"session": "b", "text": "tune"}) as searching:
+                searching.next()
+                assert searching.rest()[-1]["reason"] == "complete"
+            assert server.get("/api/version").status == 200
+
+            body = error_of(saving.result(timeout=LIMIT), 504, "mopidy_timeout")
+
+    assert body["sent"] is True
+
+
+def test_reading_the_queue_and_saving_share_one_limit(tmp_path: Path) -> None:
+    limits: list[float] = []
+    command = Source.command
+
+    async def noting(source: Source, send: Any, max_wait: float) -> Any:
+        limits.append(max_wait)
+        return await command(source, send, max_wait)
+
+    with (
+        mock.patch.object(Source, "command", noting),
+        serving(tmp_path) as (mopidy, server),
+    ):
+        mopidy.add("fake:1")
+
+        assert save(server).status == 204
+
+    [left] = limits
+    assert 0 < left < playlist_api.SAVE_LIMIT
+
+
+def test_a_save_that_core_does_not_answer_ends(tmp_path: Path) -> None:
+    with (
+        mock.patch.object(StateHub, "start"),  # So core's lane is only for this.
+        mock.patch.object(playlist_api, "SAVE_LIMIT", 0.5),
+        serving(tmp_path) as (mopidy, server),
+    ):
+        mopidy.block_core()
+
+        error_of(save(server), 504, "mopidy_timeout")
+
+        mopidy.unblock_core()
+
+    assert files(tmp_path) == {}
+
+
+@pytest.mark.parametrize(
+    ("headers", "status", "code"),
+    [
+        ({"Origin": "http://evil.example"}, 403, "forbidden_origin"),
+        ({"Content-Type": "text/plain"}, 415, "unsupported_media_type"),
+    ],
+)
+def test_a_save_from_elsewhere_is_rejected(
+    tmp_path: Path, headers: dict[str, str], status: int, code: str
+) -> None:
+    with serving(tmp_path) as (mopidy, server):
+        mopidy.add("fake:1")
+
+        error_of(server.post(SAVE, {"name": "Friday"}, headers), status, code)
+
+    assert files(tmp_path) == {}
+
+
+# Saving never replaces a playlist.
+
+
+@pytest.mark.parametrize("name", ["Friday", " friday ", "FRIDAY"])
+def test_a_taken_name_is_refused(tmp_path: Path, name: str) -> None:
+    write_m3u(tmp_path, "Friday", ("Old", "fake:old"))
+    before = files(tmp_path)
+    with serving(tmp_path) as (mopidy, server):
+        mopidy.add("fake:new")
+
+        error_of(save(server, name), 409, "name_taken")
+
+    assert files(tmp_path) == before
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "AC/DC",
+        "ac|dc",
+        unicodedata.normalize("NFC", "Phố"),
+        # Full-width letters are the same to NFKC.
+        "\uff21\uff23|\uff24\uff23",
+    ],
+)
+def test_a_name_that_would_be_the_same_file_is_refused(
+    tmp_path: Path, name: str
+) -> None:
+    write_m3u(tmp_path, "AC|DC", ("Old", "fake:old"))
+    write_m3u(tmp_path, unicodedata.normalize("NFD", "Phố"), ("Old", "fake:old"))
+    before = files(tmp_path)
+    with serving(tmp_path) as (mopidy, server):
+        mopidy.add("fake:new")
+
+        error_of(save(server, name), 409, "name_taken")
+
+    assert files(tmp_path) == before
+
+
+def test_a_playlist_without_a_name_takes_none(tmp_path: Path) -> None:
+    nameless = Extra(stored(playlist("m3u:1")))
+    with serving(tmp_path, m3u=False, sources={"m3u": nameless}) as (mopidy, server):
+        mopidy.add("fake:1")
+
+        assert save(server).status == 204
+
+
+def test_two_people_save_under_one_name(tmp_path: Path) -> None:
+    disk = Extra(stored())
+    submitted = threading.Semaphore(0)
+    command = Source.command
+
+    async def counting(source: Source, send: Any, max_wait: float) -> Any:
+        # Submitted to the source's lane before anything else happens here.
+        submitted.release()
+        return await command(source, send, max_wait)
+
+    with (
+        mock.patch.object(Source, "command", counting),
+        serving(tmp_path, m3u=False, sources={"m3u": disk}) as (mopidy, server),
+    ):
+        mopidy.add("fake:1", "fake:2")
+        list_playlists(server)
+        disk.playlists.gate.close()
+        with ThreadPoolExecutor(5) as people:
+            saving = [people.submit(save, server) for _ in range(5)]
+            for _ in saving:
+                assert submitted.acquire(timeout=LIMIT)
+            disk.playlists.gate.open()
+            statuses = sorted(one.result(timeout=LIMIT).status for one in saving)
+
+    assert statuses == [204, 409, 409, 409, 409]
+    [saved] = disk.playlists.stored.values()
+    assert [track.uri for track in saved.tracks] == ["fake:1", "fake:2"]
+
+
+def test_five_people_save_under_one_name_with_mopidys_playlists(
+    tmp_path: Path,
+) -> None:
+    with serving(tmp_path) as (mopidy, server):
+        mopidy.add("fake:1", "fake:2")
+        with ThreadPoolExecutor(5) as people:
+            statuses = sorted(r.status for r in people.map(save, [server] * 5))
+
+    assert statuses == [204, 409, 409, 409, 409]
+    assert files(tmp_path) == {
+        "Friday.m3u8": "#EXTM3U\n#EXTINF:-1,fake:1\nfake:1\n#EXTINF:-1,fake:2\nfake:2\n"
+    }
+
+
+# Details of saved songs are remembered.
+
+
+def test_a_saved_playlist_has_its_details_after_a_restart(tmp_path: Path) -> None:
+    with serving(tmp_path, libraries={"shelf": shelf()}) as (mopidy, server):
+        mopidy.add("shelf:1", "shelf:2")
+        assert save(server).status == 204
+    library = shelf()
+    with tapes(tmp_path, shelf=library) as (_, server):
+        library.lookup_gate.close()
+
+        message = open_playlist(server, "m3u:Friday.m3u8")
+
+    assert listed(message) == [
+        ("shelf:1", "Title of shelf:1", ["Ann"], 1000),
+        ("shelf:2", "Title of shelf:2", ["Ann"], 1000),
+    ]
+    assert library.lookups == []

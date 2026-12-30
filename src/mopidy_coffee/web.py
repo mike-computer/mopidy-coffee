@@ -35,6 +35,7 @@ from .player_api import (
     go_back,
     go_next,
 )
+from .playlist_api import SaveHandler
 from .queue_api import (
     ClearHandler,
     History,
@@ -171,6 +172,11 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
             absolute_rule(base + r"/api/queue/add"),
             AddHandler,
             {"sources": sources, "hub": hub, "memory": memory, **commands},
+        ),
+        (
+            absolute_rule(base + r"/api/playlists/save"),
+            SaveHandler,
+            {"sources": sources, "memory": memory, **commands},
         ),
         (absolute_rule(player + "play"), PlayHandler, commands),
         (absolute_rule(player + "pause"), PauseHandler, commands),
