@@ -267,6 +267,17 @@ test("a search for a name opens the popup at its results", () => {
   expect(shown()).toEqual({ kind: "search", text: "queen" });
 });
 
+test("A new search from an opened folder shows the search", async () => {
+  openSearch();
+  openInSearch(browse);
+  openInSearch(top);
+
+  submitSearch("queen");
+
+  await reached(1);
+  expect(shown()).toEqual({ kind: "search", text: "queen" });
+});
+
 test("`/` in an opened folder keeps the folder", () => {
   openSearch();
   openInSearch(browse);

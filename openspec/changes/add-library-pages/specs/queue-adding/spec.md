@@ -10,6 +10,11 @@ With `folder` set to true, `POST <path>/api/queue/add` SHALL add the songs direc
 - **WHEN** it is added at `end`, `next` or `now`
 - **THEN** its three songs stand together in the order of the folder, with their titles and lengths, and nothing of the subfolder is added
 
+#### Scenario: Songs of a folder that look alike are all added
+- **GIVEN** a folder with three songs that have different addresses but the same title, artist and length
+- **WHEN** it is added
+- **THEN** all three are in the queue
+
 #### Scenario: A folder that is open is added while its source is busy
 - **GIVEN** a folder was just opened, and its source is now stuck in a search
 - **WHEN** the folder is added

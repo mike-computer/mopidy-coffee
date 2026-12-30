@@ -583,6 +583,16 @@ def test_a_folder_without_songs_is_not_found(
         assert queued(mopidy) == []
 
 
+def test_songs_of_a_folder_that_look_alike_are_all_added(tmp_path: Path) -> None:
+    with browsing(tmp_path, numbered(3)) as (mopidy, server, library):
+        library.title = "The Hobbit"
+
+        response = add_folder(server)
+
+        assert response.status == 204, response.body
+        assert queued(mopidy) == ["fake:0", "fake:1", "fake:2"]
+
+
 def test_a_folder_that_fails_adds_nothing(tmp_path: Path) -> None:
     with browsing(tmp_path, numbered(3)) as (mopidy, server, library):
         library.lookup_error = True

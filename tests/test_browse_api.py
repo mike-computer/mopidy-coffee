@@ -33,6 +33,7 @@ class Shelf(backend.LibraryProvider):
     browse_gate: Gate
     lookup_gate: Gate
     lookup_error: bool = False
+    title: str | None = None  # Every song has this one.
 
     def __init__(self, backend: Any) -> None:
         super().__init__(backend)
@@ -55,7 +56,7 @@ class Shelf(backend.LibraryProvider):
             uri: [
                 Track(
                     uri=uri,
-                    name=f"Title of {uri}",
+                    name=self.title or f"Title of {uri}",
                     artists=frozenset([Artist(name="Ann")]),
                     length=DurationMs(1000),
                 )
@@ -254,6 +255,18 @@ def test_the_songs_of_a_large_folder_are_listed_by_name(tmp_path: Path) -> None:
 
     assert titles(message) == [f"Song {n}" for n in range(101)]
     assert library.lookups == []
+
+
+def test_songs_that_look_alike_are_all_listed(tmp_path: Path) -> None:
+    library = shelf(root=songs(3))
+    library.title = "The Hobbit"  # And one artist and length: a book in parts.
+    with serving(tmp_path, shelf=library) as (_, server):
+        message = open_folder(server)
+
+    assert titles(message) == ["The Hobbit"] * 3
+    assert [track["uri"] for track in message["tracks"]] == [
+        ref.uri for ref in songs(3)
+    ]
 
 
 def test_a_lookup_that_fails_leaves_the_names(tmp_path: Path) -> None:

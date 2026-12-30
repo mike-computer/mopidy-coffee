@@ -37,6 +37,11 @@
 - **THEN** every song has the title, artists and length that its lookup gave, in the order of the folder
 - **AND** the source was asked for 25, 25 and 10 songs
 
+#### Scenario: Songs that look alike are all listed
+- **GIVEN** a folder with three songs that have different addresses but the same title, artist and length
+- **WHEN** it is opened
+- **THEN** all three are listed
+
 #### Scenario: The songs of a large folder are listed by name
 - **GIVEN** a folder with 101 songs
 - **WHEN** it is opened

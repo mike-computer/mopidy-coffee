@@ -17,7 +17,7 @@ from .api import ApiError, CommandHandler, invalid, not_done
 from .bridge import MopidyFuture, switched, then
 from .hub import StateHub
 from .links import to_uri
-from .results import Answer, make_rows
+from .results import Answer, make_folder_rows, make_rows
 from .search import FOLDER_SONGS, Question, can_open_uri
 from .search_api import read_text
 from .sources import Source, Sources, find_owner
@@ -81,16 +81,17 @@ async def find_tracks(source: Source, uri: str, *, folder: bool) -> Sequence[Tra
             "Mopidy Coffee: %s could not look up a song: %r", source.name, error
         )
         raise not_done() from error
-    tracks = await asyncio.to_thread(listed_tracks, question.found)
+    tracks = await asyncio.to_thread(listed_tracks, question.found, folder=folder)
     if folder and len(tracks) > FOLDER_SONGS:
         raise invalid(f"A folder with more than {FOLDER_SONGS} songs is not added.")
     return tracks
 
 
-def listed_tracks(found: Answer) -> list[Track]:
-    """The songs that the opened album shows: duplicates are listed once."""
+def listed_tracks(found: Answer, *, folder: bool) -> list[Track]:
+    """The songs that the opened page shows: duplicates are listed once."""
     tracks = {track.uri: track for track in found.tracks}
-    return [tracks[row["uri"]] for row in make_rows(found)["tracks"]]
+    render = make_folder_rows if folder else make_rows
+    return [tracks[row["uri"]] for row in render(found)["tracks"]]
 
 
 class AddHandler(CommandHandler):
