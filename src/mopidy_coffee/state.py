@@ -23,7 +23,7 @@ def make_track_row(track: Track) -> Json:
     """A track as clients get it. Any metadata may be missing."""
     return {
         "uri": track.uri,
-        "title": _make_title(track),
+        "title": make_title(track.name, track.uri),
         "artists": names_of(track.artists),
         "album": (track.album and track.album.name) or None,
         "lengthMs": track.length or None,
@@ -35,11 +35,12 @@ def names_of(artists: Iterable[Artist]) -> list[str]:
     return sorted(names, key=lambda name: (name.casefold(), name))
 
 
-def _make_title(track: Track) -> str:
-    if track.name and track.name.strip():
-        return track.name
-    file_name = unquote(track.uri.rpartition("/")[2])
-    return file_name if file_name.strip() else track.uri
+def make_title(name: str | None, uri: str) -> str:
+    """The name, or for something without one the last part of its address."""
+    if name and name.strip():
+        return name
+    file_name = unquote(uri.rpartition("/")[2])
+    return file_name if file_name.strip() else uri
 
 
 def encode_queue(tl_tracks: Iterable[TlTrack]) -> str:

@@ -5,22 +5,26 @@ import logging
 import unicodedata
 from collections.abc import AsyncGenerator, Iterable
 from functools import partial
+from itertools import batched
 
 from mopidy.models import Album, Ref, SearchResult, Track
 from mopidy.types import DistinctField, Query, SearchField, Uri
 
 from .bridge import MopidyFuture, in_turn
 from .results import (
+    MAX_LISTED,
     Answer,
     Names,
     best_names,
     by_artist,
     fold,
     from_names,
+    from_refs,
     from_search,
     from_tracks,
     in_album_order,
     merge,
+    with_details,
 )
 from .sources import Source
 
@@ -39,6 +43,7 @@ NAMES_PER_FIELD: tuple[tuple[DistinctField, int], ...] = (
 SEARCH_ONLY_ARTISTS = ("youtube:", "yt:")
 # How many of the songs that browsing an artist lists are looked up.
 BROWSED_TRACKS = 25
+FOLDER_SONGS = 100  # So many are looked up, and can be added at once.
 
 
 def can_open_uri(source: Source, uri: str) -> bool:
@@ -117,11 +122,36 @@ class Question:
             answer = in_album_order(answer)
         self.found = merge(self.found, answer)
 
-    async def _browse(self, uri: str, artist: str | None = None) -> None:
+    async def show_root(self) -> None:
+        """The source itself, as a folder. Asks nobody."""
         library = self._source.library
-        refs = await self._source.ask(
-            ("browse", uri), lambda: library.calls.browse(Uri(uri)).map(tuple)
+        root = Ref.directory(uri=Uri(library.root or ""), name=library.name)
+        self.found = Answer(folders=(root,))
+
+    async def open_folder(self, uri: str) -> None:
+        """What the folder lists, with the details of its songs if they are few."""
+        refs = await self._list(uri)
+        self.found = from_refs(refs)
+        songs = [ref.uri for ref in refs if ref.type == Ref.TRACK]
+        if len(songs) > FOLDER_SONGS:
+            return
+        # In parts, so that others can use the backend in between.
+        for part in batched(songs, BROWSED_TRACKS, strict=False):
+            self.found = with_details(self.found, await self._lookup(part))
+
+    async def _list(self, uri: str) -> tuple[Ref, ...]:
+        library = self._source.library
+        # Cut before the event loop sees it. One more than is shown tells that
+        # there are more.
+        return await self._source.ask(
+            ("browse", uri),
+            lambda: library.calls.browse(Uri(uri)).map(
+                lambda refs: tuple(refs)[: MAX_LISTED + 1]
+            ),
         )
+
+    async def _browse(self, uri: str, artist: str | None = None) -> None:
+        refs = await self._list(uri)
         prefix = f"{artist} - " if artist else ""
         albums = tuple(
             Album(uri=ref.uri, name=(ref.name or "").removeprefix(prefix))

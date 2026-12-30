@@ -1,0 +1,373 @@
+"""Browsing over HTTP, with Mopidy's web server, a real Core and fake backends."""
+
+from collections.abc import Generator, Iterable
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, ClassVar, cast
+from unittest import mock
+
+import pytest
+from mopidy import backend
+from mopidy.models import Artist, Ref, SearchResult, Track
+from mopidy.types import DurationMs, Percentage, Uri, UriScheme
+
+from mopidy_coffee import search_api
+
+from .fakes import FakeMopidy, Gate, running_mopidy
+from .mopidy_http import Server, running_server
+
+OPEN = "/api/open"
+SEARCH = "/api/search"
+
+
+class Shelf(backend.LibraryProvider):
+    """A library with folders under its own scheme, which notes what it was asked."""
+
+    root_directory: Ref | None = Ref.directory(uri=Uri("shelf:root"), name="Shelf")
+    schemes: ClassVar[tuple[str, ...]] = ()
+    folders: ClassVar[dict[str, list[Ref]]]
+    calls: list[str]
+    lookups: list[int]
+    browse_gate: Gate
+    lookup_gate: Gate
+    lookup_error: bool = False
+
+    def __init__(self, backend: Any) -> None:
+        super().__init__(backend)
+        if self.schemes:
+            vars(backend)["uri_schemes"] = [UriScheme(name) for name in self.schemes]
+
+    def browse(self, uri: Uri) -> list[Ref]:
+        self.calls.append(f"browse {uri}")
+        self.browse_gate.pass_through()
+        return self.folders.get(uri, [])
+
+    def lookup_many(self, uris: Iterable[Uri]) -> dict[Uri, list[Track]]:
+        uris = list(uris)
+        self.calls.append("lookup")
+        self.lookups.append(len(uris))
+        self.lookup_gate.pass_through()
+        if self.lookup_error:
+            raise RuntimeError("broken")
+        return {
+            uri: [
+                Track(
+                    uri=uri,
+                    name=f"Title of {uri}",
+                    artists=frozenset([Artist(name="Ann")]),
+                    length=DurationMs(1000),
+                )
+            ]
+            for uri in uris
+        }
+
+    def search(self, query: Any, uris: Any = None, exact: bool = False) -> SearchResult:
+        [text] = query["any"]
+        self.calls.append(f"search {text}")
+        return SearchResult(tracks=(Track(uri=Uri("shelf:found"), name=text),))
+
+
+def shelf(name: str = "shelf", **folders: list[Ref]) -> type[Shelf]:
+    """A new library with these folders, each under `<name>:<its key>`."""
+    attributes = {
+        "root_directory": Ref.directory(uri=Uri(f"{name}:root"), name=name.title()),
+        "folders": {f"{name}:{key}": refs for key, refs in folders.items()},
+        "calls": [],
+        "lookups": [],
+        "browse_gate": Gate(),
+        "lookup_gate": Gate(),
+    }
+    return cast(type[Shelf], type("Shelf", (Shelf,), attributes))
+
+
+class LookupOnly(backend.LibraryProvider):
+    def lookup(self, uri: Uri) -> list[Track]:
+        return []
+
+
+def songs(count: int) -> list[Ref]:
+    return [
+        Ref.track(uri=Uri(f"shelf:song:{n}"), name=f"Song {n}") for n in range(count)
+    ]
+
+
+def folder(uri: str, name: str | None = None) -> Ref:
+    return Ref.directory(uri=Uri(uri), name=name)
+
+
+@contextmanager
+def serving(
+    tmp_path: Path, **libraries: type[backend.LibraryProvider]
+) -> Generator[tuple[FakeMopidy, Server]]:
+    with (
+        running_mopidy(libraries=libraries) as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        try:
+            yield mopidy, server
+        finally:
+            for library in libraries.values():
+                if issubclass(library, Shelf):
+                    library.browse_gate.open()
+                    library.lookup_gate.open()
+
+
+def open_messages(server: Server, **fields: Any) -> list[dict[str, Any]]:
+    with server.stream(OPEN, {"session": "a", **fields}) as stream:
+        assert stream.response.status == 200
+        return stream.rest()
+
+
+def open_folder(
+    server: Server, uri: str = "shelf:root", source: str = "shelf"
+) -> dict[str, Any]:
+    """The message of the source about one folder."""
+    _, message, end = open_messages(server, source=source, type="folder", uri=uri)
+    assert end == {"type": "end", "reason": "complete"}
+    return message
+
+
+def titles(message: dict[str, Any]) -> list[str]:
+    return [track["title"] for track in message["tracks"]]
+
+
+def test_every_source_with_folders_is_one_folder(tmp_path: Path) -> None:
+    attic = shelf("attic", root=[folder("attic:top", "Top of the attic")])
+    with serving(tmp_path, shelf=shelf(), lookup=LookupOnly, attic=attic) as (
+        _,
+        server,
+    ):
+        start, *results, end = open_messages(server, type="sources")
+        [root] = next(m for m in results if m["id"] == "attic")["folders"]
+        top = open_folder(server, root["uri"], "attic")
+
+    assert start == {
+        "type": "start",
+        "link": False,
+        "sources": [
+            {"id": "attic", "name": "Attic", "status": "searching"},
+            {"id": "shelf", "name": "Shelf", "status": "searching"},
+        ],
+    }
+    assert end == {"type": "end", "reason": "complete"}
+    assert {m["id"]: m["folders"] for m in results} == {
+        "attic": [{"uri": "attic:root", "name": "Attic"}],
+        "shelf": [{"uri": "shelf:root", "name": "Shelf"}],
+    }
+    assert top["folders"] == [{"uri": "attic:top", "name": "Top of the attic"}]
+
+
+def test_the_list_of_sources_waits_for_nobody(tmp_path: Path) -> None:
+    library = shelf()
+    with serving(tmp_path, shelf=library, attic=shelf("attic")) as (mopidy, server):
+        open_messages(server, type="sources")  # The sources are described by now.
+        library.browse_gate.close()
+        body = {"session": "b", "source": "shelf", "type": "folder", "uri": "shelf:x"}
+        with server.stream(OPEN, body) as stuck:
+            stuck.next()
+            library.browse_gate.wait_until_reached()
+            mopidy.block_core()
+            asked = list(library.calls)
+
+            start, *results, end = open_messages(server, type="sources")
+
+            assert library.calls == asked
+            library.browse_gate.open()
+            mopidy.unblock_core()
+            stuck.rest()
+
+    assert [source["id"] for source in start["sources"]] == ["attic", "shelf"]
+    assert [m["status"] for m in results] == ["done", "done"]
+    assert end["reason"] == "complete"
+
+
+def test_without_folders_the_list_is_empty(tmp_path: Path) -> None:
+    with serving(tmp_path, lookup=LookupOnly) as (_, server):
+        messages = open_messages(server, type="sources")
+
+    assert messages == [
+        {"type": "start", "link": False, "sources": []},
+        {"type": "end", "reason": "complete"},
+    ]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"source": "shelf", "type": "folder"},
+        {"source": "shelf", "type": "folder", "uri": ""},
+        {"source": "shelf", "type": "folder", "uri": "fake:x"},
+        {"source": "nowhere", "type": "folder", "uri": "shelf:x"},
+        {"type": "folder", "uri": "shelf:x"},
+    ],
+)
+def test_an_invalid_request_for_a_folder_is_rejected(
+    tmp_path: Path, body: dict[str, Any]
+) -> None:
+    library = shelf()
+    with serving(tmp_path, shelf=library) as (_, server):
+        response = server.post(OPEN, {"session": "a", **body})
+
+    assert response.status == 400
+    assert response.json()["code"] == "invalid_request"
+    assert library.calls == []
+
+
+def test_a_folder_lists_its_entries_by_kind(tmp_path: Path) -> None:
+    entries = [
+        folder("shelf:sub", "Sub"),
+        Ref.artist(uri=Uri("shelf:artist:1"), name="An artist"),
+        Ref.album(uri=Uri("shelf:album:1"), name="An album"),
+        Ref.playlist(uri=Uri("shelf:playlist:1"), name="A playlist"),
+        Ref.track(uri=Uri("shelf:song:1"), name="A song"),
+    ]
+    with serving(tmp_path, shelf=shelf(root=entries)) as (_, server):
+        message = open_folder(server)
+
+    assert message["status"] == "done"
+    assert message["more"] is False
+    assert message["folders"] == [{"uri": "shelf:sub", "name": "Sub"}]
+    assert message["artists"] == [{"uri": "shelf:artist:1", "name": "An artist"}]
+    assert titles(message) == ["Title of shelf:song:1"]
+    assert [album["name"] for album in message["albums"]] == ["An album", "A playlist"]
+
+
+def test_the_songs_of_a_small_folder_have_their_details(tmp_path: Path) -> None:
+    library = shelf(root=songs(60))
+    with serving(tmp_path, shelf=library) as (_, server):
+        message = open_folder(server)
+
+    assert titles(message) == [f"Title of shelf:song:{n}" for n in range(60)]
+    assert all(track["artists"] == ["Ann"] for track in message["tracks"])
+    assert all(track["lengthMs"] == 1000 for track in message["tracks"])
+    assert library.lookups == [25, 25, 10]
+
+
+def test_the_songs_of_a_large_folder_are_listed_by_name(tmp_path: Path) -> None:
+    library = shelf(root=songs(101))
+    with serving(tmp_path, shelf=library) as (_, server):
+        message = open_folder(server)
+
+    assert titles(message) == [f"Song {n}" for n in range(101)]
+    assert library.lookups == []
+
+
+@pytest.mark.parametrize("status", ["failed", "timed_out"])
+def test_a_lookup_that_fails_leaves_the_names(tmp_path: Path, status: str) -> None:
+    library = shelf(root=[folder("shelf:sub", "Sub"), *songs(2)])
+    limit = 0.2 if status == "timed_out" else search_api.ANSWER_LIMIT
+    with (
+        mock.patch.object(search_api, "ANSWER_LIMIT", limit),
+        serving(tmp_path, shelf=library) as (_, server),
+    ):
+        if status == "failed":
+            library.lookup_error = True
+        else:
+            library.lookup_gate.close()
+
+        message = open_folder(server)
+
+    assert message["status"] == status
+    assert message["folders"] == [{"uri": "shelf:sub", "name": "Sub"}]
+    assert titles(message) == ["Song 0", "Song 1"]
+
+
+def test_a_huge_folder_is_cut_and_says_so(tmp_path: Path) -> None:
+    entries = [folder(f"shelf:sub:{n}", f"Sub {n}") for n in range(2500)]
+    with serving(tmp_path, shelf=shelf(root=entries)) as (_, server):
+        message = open_folder(server)
+
+    assert message["more"] is True
+    assert [f["name"] for f in message["folders"]] == [f"Sub {n}" for n in range(2000)]
+
+
+def test_an_entry_without_a_name_is_listed(tmp_path: Path) -> None:
+    entries = [
+        folder("shelf:dir/Some%20Folder"),
+        Ref.artist(uri=Uri("shelf:artist/Somebody")),
+        Ref.album(uri=Uri("shelf:album/Something")),
+        Ref.track(uri=Uri("shelf:song/A%20Song.mp3")),
+    ]
+    library = shelf(root=entries)
+    library.lookup_error = True  # So that nothing but the folder names them.
+    with serving(tmp_path, shelf=library) as (_, server):
+        message = open_folder(server)
+
+    assert [f["name"] for f in message["folders"]] == ["Some Folder"]
+    assert [a["name"] for a in message["artists"]] == ["Somebody"]
+    assert [a["name"] for a in message["albums"]] == ["Something"]
+    assert titles(message) == ["A Song.mp3"]
+
+
+def test_an_empty_folder_has_no_entries(tmp_path: Path) -> None:
+    with serving(tmp_path, shelf=shelf()) as (_, server):
+        message = open_folder(server, "shelf:nothing")
+
+    assert message["status"] == "done"
+    for kind in ("folders", "tracks", "artists", "albums"):
+        assert message[kind] == []
+
+
+def test_a_slow_folder_holds_up_nobody(tmp_path: Path) -> None:
+    library = shelf()
+    attic = shelf("attic")
+    with serving(tmp_path, shelf=library, attic=attic) as (mopidy, server):
+        library.browse_gate.close()
+        body = {"session": "a", "source": "shelf", "type": "folder", "uri": "shelf:x"}
+        with server.stream(OPEN, body) as stuck:
+            stuck.next()
+            library.browse_gate.wait_until_reached()
+
+            with server.stream(SEARCH, {"session": "b", "text": "tune"}) as search:
+                search.next()
+                others = {search.next()["id"] for _ in range(3)}
+                volume = server.post("/api/mixer/volume", {"volume": 30})
+                version = server.get("/api/version")
+                library.browse_gate.open()
+                search.rest()
+            stuck.rest()
+
+    assert others == {"attic", "fake", "other"}
+    assert volume.status == 204, volume.body
+    assert mopidy.controls.volume == Percentage(30)
+    assert version.status == 200
+
+
+def test_a_search_goes_between_the_lookups_of_a_folder(tmp_path: Path) -> None:
+    library = shelf(root=songs(50))
+    with serving(tmp_path, shelf=library) as (_, server):
+        library.lookup_gate.close()
+        body = {
+            "session": "a",
+            "source": "shelf",
+            "type": "folder",
+            "uri": "shelf:root",
+        }
+        with server.stream(OPEN, body) as folder_stream:
+            folder_stream.next()
+            library.lookup_gate.wait_until_reached()
+            search = {"session": "b", "text": "tune", "sources": ["shelf"]}
+            with server.stream(SEARCH, search) as search_stream:
+                search_stream.next()  # The search waits in the queue by now.
+                server.get("/api/version")
+                library.lookup_gate.open()
+                search_stream.rest()
+            folder_stream.rest()
+
+    assert library.calls == ["browse shelf:root", "lookup", "search tune", "lookup"]
+
+
+@pytest.mark.parametrize("kind", ["artist", "album", "folder"])
+def test_the_source_of_a_song_is_found_by_the_scheme_of_its_address(
+    tmp_path: Path, kind: str
+) -> None:
+    library = shelf("youtube")
+    library.schemes = ("youtube", "yt")
+    with serving(tmp_path, youtube=library) as (_, server):
+        start, message, _ = open_messages(
+            server, source="yt", type=kind, uri=f"yt:{kind}:1", name="Q"
+        )
+
+    assert [source["id"] for source in start["sources"]] == ["youtube"]
+    assert message["status"] == "done"
+    assert library.calls
