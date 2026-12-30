@@ -441,7 +441,7 @@ async def test_a_small_seek_is_pushed(mopidy: FakeMopidy) -> None:
 
 
 @in_event_loop
-async def test_a_seek_of_a_fraction_of_a_second_on_a_paused_song_is_pushed(
+async def test_a_short_seek_on_a_paused_song_is_pushed(
     mopidy: FakeMopidy,
 ) -> None:
     # One arrow step from 10.8 s goes to 11 s; unpushed, the slider falls back.
