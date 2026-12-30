@@ -30,5 +30,5 @@ Mistakes already made in this repo. Loaded in every session and by every subagen
 - **Test a rule about focus across a whole task (click, open, Down, act, close, key), not only right after the click.** A global flag for "focused by a press" was cleared by a step in between.
 - **Set the line height of a `MusicText` with a `leading-*` utility.** One in a component class loses to `music-line` and `music-clamp`, and a row of fixed height then spills over.
 - **Close on a click beside a dialog only if the press began there too.** Selecting text in the search field and releasing outside sent a `click` to the dialog, which closed it.
-- **Wait for Line's `.line-wipe` to be gone before measuring boxes.** It leaves on `animationend`, also with reduced motion, and a comparison of all boxes then failed one run in many.
+- **Let entrance animations end before measuring boxes or comparing screenshots.** Line's `.line-wipe` leaves only on `animationend`, also with reduced motion, and Pour's pool was still fading in: both failed one run in many.
 - **In a browser test, wait until the app has noticed, not until the screen shows it.** Chromium hides a closed `<dialog>` a frame before it says `close`, so the next Esc was swallowed on a loaded machine: wait for `toHaveCount(0)`, not `toBeHidden()`. A scroll is announced a frame late too.
