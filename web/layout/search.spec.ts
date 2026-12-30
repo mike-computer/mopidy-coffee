@@ -332,12 +332,12 @@ for (const look of looks) {
         .locator(".search-filter, .search-song, .search-item, .search-head")
         .evaluateAll((elements) =>
           elements
-            // Also the filter of the source that is still to answer. The row
-            // below the results comes only when they are all there.
+            // Also the filter of the source that is still to answer. The rows
+            // below the results come only when they are all there.
             .filter(
               (element) =>
                 element.matches(".search-filter") ||
-                !/tube|Browse folders/.test(element.textContent),
+                !/tube|Browse folders|Playlists/.test(element.textContent),
             )
             .map((element) => {
               const { x, y, width, height } = element.getBoundingClientRect();
@@ -961,6 +961,41 @@ async function layOutAll(page: Page): Promise<void> {
   await drawn(page);
 }
 
+/**
+ * Open every row whose text is shortened, and expect its name in full at the
+ * head of what is opened. Returns how many texts were shortened.
+ */
+async function namesAreWholeWhenOpened(
+  page: Page,
+  afterBack: () => Promise<unknown>,
+): Promise<number> {
+  const items = popup(page).locator(".search-item");
+  const count = await items.count();
+  let shortened = 0;
+  for (let i = 0; i < count; i++) {
+    const item = items.nth(i);
+    await item.evaluate((element, index) => {
+      element.setAttribute("data-checked", `item${String(index)}`);
+    }, i);
+    const texts = await shortenedTexts(
+      page,
+      `[data-checked="item${String(i)}"]`,
+    );
+    if (texts.length === 0) continue;
+    shortened += texts.length;
+    await item.locator("button").click();
+    const head = popup(page).locator(".search-opened");
+    const full = (await head.textContent()) ?? "";
+    // The first is the name; an album's artists follow it in its head.
+    expect.soft(full, `item ${String(i)}`).toContain(texts[0]);
+    expect.soft(await shortenedTexts(page, ".search-opened")).toEqual([]);
+    await popup(page).getByRole("button", { name: "Back" }).click();
+    await drawn(page);
+    await afterBack();
+  }
+  return shortened;
+}
+
 for (const look of looks) {
   test(
     `${look}: No odd result breaks the popup`,
@@ -1089,31 +1124,39 @@ for (const look of looks) {
         .toEqual([]);
       await row.locator("button[aria-expanded]").click();
     }
-    // The names of folders, artists and albums are whole once they are opened.
-    const items = popup(page).locator(".search-item");
-    const count = await items.count();
-    for (let i = 0; i < count; i++) {
-      const item = items.nth(i);
-      await item.evaluate((element, index) => {
-        element.setAttribute("data-checked", `item${String(index)}`);
-      }, i);
-      const texts = await shortenedTexts(
-        page,
-        `[data-checked="item${String(i)}"]`,
-      );
-      if (texts.length === 0) continue;
-      shortened += texts.length;
-      await item.locator("button").click();
-      const head = popup(page).locator(".search-opened");
-      const full = (await head.textContent()) ?? "";
-      // The first is the name; an album's artists follow it in its head.
-      expect.soft(full, `item ${String(i)}`).toContain(texts[0]);
-      expect.soft(await shortenedTexts(page, ".search-opened")).toEqual([]);
-      await popup(page).getByRole("button", { name: "Back" }).click();
-      await drawn(page);
+    // The names of folders, artists, albums and playlists are whole once they
+    // are opened.
+    shortened += await namesAreWholeWhenOpened(page, async () => {
       await unfoldLists(page);
       await layOutAll(page);
-    }
+    });
+    await popup(page).getByRole("button", { name: "Clear search" }).click();
+    const before = await page.evaluate(() => window.searches!.length);
+    await popup(page)
+      .locator(".search-item")
+      .getByRole("button", { name: "Playlists" })
+      .click();
+    await page.waitForFunction((n) => window.searches!.length > n, before);
+    await answer(
+      page,
+      start(["local"]),
+      answered("local", {
+        albums: Object.values(oddTracks).map(({ title }, i) =>
+          album(title, {
+            uri: `fake:playlist:${String(i)}`,
+            artists: [],
+            trackCount: null,
+          }),
+        ),
+      }),
+      complete,
+    );
+    await layOutAll(page);
+    const inPlaylists = await namesAreWholeWhenOpened(page, () =>
+      layOutAll(page),
+    );
+    expect(inPlaylists).toBeGreaterThan(0);
+    shortened += inPlaylists;
     // A large screen shortens less, but some of the odd music on every one.
     expect(shortened).toBeGreaterThan(10);
   });

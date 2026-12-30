@@ -354,7 +354,7 @@ for (const look of looks) {
 
       test("Down leaves the field for the results", async ({ page }) => {
         // Low enough that a few results are more than the list shows.
-        await page.setViewportSize({ width: 1280, height: 420 });
+        await page.setViewportSize({ width: 1280, height: 488 });
         await open(page, look);
         await searched(page);
         await list(page).evaluate((element) => {
@@ -431,13 +431,13 @@ for (const look of looks) {
         await page.keyboard.press("ArrowDown");
         await page.keyboard.press("4");
         const rows = popup(page).locator("[data-pick]");
-        await expect(rows).toHaveCount(9);
+        await expect(rows).toHaveCount(10);
         await list(page).evaluate((element) => {
           element.scrollTo({ top: element.scrollHeight, behavior: "instant" });
         });
         await drawn(page);
 
-        // The seventh album is partly hidden now, with a row below the albums.
+        // The seventh album is partly hidden now, with rows below the albums.
         await rows.nth(7).getByRole("button").click();
         await answer(
           page,

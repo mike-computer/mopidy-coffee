@@ -27,7 +27,7 @@ Start only when `add-library-pages` is merged. Test first in every task: write t
 
 ## 4. Real browser
 
-- [ ] 4.1 **Layout checks** in the new `web/layout/playlists.spec.ts`, for both looks: the first three scenarios of "Playlists work with any mix of touch, mouse and keys" with real taps, clicks and keys, and 200 playlists; "No odd name breaks a playlist page" and "Every control of a playlist page can be tapped" (both `@edge`); "The form does not move"; the contrast. On pages with hundreds of rows wait with `locator.waitFor()`, not `expect(locator)`, and run the new file once with `--repeat-each=20`. Change the layout tests that section 7 names, and in `layout/search.spec.ts` add playlists to "Every shortened text of a search result is readable in full".
+- [x] 4.1 **Layout checks** in the new `web/layout/playlists.spec.ts`, for both looks: the first three scenarios of "Playlists work with any mix of touch, mouse and keys" with real taps, clicks and keys, and 200 playlists; "No odd name breaks a playlist page" and "Every control of a playlist page can be tapped" (both `@edge`); "The form does not move"; the contrast. On pages with hundreds of rows wait with `locator.waitFor()`, not `expect(locator)`, and run the new file once with `--repeat-each=20`. Change the layout tests that section 7 names, and in `layout/search.spec.ts` add playlists to "Every shortened text of a search result is readable in full".
   - `make layout` passes. Look at the start page, the list with each of the three lines above the field, an opened playlist with 12 songs, with titles only and with 500, at 320, 360, 740 x 360 and 1280 px in both looks.
 
 ## 5. Smoke run and docs
