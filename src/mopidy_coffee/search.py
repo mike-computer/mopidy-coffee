@@ -17,7 +17,6 @@ from .links import is_web_address
 from .results import (
     MAX_LISTED,
     MAX_OPENED_TRACKS,
-    UNKNOWN_URI,
     Answer,
     Names,
     best_names,
@@ -191,8 +190,10 @@ class Question:
             try:
                 for part in batched(uris, size, strict=False):
                     details = await Question(owner)._lookup(part)
-                    # What mopidy-youtube says of a video that is gone.
-                    details = tuple(d for d in details if d.uri != UNKNOWN_URI)
+                    # Of a song that is gone, `file` still gives the file's
+                    # name and mopidy-youtube "Unknown": not better than the
+                    # listed title. What is worth having has one of these.
+                    details = tuple(d for d in details if d.artists or d.length)
                     if len(part) == 1:
                         # Some sources answer with another address than asked.
                         details = tuple(d.replace(uri=Uri(part[0])) for d in details)

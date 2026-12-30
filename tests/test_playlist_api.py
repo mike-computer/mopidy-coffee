@@ -374,6 +374,8 @@ class Tape(backend.LibraryProvider):
             return []
         if kind == "broken":
             raise RuntimeError("broken")
+        if kind == "missing":  # What Mopidy's `file` answers: the file's name.
+            return [Track(uri=uri, name="1.ogg")]
         if kind == "removed":  # What mopidy-youtube answers.
             return [Track(uri=Uri("youtube:video:unknown"), name="Unknown")]
         artists = frozenset([Artist(name="Bo")])
@@ -566,6 +568,7 @@ def test_songs_that_nobody_knows_are_listed_by_what_the_playlist_says(
         "Mix",
         ("Gone", "tape:gone:1"),
         ("Removed", "tape:removed:1"),
+        ("Missing file", "tape:missing:1"),
         ("Nobody's", "nobody:song:1"),
         ("Broken", "broken:broken:1"),
         ("", "nobody:song:by/A%20title"),
@@ -577,6 +580,7 @@ def test_songs_that_nobody_knows_are_listed_by_what_the_playlist_says(
     assert listed(message) == [
         ("tape:gone:1", "Gone", [], None),
         ("tape:removed:1", "Removed", [], None),
+        ("tape:missing:1", "Missing file", [], None),
         ("nobody:song:1", "Nobody's", [], None),
         ("broken:broken:1", "Broken", [], None),
         ("nobody:song:by/A%20title", "A title", [], None),

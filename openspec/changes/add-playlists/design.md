@@ -68,7 +68,7 @@ async def open_playlist(self, uri: str, sources: Iterable[Source], memory: SongM
 
 - One by one, because only a source with its own `lookup_many` (Spotify) is quicker with 25, and a running call cannot be stopped: others get their turn after each song.
 - `sources` is `ready()`, the owners of the songs; `self._source` is the owner of the playlist.
-- **A video that is gone:** mopidy-youtube answers its lookup with a track `youtube:video:unknown` named "Unknown". It is dropped (`UNKNOWN_URI`) before the address is replaced, or it would take the place of the listed title. Added while implementing.
+- **A song that is gone:** some sources still answer. mopidy-youtube gives a track `youtube:video:unknown` named "Unknown", and Mopidy's `file` one named after the missing file. Only an answer with artists or a length is used, so the listed title stays. Added while implementing.
 - **The listed address is kept.** YouTube answers the lookup of `yt:video:x` with a track named `youtube:video:x`. `with_details` and `remember` go by the address, so without this such songs would never get their details, and each opening would take the full 5 s.
 - `with_details` keeps the listed name if a lookup has none: `detail.replace(name=detail.name or track.name)`.
 - `results.make_playlist_rows(found)`: `make_track_row` for every track, without `_track_rows`, which merges songs with equal title, artists and length. In the prototype it swallowed 3 of 7 songs that were in two sources.
