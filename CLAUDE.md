@@ -63,8 +63,8 @@ pnpm -C web e2e   # Playwright against that Mopidy
 | `web/layout/` | `make layout`: checks of every template in a real browser, with odd music and without Mopidy |
 | `web/eslint.config.js` | Lint, including the import boundaries for `src/templates/<name>`, `src/core` and `src/api` |
 | `web/src/api/` | Server messages and requests. Only `src/core` uses it |
-| `web/src/core/` | What every template uses: store, connection, playback position, commands, the chosen template, page address, queue order. Only `player.ts` sends player commands, and only `queue-actions.ts` and `undo.ts` send queue commands; `search.ts` is the search session, `search-page.ts` its steps in the browser's history, `add.ts` adds songs; `waits.ts` holds the waiting times, `wishes.ts` slider values that the server has not shown yet |
-| `web/src/shared/` | UI used by every template: dialogs, messages, player and queue controls, the search popup, dragging (`drag.ts`), `MusicText` (the only way to show a title or name) |
+| `web/src/core/` | What every template uses: store, connection, playback position, commands, the chosen template, page address, queue order. Only `player.ts` sends player commands, and only `queue-actions.ts` and `undo.ts` send queue commands; `search.ts` is the search session, `search-page.ts` its steps in the browser's history, `add.ts` adds songs; `waits.ts` holds the waiting times, `wishes.ts` slider values that the server has not shown yet; `shortcuts.ts` is the only place that knows keys |
+| `web/src/shared/` | UI used by every template: dialogs, messages, player and queue controls, the search popup, dragging (`drag.ts`), the one key listener (`use-shortcuts.ts`), `MusicText` (the only way to show a title or name) |
 | `web/src/templates/<name>/` | One template: layout, colours, and one file per control place |
 | `web/src/test/` | Test setup, sample messages, a fake `EventSource`, and `findAxeViolations` for accessibility checks of rendered UI |
 | `scripts/` | Behind `make check`, `make lessons`, `make wheel` and the commit message hook |
