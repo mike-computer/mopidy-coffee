@@ -71,6 +71,8 @@ make e2e          # journeys in Chromium and WebKit against a real Mopidy of the
 | `web/src/templates/<name>/` | One template: layout, colours, and one file per control place |
 | `web/src/test/` | Test setup, sample messages, a fake `EventSource`, and `findAxeViolations` for accessibility checks of rendered UI |
 | `scripts/` | Behind `make check`, `make lessons`, `make wheel` and the commit message hook; `merge-pr.sh` merges only what CI has passed |
+| `.github/workflows/release.yml`, `scripts/release.py` | A pushed tag `v*` publishes to PyPI. Only the user decides on a release: never push a tag without their word |
+| `CHANGELOG.md`, `docs/images/` | Notes for users, which a release takes over; the README's pictures, linked by their address on `main` because PyPI needs that |
 | `dev/mopidy/` | Docker Compose dev Mopidy: YouTube, test tones in `file:///music` and in mopidy-local, no real audio output |
 | `.claude/settings.json`, `.claude/hooks/` | Format edited files, and gate finishing (see "Standards and lessons") |
 
@@ -147,6 +149,7 @@ Mopidy 4 moved most modules to private paths (`mopidy/core/_library.py`, `mopidy
 - Done means `make check` passes, with the output shown. Never use `--no-verify`, and never skip or weaken a test, lint rule or threshold to get green.
 - If specs or design turn out wrong during implementation, stop and update them. Mark unknowns `[NEEDS CLARIFICATION: ...]` instead of guessing.
 - Before adding a dependency, look up its current version, maintenance and license, and justify it in the change's design.
+- A change that users notice gets a line in `CHANGELOG.md`, under `[Unreleased]` once 0.1.0 is out.
 - Commits follow Conventional Commits with the capability as scope: `feat(search): stream results per backend`.
 
 ## Standards and lessons
