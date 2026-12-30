@@ -14,6 +14,7 @@ import {
   clearSearch,
   groupsOf,
   type Level,
+  levelAt,
   noteOf,
   openSubject,
   retry,
@@ -530,4 +531,20 @@ test("The sources are listed anew every time", async () => {
     { session: expect.any(String) as string, type: "sources" },
     { session: expect.any(String) as string, type: "sources" },
   ]);
+});
+
+test("the deepest level is shown when the history is deeper", () => {
+  search("mua");
+
+  // As after a reload, which keeps the history and nothing else.
+  expect(levelAt(state(), 3)).toBe(level());
+});
+
+test("another page drops the one that was opened before", () => {
+  openSubject(jazz, 0);
+
+  openSubject({ ...jazz, uri: "a:rock" }, 0);
+
+  expect(request(0).aborted).toBe(true);
+  expect(state().levels).toHaveLength(1);
 });

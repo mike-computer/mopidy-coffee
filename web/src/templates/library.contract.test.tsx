@@ -228,6 +228,7 @@ describeTemplates("a song leads to where it comes from", (show) => {
       complete,
     );
 
+    expect(screen.queryByRole("dialog", { name: "Song details" })).toBeNull();
     expect(server.requests.at(-1)!.body).toMatchObject({
       source: "fake",
       type: "artist",
@@ -449,6 +450,111 @@ describeTemplates("library", (show) => {
         .getByText("No artists here.")
         .compareDocumentPosition(button("Browse folders")),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  test("Only a search offers the folders below its list", async () => {
+    await ready();
+
+    await jazz({ tracks: songs(2) });
+
+    expect(noButton("Browse folders")).toBeNull();
+  });
+
+  test("grey rows stand in for the sources until all are listed", async () => {
+    await ready();
+    open();
+    press("Browse folders");
+
+    await send(
+      start(["Files", "Local"]),
+      answered("Files", { folders: [folder("Files")] }),
+    );
+
+    expect(noButton("Files")).toBeNull();
+    expect(list().querySelector(".search-waiting")).not.toBeNull();
+  });
+
+  test("Without sources with folders the list says so", async () => {
+    await ready();
+    open();
+    press("Browse folders");
+
+    await send(start([]), complete);
+
+    expect(said()).toContain("Nothing is listed here.");
+    expect(inDialog().queryByRole("list")).toBeNull();
+  });
+
+  test("results that are opened again leave the focus in the field", async () => {
+    await ready();
+    open();
+    submit("mua");
+    await send(
+      start(["Files"]),
+      answered("Files", { tracks: songs(1) }),
+      complete,
+    );
+    act(closeSearch);
+    await reached(0);
+
+    open();
+
+    expect(document.activeElement).toBe(field());
+  });
+
+  test("an album without artists has two lines for its name", async () => {
+    await ready();
+
+    await jazz({ albums: [album("Blue", { artists: [] }), album("Red")] });
+
+    const lines = (name: string) =>
+      within(button(name)).getByText(/./).className;
+    expect(lines("Blue")).toContain("line-clamp-2");
+    expect(within(button(/^Red/)).getByText("Red").className).toContain(
+      "truncate",
+    );
+  });
+
+  const unknown = { artists: [], lengthMs: null };
+
+  test("a song of a search says what it does not know", async () => {
+    await ready();
+    open();
+    submit("mua");
+    await send(
+      start(["Files"]),
+      answered("Files", { tracks: [track("fake:1", unknown)] }),
+      complete,
+    );
+
+    press(/^Title of fake:1/);
+
+    expect(inDialog().getByText("Unknown artist")).toBeTruthy();
+    expect(inDialog().getByText(/^No length/)).toBeTruthy();
+    // No artists to lead to.
+    expect(
+      inDialog()
+        .getAllByRole("term")
+        .map((term) => term.textContent),
+    ).not.toContain("Artists");
+  });
+
+  test("a song of a folder with a length but no artist says so", async () => {
+    await ready();
+
+    await jazz({ tracks: [track("fake:1", { artists: [] })] });
+
+    expect(inDialog().getByText("Unknown artist")).toBeTruthy();
+  });
+
+  test("a song of a folder with an artist but no length says so", async () => {
+    await ready();
+    await jazz({ tracks: [track("fake:1", { lengthMs: null })] });
+
+    press(/^Title of fake:1/);
+
+    expect(inDialog().getByText(/^No length/)).toBeTruthy();
+    expect(inDialog().getAllByText("Someone").length).toBeGreaterThan(0);
   });
 
   test("A link offers the folders below what it found", async () => {

@@ -288,3 +288,29 @@ test("The close button closes a page that was opened two steps deep", async () =
   await reached(0);
   expect(window.location.hash).toBe("#/queue");
 });
+
+test("after a reload, the start page still lies below what is opened", async () => {
+  openSearch();
+  openInSearch(browse);
+  clearSearch();
+  openInSearch(top);
+  openInSearch(sub);
+  await back(3);
+  await back(2);
+  await back(1);
+
+  openInSearch(album);
+
+  await back(1);
+  expect(shown()).toBeUndefined();
+});
+
+test("nothing is opened while the popup is closing", async () => {
+  openSearch();
+  closeSearch();
+
+  openInSearch(album);
+
+  await reached(0);
+  expect(server.requests).toEqual([]);
+});
