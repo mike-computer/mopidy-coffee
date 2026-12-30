@@ -10,6 +10,7 @@ import {
   answered,
   artist,
   complete,
+  folder,
   start,
   track,
 } from "../src/test/search-lines.ts";
@@ -331,11 +332,12 @@ for (const look of looks) {
         .locator(".search-filter, .search-song, .search-item, .search-head")
         .evaluateAll((elements) =>
           elements
-            // Also the filter of the source that is still to answer.
+            // Also the filter of the source that is still to answer. The row
+            // below the results comes only when they are all there.
             .filter(
               (element) =>
                 element.matches(".search-filter") ||
-                !element.textContent.includes("tube"),
+                !/tube|Browse folders/.test(element.textContent),
             )
             .map((element) => {
               const { x, y, width, height } = element.getBoundingClientRect();
@@ -828,10 +830,16 @@ for (const look of looks) {
     await drawn(page);
     await openPopup(page);
 
-    await expect(popup(page).getByRole("list").getByRole("button")).toHaveText([
-      "Mua",
-      "queen",
-    ]);
+    // Of the list below this heading: "Browse folders" is in one above it.
+    await expect(
+      popup(page).getByRole("heading", { name: "Recent searches" }),
+    ).toBeVisible();
+    await expect(
+      popup(page)
+        .locator(".search-recent")
+        .getByRole("list")
+        .getByRole("button"),
+    ).toHaveText(["Mua", "queen"]);
   });
 
   test(`${look}: A message does not cover the last row`, async ({ page }) => {
@@ -910,14 +918,17 @@ const lineOfSources = () => {
   return message;
 };
 
-async function oddSearch(page: Page): Promise<void> {
+async function oddSearch(
+  page: Page,
+  folders: Record<string, unknown>[] = [],
+): Promise<void> {
   await openPopup(page);
   await submit(page, "odd");
   const rows = oddRows();
   await answer(
     page,
     lineOfSources(),
-    answered("local", rows),
+    answered("local", { ...rows, folders }),
     // So that the long name is also drawn in a heading and in a song.
     answered("tube", { tracks: many("tube", 3) }),
     complete,
@@ -1051,7 +1062,12 @@ for (const look of looks) {
   }) => {
     test.slow();
     await open(page, look);
-    await oddSearch(page);
+    await oddSearch(
+      page,
+      Object.values(oddTracks).map(({ title }, i) =>
+        folder(title, { uri: `fake:folder:${String(i)}` }),
+      ),
+    );
     await unfoldLists(page);
     await layOutAll(page);
     const rows = popup(page).locator(".search-song");
@@ -1073,7 +1089,7 @@ for (const look of looks) {
         .toEqual([]);
       await row.locator("button[aria-expanded]").click();
     }
-    // The names of artists and albums are whole once they are opened.
+    // The names of folders, artists and albums are whole once they are opened.
     const items = popup(page).locator(".search-item");
     const count = await items.count();
     for (let i = 0; i < count; i++) {
