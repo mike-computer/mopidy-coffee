@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe } from "vitest";
 
 import { App } from "../App";
 import { closeDialog } from "../core/dialog";
+import { clearRecent, clearSearch } from "../core/search";
 import { store } from "../core/store";
 import { startTemplates, templates } from "../core/template";
 import { loaders } from "../templates";
@@ -23,6 +24,8 @@ export function describeTemplates(
       localStorage.setItem("mopidy-coffee.template", id);
       window.history.replaceState(null, "", "#/");
       store.setState(store.getInitialState(), true);
+      clearSearch();
+      clearRecent();
     });
     afterEach(() => {
       closeDialog();

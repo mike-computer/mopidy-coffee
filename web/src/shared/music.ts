@@ -1,7 +1,7 @@
 /** How every look words, sizes and draws a track. */
 import type { Entry } from "../core/store";
 
-export function artistsText({ artists }: Entry): string {
+export function artistsText({ artists }: Pick<Entry, "artists">): string {
   return artists.length > 0 ? artists.join(", ") : "Unknown artist";
 }
 
@@ -15,7 +15,10 @@ export function byLine(
 }
 
 /** Which of `count` drawings stands in for the cover: one per album. */
-export function drawingIndex(entry: Entry, count: number): number {
+export function drawingIndex(
+  entry: Pick<Entry, "album" | "uri">,
+  count: number,
+): number {
   const text = (entry.album || entry.uri).normalize("NFC");
   // FNV-1a, so that every device draws the same.
   let hash = 0x811c9dc5;

@@ -9,7 +9,7 @@ export function Cover({
   size,
 }: {
   /** Null while nothing is playing. */
-  entry: Entry | null;
+  entry: Pick<Entry, "album" | "uri"> | null;
   size: "slab" | "row";
 }) {
   const { url, clip } = drawing(

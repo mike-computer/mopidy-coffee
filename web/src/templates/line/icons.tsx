@@ -55,3 +55,28 @@ export const LookIcon = () => (
     <circle cx="8" cy="7" r="3" />
   </svg>
 );
+
+export const SearchIcon = () => (
+  <Glyph>
+    <circle cx="10.500" cy="10.500" r="6.500" />
+    <path d="M15.500 15.500 21 21" />
+  </Glyph>
+);
+
+export const CrossIcon = () => (
+  <Glyph>
+    <path d="m5.500 5.500 13 13m0-13-13 13" />
+  </Glyph>
+);
+
+export const BackIcon = () => (
+  <Glyph>
+    <path d="M20 12H5m7-7-7 7 7 7" />
+  </Glyph>
+);
+
+export const OpenIcon = () => (
+  <Glyph>
+    <path d="m9 5 7 7-7 7" />
+  </Glyph>
+);

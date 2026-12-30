@@ -1,0 +1,289 @@
+/*
+ * The shape of the search popup, design.md section 6. Surfaces, colours and
+ * the looks' own rows are in their style sheets, under their class.
+ */
+@layer components {
+  /* A phone: the whole screen. */
+  .search-popup {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0
+      env(safe-area-inset-left);
+    border: 0;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    /* It is in the top layer, but the contrast check does not know that. */
+    z-index: 10;
+    font: 500 16px/1.35 var(--font-body);
+
+    /* Only when open, or the closed dialog shows. */
+    &[open] {
+      display: flex;
+      flex-direction: column;
+    }
+    &::backdrop {
+      background: rgb(0 0 0 / 0.6);
+    }
+  }
+
+  .search-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 6px 8px 12px;
+  }
+
+  .search-field {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    height: 52px;
+    padding: 0 4px 0 16px;
+
+    & input {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-size: 18px;
+      outline: none;
+      text-overflow: ellipsis;
+    }
+  }
+
+  .search-tap {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .search-close {
+    width: 48px;
+    height: 48px;
+  }
+
+  /* Always as high, so that a change of state moves nothing. */
+  .search-note {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    padding: 0 8px 0 20px;
+    font-size: 14px;
+
+    & > p {
+      flex: 1;
+      min-width: 0;
+      color: var(--muted);
+    }
+  }
+
+  .search-action {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+    font-size: 15px;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+
+  .search-list {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    /* So that the last row can be scrolled above the message. */
+    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+    overflow: hidden auto;
+    overflow-anchor: none;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+
+    /* It is focused by the page itself, after a search. */
+    &:focus {
+      outline: none;
+    }
+  }
+
+  .search-empty {
+    padding: 16px 20px;
+    font-size: 17px;
+  }
+
+  .search-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    padding: 0 8px 0 20px;
+    font-size: 15px;
+    font-weight: 700;
+
+    & > span {
+      min-width: 0;
+    }
+  }
+
+  .search-recent li > button {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 20px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  /*
+   * Rows have a height that is known, so that the browser lays out only those
+   * near the visible part.
+   */
+  .search-song {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+    height: 68px;
+    padding: 0 8px 0 20px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 68px;
+  }
+
+  .search-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 68px;
+    padding: 0 20px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 68px;
+
+    & > span[dir] {
+      min-width: 0;
+    }
+  }
+
+  .search-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .search-title {
+    font-weight: 700;
+    line-height: 22px;
+  }
+
+  .search-by {
+    display: flex;
+    align-items: center;
+    column-gap: 6px;
+    min-width: 0;
+    color: var(--muted);
+    font-size: 14px;
+    white-space: nowrap;
+
+    & > span[dir] {
+      min-width: 0;
+      line-height: 18px;
+    }
+  }
+
+  .search-facts {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    line-height: 18px;
+  }
+
+  .search-length {
+    line-height: inherit;
+  }
+
+  .search-songs,
+  .search-others {
+    min-width: 0;
+  }
+
+  .search-waiting {
+    & > i {
+      display: block;
+      position: relative;
+      height: 68px;
+
+      &::before {
+        position: absolute;
+        top: 10px;
+        left: 20px;
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: var(--wash);
+        content: "";
+      }
+      &::after {
+        position: absolute;
+        top: 20px;
+        left: 80px;
+        width: min(240px, 50%);
+        height: 28px;
+        background:
+          linear-gradient(var(--wash) 0 0) 0 0 / 100% 12px no-repeat,
+          linear-gradient(var(--wash) 0 0) 0 100% / 60% 10px no-repeat;
+        content: "";
+      }
+    }
+  }
+
+  /* The plate of the page is inert behind the popup, so it has its own. */
+  .search-notice {
+    display: grid;
+    position: absolute;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 12px;
+    height: 48px;
+    pointer-events: none;
+  }
+
+  @media (min-width: 900px) and (min-height: 560px) {
+    .search-popup {
+      width: min(1080px, 100vw - 64px);
+      height: min(820px, 100dvh - 64px);
+      margin: auto;
+      border-radius: 24px;
+    }
+    .search-head {
+      padding: 16px 16px 8px 20px;
+    }
+    /* Songs left, artists and albums right. */
+    .search-block {
+      display: grid;
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      align-items: start;
+
+      & > :only-child {
+        grid-column: 1 / -1;
+      }
+    }
+  }
+}

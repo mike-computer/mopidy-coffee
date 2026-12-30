@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./templates/pour/pour.css";
 @import "./templates/line/line.css";
+@import "./shared/search.css";
 
 /*
  * The tokens of the dialogs and the shared pages. Each template sets them under

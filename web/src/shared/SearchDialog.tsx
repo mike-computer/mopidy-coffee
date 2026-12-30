@@ -1,0 +1,110 @@
+/**
+ * The dialog of the search popup: opening, focus, scroll position and every way
+ * of leaving it. The order of these steps matters; see design.md, section 6.
+ */
+import {
+  type ReactNode,
+  type RefObject,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from "react";
+
+import { backInSearch, closeSearch, searchDepth } from "../core/search-page";
+
+/** Where each level was scrolled to; level IDs are never used again. */
+const positions = new Map<number, number>();
+
+export function SearchDialog({
+  levelId,
+  depth,
+  hasResults,
+  field,
+  list,
+  className,
+  children,
+}: {
+  /** 0 for the start page. */
+  levelId: number;
+  depth: number;
+  hasResults: boolean;
+  field: RefObject<HTMLInputElement | null>;
+  list: RefObject<HTMLDivElement | null>;
+  className: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  const openWithFocus = useEffectEvent((dialog: HTMLDialogElement) => {
+    dialog.showModal();
+    // On a touch screen the keyboard would cover the results.
+    if (hasResults && window.matchMedia("(pointer: coarse)").matches) {
+      list.current?.focus({ preventScroll: true });
+    } else {
+      field.current?.focus();
+      field.current?.select();
+    }
+  });
+
+  useLayoutEffect(() => {
+    const dialog = ref.current!;
+    openWithFocus(dialog);
+    return () => {
+      // The browser gives the focus back to the control that opened it.
+      dialog.close();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const dialog = ref.current!;
+    // Closed by the browser while there is a level left to show.
+    if (!dialog.open) {
+      dialog.showModal();
+      list.current?.focus({ preventScroll: true });
+    }
+    list.current?.scrollTo({
+      top: positions.get(levelId) ?? 0,
+      behavior: "instant",
+    });
+  }, [levelId, depth, list]);
+
+  useLayoutEffect(() => {
+    // The control that was pressed may be gone with its level.
+    if (document.activeElement === document.body) {
+      list.current?.focus({ preventScroll: true });
+    }
+  }, [levelId, list]);
+
+  return (
+    <dialog
+      ref={ref}
+      aria-label="Search"
+      className={className}
+      // Not `cancel`, which a browser may refuse to let a page prevent.
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        backInSearch();
+      }}
+      // What is not a key, such as Android's back gesture.
+      onCancel={(event) => {
+        event.preventDefault();
+        if (event.cancelable) backInSearch();
+      }}
+      // Closed without asking; announced late, so it may be open again.
+      onClose={() => {
+        if (!ref.current?.open && searchDepth() !== 0) backInSearch();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeSearch();
+      }}
+      onScrollCapture={(event) => {
+        if (event.target === list.current) {
+          positions.set(levelId, list.current.scrollTop);
+        }
+      }}
+    >
+      {children}
+    </dialog>
+  );
+}

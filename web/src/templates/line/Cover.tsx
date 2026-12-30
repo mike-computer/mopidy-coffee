@@ -3,7 +3,13 @@ import type { Entry } from "../../core/store";
 import { drawingIndex } from "../../shared/music";
 import { pictograms } from "./pictograms";
 
-export function Cover({ entry, size }: { entry: Entry; size: "sign" | "row" }) {
+export function Cover({
+  entry,
+  size,
+}: {
+  entry: Pick<Entry, "album" | "uri">;
+  size: "sign" | "row";
+}) {
   const { ground, art } = pictograms[drawingIndex(entry, pictograms.length)]!;
   return (
     <svg

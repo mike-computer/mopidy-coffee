@@ -14,6 +14,16 @@ HTMLDialogElement.prototype.close = function () {
   queueMicrotask(() => this.dispatchEvent(new Event("close")));
 };
 
+// jsdom does not lay out, so it has no `scrollTo` and knows of no pointer.
+Element.prototype.scrollTo = function (this: Element, options?: unknown) {
+  this.scrollTop = (options as ScrollToOptions).top ?? 0;
+};
+window.matchMedia = (media) =>
+  Object.assign(new EventTarget(), {
+    media,
+    matches: false,
+  }) as MediaQueryList;
+
 // jsdom has no object URLs.
 let objects = 0;
 URL.createObjectURL = () => `blob:test/${String(++objects)}`;

@@ -18,7 +18,7 @@ Test first in every task: write the named scenarios as tests, see them fail, the
 
 ## 3. The popup
 
-- [ ] 3.1 **Search and results, in both looks.** `SearchDialog.tsx`, `SearchPopup.tsx`, `search.css` (imported in `index.css`), and in both templates `Search.tsx`, `SearchButton.tsx`, icons and CSS (section 6): head, start page, note, blocks, rows without actions, message plate, and `heir` in `Messages.tsx` (section 9).
+- [x] 3.1 **Search and results, in both looks.** `SearchDialog.tsx`, `SearchPopup.tsx`, `search.css` (imported in `index.css`), and in both templates `Search.tsx`, `SearchButton.tsx`, icons and CSS (section 6): head, start page, note, blocks, rows without actions, message plate, and `heir` in `Messages.tsx` (section 9).
   - Contract tests in the new `templates/search.contract.test.tsx`, by role and name: "Typing does not search", "Every way of submitting searches", "Clearing the field starts anew" for results, the scenarios of "Every state of a search is said in words" that 2.1 does not cover, "A running search finishes while the popup is closed", "Reconnecting keeps the search", "A step can be undone while searching", and "Every state of the popup is accessible".
 - [ ] 3.2 **Filters, opened items and actions, in both looks.** Filters, long lists, unfolded rows, opened artists and albums, the three actions (section 6).
   - Contract tests in the same file: the scenarios of "Results can be filtered without searching again" and "Results can be added to the queue", "Another look shows the same search", "Going back returns to the same place" without the scroll position, and all accessible states again.
