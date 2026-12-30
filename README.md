@@ -12,7 +12,7 @@ A shared jukebox for [Mopidy](https://mopidy.com) 4: a web client that several p
 
 ## Installation
 
-You need Mopidy 4 with Python 3.13 or newer; `mopidy --version` tells the version. Install the extension into the same Python environment as Mopidy. That depends on how you [installed Mopidy](https://docs.mopidy.com/latest/installation/):
+You need Mopidy 4 and Python 3.13 or newer. Install the extension into the same Python environment as Mopidy. That depends on how you [installed Mopidy](https://docs.mopidy.com/latest/installation/):
 
 - **Debian, Ubuntu or Raspberry Pi OS**, with Mopidy from [apt.mopidy.com](https://apt.mopidy.com/):
 
