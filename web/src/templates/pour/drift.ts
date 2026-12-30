@@ -129,7 +129,12 @@ export function startDrift(canvas: HTMLCanvasElement, picture: string) {
   /** Given up until the next picture, or stopped. */
   let over = false;
 
-  const mayDraw = () => !over && !document.hidden && !reduced.matches;
+  function mayDraw() {
+    // Hidden here too: once a step has read the new setting, the browser may
+    // never announce the change.
+    if (reduced.matches) canvas.hidden = true;
+    return !over && !document.hidden && !reduced.matches;
+  }
 
   function giveUp() {
     over = true;

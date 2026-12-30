@@ -19,7 +19,7 @@ const registered = templates.map(({ id }) => id);
 
 export function describeTemplates(
   name: string,
-  body: (show: () => Promise<RenderResult>) => void,
+  body: (show: () => Promise<RenderResult>, id: string) => void,
 ): void {
   describe.each(registered)(`%s: ${name}`, (id) => {
     beforeEach(() => {
@@ -42,6 +42,6 @@ export function describeTemplates(
       const view = render(<App />);
       await act(() => startTemplates(loaders));
       return view;
-    });
+    }, id);
   });
 }

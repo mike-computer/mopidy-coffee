@@ -276,7 +276,7 @@ void main() {
 - Step: `setTimeout(1000 / 15)`, then `requestAnimationFrame`. `speed += (playing - speed) * 0.08; time += speed / 15`; draw; `canvas.hidden = false`. The loop ends when not playing and `speed < 0.01`, after about 4 s, and the last picture stays.
 - Check `document.hidden`, reduced motion and a lost context **at the start of each step** as well as before planning one, or a planned step shows the canvas again. On `visibilitychange` and a change of the motion setting, go on. Reduced motion also hides the canvas.
 - Create WebGL (version 1, `alpha`, `antialias` and `depth` off, `powerPreference: "low-power"`) only when first needed: `new Image(1024, 1024)`, `decode()`, `texImage2D`, mipmaps, and `texParameteri(TEXTURE_2D, TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR)`: without it WebGL takes the nearest texel, and the edges are jagged wherever the canvas is smaller than the picture. For that, give the SVG in `drawingSvg` `width="1024" height="1024"`; not every browser draws one without a size, and only Chromium was tried.
-- Canvas size: device pixels, at most 1 million, set by a `ResizeObserver`, which draws again at once.
+- Canvas size: device pixels, at most 1 million, set by a `ResizeObserver`, which draws again at once if the canvas shows.
 - `webglcontextlost`, a missing WebGL and any error hide the canvas until the next picture. `stop()` calls `loseContext()`, because browsers keep only a few contexts.
 
 *Alternative:* moving the still picture with CSS: it slides instead of flowing, and took 0.4 cores too.

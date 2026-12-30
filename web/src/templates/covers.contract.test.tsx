@@ -117,7 +117,7 @@ const player = () => document.querySelector(".pour-cover, .line-cover")!;
 const images = (place: Element) =>
   [...place.querySelectorAll("img")].map((image) => image.getAttribute("src"));
 
-describeTemplates("covers", (show) => {
+describeTemplates("covers", (show, id) => {
   test("Covers are shown everywhere", async () => {
     const { container } = await show();
     live();
@@ -158,19 +158,37 @@ describeTemplates("covers", (show) => {
     expect(drawing()).toBe(before);
   });
 
-  test("Pour takes its colours from the cover, and Line keeps those of the sources", async () => {
+  const colours = () => document.documentElement.style.cssText;
+
+  /** Start a song, let its cover arrive, and give the colours from before. */
+  async function coverArrives(): Promise<string> {
     await show();
-    const look = localStorage.getItem("mopidy-coffee.template");
-    const colours = () => document.documentElement.style.cssText;
     live();
     const drawn = colours();
     act(() => {
       covers.setState({ [current.uri]: red() });
     });
+    return drawn;
+  }
 
-    expect(colours() === drawn).toBe(look === "line");
-    // A song without a cover, of the same album and so with the same drawing.
-    live(entry(3, { album: "One" }));
-    expect(colours()).toBe(drawn);
-  });
+  test.runIf(id === "pour")(
+    "Pour takes its colours from the cover",
+    async () => {
+      const drawn = await coverArrives();
+
+      expect(colours()).not.toBe(drawn);
+      // A song without a cover, of the same album and so with the same drawing.
+      live(entry(3, { album: "One" }));
+      expect(colours()).toBe(drawn);
+    },
+  );
+
+  test.runIf(id === "line")(
+    "Line keeps the colours of the sources",
+    async () => {
+      const drawn = await coverArrives();
+
+      expect(colours()).toBe(drawn);
+    },
+  );
 });

@@ -27,7 +27,7 @@
 - **AND** covers of other sources were in the first answer
 
 #### Scenario: A list of covers that is not valid is rejected
-- **WHEN** the list is missing, empty, longer than 10, or holds something other than texts of up to 2000 characters
+- **WHEN** the list is missing, empty, longer than 10, or holds something other than texts of 1 to 2000 characters
 - **THEN** the answer is 400 with the code `invalid_request`
 
 ### Requirement: Covers never hold up music
@@ -174,7 +174,7 @@ Pour SHALL take its colours from the cover of the current song, and those of the
 - **THEN** Line's colours are the same as before
 
 ### Requirement: The ink drifts without wearing out the device
-Pour's ink SHALL drift slowly while music plays, with at most 15 pictures a second. It SHALL come to rest within 5 seconds when playback stops, and SHALL NOT be drawn again while nothing plays, while the page is hidden, or with `prefers-reduced-motion`. Where WebGL is missing or fails, the still picture SHALL be shown.
+Pour's ink SHALL drift slowly while music plays, with at most 15 pictures a second. It SHALL come to rest within 5 seconds when playback stops, and SHALL NOT move on while nothing plays, while the page is hidden, or with `prefers-reduced-motion`. A change of size MAY draw the same picture again. Where WebGL is missing or fails, the still picture SHALL be shown.
 
 #### Scenario: The ink drifts only while music plays
 - **GIVEN** the ink is drifting

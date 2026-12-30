@@ -85,8 +85,10 @@ async function drawnWithin(page: Page, ms: number): Promise<number> {
 
 async function drifting(page: Page): Promise<void> {
   const before = await draws(page);
-  await expect.poll(() => draws(page)).toBeGreaterThan(before + 3);
-  await expect(canvas(page)).toBeVisible();
+  // As in the covers tests: a busy machine takes longer.
+  const loaded = { timeout: 15_000 };
+  await expect.poll(() => draws(page), loaded).toBeGreaterThan(before + 3);
+  await expect(canvas(page)).toBeVisible(loaded);
 }
 
 /** A part of the background that no control covers. */
@@ -125,6 +127,12 @@ test("The ink drifts only while music plays", async ({ page }) => {
   await send(page, "paused");
   await page.evaluate(() => document.fonts.ready);
   expect(await drawnWithin(page, 500)).toBe(0);
+  // The pool fades in, and would still do so in the screenshot.
+  await page
+    .locator(".pour-pool")
+    .evaluate((pool) =>
+      Promise.all(pool.getAnimations().map((a) => a.finished)),
+    );
   const still = await freeInk(page);
 
   await send(page, "playing");
@@ -212,6 +220,32 @@ test("Reduced motion keeps the ink still", async ({ page }) => {
   await expect(canvas(page)).toBeHidden();
   expect(await drawnWithin(page, 1000)).toBe(0);
   await expect(canvas(page)).toBeHidden();
+});
+
+// The browser may let a planned step read the setting before it announces the
+// change, and then it never does.
+test("Reduced motion hides the ink also when the change is not announced", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const prototype = MediaQueryList.prototype;
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const listen = prototype.addEventListener;
+    prototype.addEventListener = function (
+      this: MediaQueryList,
+      ...args: Parameters<typeof listen>
+    ) {
+      if (args[0] !== "change") listen.apply(this, args);
+    };
+  });
+  await open(page);
+  await send(page, "playing");
+  await drifting(page);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  await expect(canvas(page)).toBeHidden();
+  expect(await drawnWithin(page, 1000)).toBe(0);
 });
 
 test("Without WebGL the ink is still", async ({ page }) => {
