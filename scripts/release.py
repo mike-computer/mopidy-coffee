@@ -64,7 +64,12 @@ def check_dist(directory: Path, release: Release) -> None:
         f"mopidy_coffee-{release.version}-py3-none-any.whl",
         f"mopidy_coffee-{release.version}.tar.gz",
     }
-    found = {path.name for path in directory.iterdir() if path.is_file()}
+    # uv writes a .gitignore into dist/.
+    found = {
+        path.name
+        for path in directory.iterdir()
+        if path.is_file() and not path.name.startswith(".")
+    }
     if found != expected:
         msg = (
             f"the files of {release.version} should be {sorted(expected)}, "

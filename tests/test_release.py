@@ -108,9 +108,10 @@ def test_other_files_are_refused(tmp_path, names):
         check_dist(make_files(tmp_path, *names), parse_tag("v0.1.0"))
 
 
-def test_directories_beside_the_files_are_ignored(tmp_path):
-    # `make wheel` leaves dist/direct/.
+def test_what_the_build_leaves_beside_the_files_is_ignored(tmp_path):
+    # `make wheel` leaves dist/direct/, and uv writes dist/.gitignore.
     (tmp_path / "direct").mkdir()
+    (tmp_path / ".gitignore").touch()
 
     check_dist(make_files(tmp_path, WHEEL, SDIST), parse_tag("v0.1.0"))
 
