@@ -25,7 +25,7 @@ Measured on the dev Mopidy: 200 playlists listed in 0.014 s; 500 songs of `m3u` 
 
 ## 2. Server: the sources
 
-**`bridge.py`**: `Library` gets `playlist_methods: frozenset[str] = frozenset()`, `has_songs: bool = True`, and the property `playlists -> PlaylistsProviderProxy` (`self.backend.playlists`). `describe_library` asks for `library` and `playlists` with `ProxyGetAttr` and joins both. It returns None only if both are None or there is no scheme; `has_songs=library is not None`, `root` and `methods` are empty without a library. The comparison with the base class becomes `overridden(provider, base, names)`, for `METHODS` and `PLAYLIST_METHODS = ("as_list", "create", "lookup", "save")`.
+**`bridge.py`**: `Library` gets `playlist_methods: frozenset[str] = frozenset()`, `has_songs: bool = True`, and the property `playlists -> PlaylistsProviderProxy` (`self.backend.playlists`). `describe_library` asks for `library` and `playlists` with `ProxyGetAttr` and joins both. It returns None only if both are None or there is no scheme; `has_songs=library is not None`, `root` and `methods` are empty without a library. The comparison with the base class becomes `overridden(provider, base, names)`, for `METHODS` and `PLAYLIST_METHODS = ("as_list", "lookup")`.
 
 **`sources.py`**: the present `ready()` becomes `_all()`. `ready()` returns those with `has_songs`, so searches, covers and folders see what they saw before. `with_playlists()` returns those that have `as_list` and `lookup`.
 
@@ -62,15 +62,17 @@ async def open_playlist(self, uri: str, sources: Iterable[Source], memory: SongM
     #    batched(uris, BROWSED_TRACKS if owner.can("lookup_many") else 1), with
     #    Question(owner)._lookup(part), then with_details. An error ends that owner's part
     #    with a warning in the log; the timeout ends all. Neither changes the status.
+    #    A lookup of one address: detail.replace(uri=<that address>) before anything else.
     # 6. await asyncio.to_thread(memory.remember, <the tracks that were found>)
 ```
 
 - One by one, because only a source with its own `lookup_many` (Spotify) is quicker with 25, and a running call cannot be stopped: others get their turn after each song.
 - `sources` is `ready()`, the owners of the songs; `self._source` is the owner of the playlist.
+- **The listed address is kept.** YouTube answers the lookup of `yt:video:x` with a track named `youtube:video:x`. `with_details` and `remember` go by the address, so without this such songs would never get their details, and each opening would take the full 5 s.
 - `with_details` keeps the listed name if a lookup has none: `detail.replace(name=detail.name or track.name)`.
 - `results.make_playlist_rows(found)`: `make_track_row` for every track, without `_track_rows`, which merges songs with equal title, artists and length. In the prototype it swallowed 3 of 7 songs that were in two sources.
 
-**`song_memory.py`**, new, about 50 lines: `SongMemory(path)` with `remember(tracks)` and `recall(uris) -> list[Track]`. One SQLite table `songs (uri TEXT PRIMARY KEY, track TEXT)` with `track.model_dump_json(exclude_defaults=True)` and `Track.model_validate_json`; `INSERT OR REPLACE`; one connection per call with `closing`. Only songs with artists or a length are kept. Both methods block and run in `asyncio.to_thread`; both catch `sqlite3.Error` and `ValueError`, log a warning, and go on without. The file is `Extension.get_data_dir(config) / "songs.db"`, made in `web.make_routes` and handed to the search, add and save handlers. 10,000 songs: 2.6 MB, written in 0.03 s, 500 read in 0.003 s. With it, 60 YouTube songs were open with all details in 0.003 s after a restart, instead of 8 of 60 after 5 s.
+**`song_memory.py`**, new, about 50 lines: `SongMemory(config)` with `remember(tracks)` and `recall(uris) -> list[Track]`. One SQLite table `songs (uri TEXT PRIMARY KEY, track TEXT)` with `track.model_dump_json(exclude_defaults=True)` and `Track.model_validate_json`; `INSERT OR REPLACE`. Both methods begin with `with closing(sqlite3.connect(path)) as db, db:` (`closing` alone does not commit) and `CREATE TABLE IF NOT EXISTS`. Only songs with artists or a length are kept. Both methods block and run in `asyncio.to_thread`; both catch `sqlite3.Error` and `OSError`, log a warning, and go on without. In `recall` a row that cannot be read (`ValueError`) is skipped by itself. `SongMemory(config)` is made in `web.make_routes` and handed to the search, add and save handlers. The file is `Extension.get_data_dir(config) / "songs.db"`, and **that call belongs into the two methods, inside the `try`**: it creates the folder and raises when it cannot, and in `make_routes` this would take the whole page away. The file needs no clean-up, at about 260 bytes a song. 10,000 songs: 2.6 MB, written in 0.03 s, 500 read in 0.003 s. With it, 60 YouTube songs were open with all details in 0.003 s after a restart, instead of 8 of 60 after 5 s.
 *Alternatives:* titles only, but then the player has no length: no waiting times, no seeking, and no artist. Waiting for all lookups: a minute. The artist inside the saved title: it would be shown twice, and other clients would show it, too. Looking up later: entries of Mopidy's queue cannot be changed.
 
 **`add_api.py`**: `{"uri", "at", "playlist": true}`. The source comes from `with_playlists()`, and `find_tracks` gets how to open what is asked for: `Question.open_uri`, `open_folder`, or `partial(open_playlist, sources=..., memory=...)`. For a playlist it skips `source.find_track` and `can_open_uri`, and returns `question.found.tracks`, not `listed_tracks`. The limit stays 10 s.
@@ -86,10 +88,10 @@ async def open_playlist(self, uri: str, sources: Iterable[Source], memory: SongM
 | 400 `invalid_request` | `name` is not a text of 1 to 60 characters (`read_text`), nothing is left of it without spaces and dots, or the queue is empty |
 | 404 `not_found` | No source with the ID `m3u` |
 | 409 `name_taken` | A playlist of that name exists |
-| 502, 504 | As for every command, 15 s for all of it |
+| 502, 504 | As for every command, `SAVE_LIMIT = 15.0` seconds for all of it |
 
 ```python
-name = " ".join(read_text(self.read_body(), "name", MAX_NAME).split())  # not name.strip("."): 400
+name = " ".join(read_text(self.read_body(), "name", MAX_NAME).split())  # not name.strip(". "): 400
 
 def save(library: Library, name: str, tracks: Sequence[Track]) -> MopidyFuture[bool]:
     playlists = library.playlists
@@ -117,7 +119,7 @@ def save(library: Library, name: str, tracks: Sequence[Track]) -> MopidyFuture[b
 - `alike(name)`: NFKC, `casefold()`, `/` as `|`. On macOS "party" and "Party" are one file, and on every system "AC/DC" and "AC|DC".
 - **All of it is one call of the source's lane**, so of two people with one name the second is refused. Do not split it. Six at once gave one 204 and five 409.
 - `on_one_line(track)`: `track.replace(name=" ".join((track.name or "").split()) or None)`.
-- The queue comes from `core.tracklist.get_tracks()` through `run_command`. Its `try` and `except` become `CommandHandler.carry_out(call)`, which also wraps `source.command(lambda: save(...), <what is left of the 15 s>)`. Then `memory.remember(tracks)`.
+- The queue comes from `core.tracklist.get_tracks()` through `run_command`. Its `try` and `except` become `CommandHandler.carry_out(call)`, which also wraps `source.command(lambda: save(...), <what is left of SAVE_LIMIT>)`. Then `memory.remember(tracks)`.
 - 60 characters are at most 240 bytes, plus `.m3u8`.
 - **`m3u` by name**, against the rule to hardcode no source: a playlist of the queue needs a place that takes songs of every source, Spotify overrides `create` without doing anything, so support cannot be seen, and Mopidy's MPD server has the same default.
 - **No replacing.** *Alternative:* a question "Replace?". It is an edit, which is not on the feature list, needs one more state in both looks, and one person could still replace what another has just saved.
@@ -137,7 +139,7 @@ def save(library: Library, name: str, tracks: Sequence[Track]) -> MopidyFuture[b
 **`SearchPopup.tsx`**
 - `List` has the heading "Playlists · m3u" for `playlists`, and `AlbumItem` gets `kind`. `inFolder` is also true in a playlist.
 - `PlaylistHead`: cover and name as in `ItemHead`, and `playlistFacts`: "Playlist", "Playlist · 1 song", "Playlist · 12 songs", "Playlist · adds its first 500 songs"; `AddAll` from 2 songs on, with `title` `` `${name}, 12 songs` `` or `` `${name}, its first 500 songs` ``.
-- `SaveQueue`, between `Opened` and `Results` for `playlists`: a `<form className="search-save">` with `<p role="status">` and a row of a `.search-field` with an `<input type="text" maxLength={60} enterKeyHint="done" aria-label="Name of the new playlist" placeholder="Name">` and `<button type="submit" className="search-add" data-place="end">Save</button>`, which has `aria-busy` while pending and `aria-disabled` without songs. The first input of the popup stays the search field, to which `/` leads.
+- `SaveQueue`, between `Opened` and `Results` for `playlists`: a `<form className="search-save">` with `<p role="status">` and a row of a `.search-field` with an `<input type="text" maxLength={60} enterKeyHint="done" autoComplete="off" aria-label="Name of the new playlist" placeholder="Name">` and `<button type="submit" className="search-add" data-place="end">Save</button>`, which has `aria-busy` while pending and `aria-disabled` without songs. Without `autoComplete="off"` a browser may offer the user's own name, and its list takes Down and Esc. The first input of the popup stays the search field, to which `/` leads.
 
 ```tsx
 const save = async () => {
@@ -186,7 +188,7 @@ New rules in `search.css`: `.search-save` (padding `0 20px 12px`, 15 px, `max-wi
 | Push connection lost | The pages stay, "Reconnecting…"; a save without an answer "may still happen", and a second try then says that the name is taken |
 | Several people save at once | One after the other; the second with one name is refused |
 | Empty playlist, or gone meanwhile | "Nothing is listed here."; adding: 404 |
-| `songs.db` damaged or not writable | A warning in the log, and titles until the source has answered |
+| `songs.db` damaged, or it or its folder not writable | A warning in the log, and titles until the source has answered |
 
 ## 7. Tests
 

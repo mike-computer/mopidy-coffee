@@ -32,6 +32,11 @@ Lets everyone find the stored playlists of all sources, put one into the queue, 
 - **WHEN** it is opened
 - **THEN** every song has the artists and the length that its own source gives, in the order of the playlist
 
+#### Scenario: A source that names a song by another address still gives its details
+- **GIVEN** a playlist with `yt:video:1`, whose source answers with a song named `youtube:video:1`
+- **WHEN** it is opened, and then opened again while the source is stuck
+- **THEN** the song has its artists and length both times, and still the address `yt:video:1`
+
 #### Scenario: Songs of a stuck source keep their titles
 - **GIVEN** a playlist with songs of two sources, one of which does not answer
 - **WHEN** it is opened
@@ -79,6 +84,7 @@ The details of every song in a saved queue, and those that a lookup for a playli
 - **GIVEN** the file with the details is damaged
 - **WHEN** the queue is saved and the playlist is opened
 - **THEN** both succeed, and the details come from the source
+- **AND** the same holds if the folder for the file cannot be created, and the page is served
 
 ### Requirement: The queue can be saved as a playlist
 `POST <path>/api/playlists/save` SHALL keep all songs of the queue, in their order and also those that are there twice, as a new playlist in Mopidy's own playlists, the source with the scheme `m3u`. `name` SHALL have 1 to 60 characters, with something other than spaces and dots; spaces around it and line breaks SHALL be cleaned. The response SHALL be 204. Core SHALL be asked only for the queue, and other programs SHALL be told about the new playlist as if core had saved it.
@@ -98,7 +104,7 @@ The details of every song in a saved queue, and those that a lookup for a playli
 - **THEN** each is saved in the folder for playlists, listed, and can be opened
 
 #### Scenario: An unusable name is rejected
-- **WHEN** the name is missing, not a text, longer than 60 characters, or has only spaces and dots
+- **WHEN** the name is missing, not a text, longer than 60 characters, or has only spaces and dots, such as ". ."
 - **THEN** the response is 400 with code `invalid_request`, and nothing is saved
 
 #### Scenario: An empty queue is not saved

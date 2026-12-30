@@ -35,6 +35,44 @@ In the search popup, Down and Up SHALL move through everything that can be chose
 - **WHEN** they press Esc and then Down
 - **THEN** the fifth result has the focus
 
+### Requirement: Keys leave everything else alone
+A shortcut SHALL NOT fire while the user types in a field, with other modifier keys than its own, or when the focused control uses the key itself. A button that got the focus by a click SHALL give Space away, and a slider its arrow keys, until the user presses Tab. Letters SHALL never be shortcuts. The one key that the search field and the field for a playlist's name give away SHALL be the down arrow key, except while an input method composes.
+
+#### Scenario: Typing is never a shortcut
+- **GIVEN** the search field has the focus
+- **WHEN** the user types "1 + 2 / 3 - ?" and presses the left arrow key
+- **THEN** the field has that text and no command is sent
+
+#### Scenario: Browser and screen reader keys stay theirs
+- **WHEN** Cmd or Ctrl with `+`, `-` or an arrow key, Alt with the left arrow key, Shift+Space, or Ctrl+Alt with an arrow key is pressed
+- **THEN** no command is sent and the browser's own action is not prevented
+
+#### Scenario: A slider keeps its arrow keys
+- **GIVEN** the volume slider was focused with Tab
+- **WHEN** the user presses the right arrow key
+- **THEN** the volume changes by 1 and the song is not sought
+
+#### Scenario: A clicked slider gives its arrow keys away
+- **GIVEN** the user has clicked the slider of the song's position with the mouse, and it has the focus
+- **WHEN** they press the right arrow key and then Down
+- **THEN** one seek is sent, to 5 seconds after the clicked position
+- **AND** the current song in the queue has the focus
+
+#### Scenario: Space presses a button that was reached with the keyboard
+- **GIVEN** "Mute" was focused with Tab
+- **WHEN** the user presses Space
+- **THEN** the sound is muted and playback goes on
+
+#### Scenario: Space pauses after a click with the mouse
+- **GIVEN** the user has clicked "Next song", or "Remove" of an entry that has gone since
+- **WHEN** they press Space, or `/`, Esc and Space, or `?`, `?` and Space
+- **THEN** playback is paused once, and no other song is skipped or removed
+- **AND** also when, after that click or a click on the search button, they search, press Down and Enter on a result, press Esc and then Space
+
+#### Scenario: Signs work with input methods and other keyboards
+- **WHEN** the browser reports `+`, `-`, `/`, `?`, Space or a digit as hidden by an input method, as a dead key or as a letter such as "ă", or reports the sign from another place of the keyboard or from the number pad
+- **THEN** the shortcut of that sign or digit fires
+
 #### Scenario: Typing a name is not a shortcut
 - **GIVEN** the list of playlists, with the focus in the field for a name
 - **WHEN** the user types "1 / 2 -" with a space, and then presses Down
