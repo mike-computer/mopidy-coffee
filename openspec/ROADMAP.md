@@ -85,8 +85,8 @@ These pages use one shared layout that takes each template's colours and type.
 
 | Change | Scope | Status |
 | --- | --- | --- |
-| `add-library-pages` | Artist and album pages; add a whole album to the queue; browse each source's folders | spec |
-| `add-playlists` | View stored playlists, add one to the queue, save the queue as a playlist | todo |
+| `add-library-pages` | Artist and album pages; add a whole album to the queue; browse each source's folders | merged |
+| `add-playlists` | View stored playlists, add one to the queue, save the queue as a playlist | impl |
 
 ## Wave 4: release 0.1.0
 
@@ -125,6 +125,9 @@ Rare cases left out on purpose. They end in the generic message or in Mopidy's o
 - Keys: a digit on a French keyboard without Shift; Alt+Up and Alt+Down on ChromeOS; a dead accent key in the place of `=` or `-`, which changes the volume.
 - Keys: one for a whole opened album, the filter by source, "Show all" and "Undo"; going back to the chosen result after closing and opening the popup; a row clicked with the mouse, which ignores Enter and Delete until Down or Up.
 - Keys: `-` while muted turns the sound on; what a key did is not announced while a small dialog is open.
+- Folders: opening the popup again at the folder where one was; jumping to a letter in a long one; artists and lengths in folders with more than 100 songs; entries beyond the first 2,000; adding a folder with everything below it, or all songs of an artist.
+- Folders: a reload deep in folders shows the start page, and each step then needs its own Back; one that is open for more than 5 minutes is read again when it is added; "My Youtube artists" of a channel with very many playlists may need "Try again".
+- Song details: if the queue row that opened them is removed while its album is open, closing leaves the focus on the page body.
 
 ## Not planned
 

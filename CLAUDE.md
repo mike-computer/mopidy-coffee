@@ -54,9 +54,9 @@ pnpm -C web e2e   # Playwright against that Mopidy
 | `src/mopidy_coffee/api.py` | HTTP handlers. A command is a subclass of `CommandHandler` |
 | `src/mopidy_coffee/player_api.py` | The player's commands: `api/playback/*` and `api/mixer/*` |
 | `src/mopidy_coffee/queue_api.py` | The queue's commands and undo, `api/queue/*`, and the modes, `api/options` |
-| `src/mopidy_coffee/add_api.py` | `api/queue/add`: play now, play next, add to the end. The source is asked first, and core only gets finished songs |
+| `src/mopidy_coffee/add_api.py` | `api/queue/add`: play now, play next, add to the end, also for the songs of a folder. The source is asked first, and core only gets finished songs |
 | `src/mopidy_coffee/sources.py` | One queue and cache per backend. Every library call goes through `Source.ask` |
-| `src/mopidy_coffee/search.py`, `results.py`, `links.py`, `search_api.py` | What a source is asked, the rows made from its answers, pasted links, and `api/search` and `api/open` |
+| `src/mopidy_coffee/search.py`, `results.py`, `links.py`, `search_api.py` | What a source is asked, the rows made from its answers, pasted links, and `api/search` and `api/open`, which opens artists, albums and folders and lists the sources that have folders |
 | `src/mopidy_coffee/covers.py`, `cover_api.py` | Finds, downloads and serves covers. Remote images go through `Covers`, with limits, because the browser must read their pixels |
 | `tests/fakes.py`, `tests/mopidy_http.py`, `tests/image_server.py` | A real Core with fake actors, Mopidy's real web server, and a server of odd images, for tests |
 | `tests/` | pytest |
@@ -64,8 +64,8 @@ pnpm -C web e2e   # Playwright against that Mopidy
 | `web/layout/` | `make layout`: checks of every template in a real browser, with odd music and without Mopidy |
 | `web/eslint.config.js` | Lint, including the import boundaries for `src/templates/<name>`, `src/core` and `src/api` |
 | `web/src/api/` | Server messages and requests. Only `src/core` uses it |
-| `web/src/core/` | What every template uses: store, connection, playback position, commands, the chosen template, page address, queue order. Only `player.ts` sends player commands, and only `queue-actions.ts` and `undo.ts` send queue commands; `search.ts` is the search session, `search-page.ts` its steps in the browser's history, `add.ts` adds songs; `waits.ts` holds the waiting times, `wishes.ts` slider values that the server has not shown yet; `shortcuts.ts` is the only place that knows keys; `covers.ts` loads the covers in sight over one connection, `image.ts` shrinks and crops them |
-| `web/src/shared/` | UI used by every template: dialogs, messages, player and queue controls, the search popup, dragging (`drag.ts`), the one key listener (`use-shortcuts.ts`), `CoverPicture` (a cover over its drawing), `MusicText` (the only way to show a title or name) |
+| `web/src/core/` | What every template uses: store, connection, playback position, commands, the chosen template, page address, queue order. Only `player.ts` sends player commands, and only `queue-actions.ts` and `undo.ts` send queue commands; `search.ts` is the search session, with the opened artists, albums and folders, `search-page.ts` its steps in the browser's history, `add.ts` adds songs; `waits.ts` holds the waiting times, `wishes.ts` slider values that the server has not shown yet; `shortcuts.ts` is the only place that knows keys; `covers.ts` loads the covers in sight over one connection, `image.ts` shrinks and crops them |
+| `web/src/shared/` | UI used by every template: dialogs, messages, player and queue controls, the search popup, dragging (`drag.ts`), the one key listener (`use-shortcuts.ts`), the ways from a song to its artists and album (`SongLinks.tsx`), `CoverPicture` (a cover over its drawing), `MusicText` (the only way to show a title or name) |
 | `web/src/templates/<name>/` | One template: layout, colours, and one file per control place |
 | `web/src/test/` | Test setup, sample messages, a fake `EventSource`, and `findAxeViolations` for accessibility checks of rendered UI |
 | `scripts/` | Behind `make check`, `make lessons`, `make wheel` and the commit message hook; `merge-pr.sh` merges only what CI has passed |

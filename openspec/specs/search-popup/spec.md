@@ -7,7 +7,7 @@ Lets everyone find a song, artist or album in all sources and add it to the queu
 ## Requirements
 
 ### Requirement: Search opens above the page
-Every template SHALL open the search from a control that is visible on its player. The popup SHALL be modal, fill the screen on a phone and be a large dialog on a desktop, and scroll by itself. The page below SHALL NOT move or scroll.
+Every template SHALL open the search from a control that is visible on its player. The popup SHALL be modal, fill the screen on a phone and be a large dialog on a desktop, and scroll by itself. It SHALL also open from the song details, with an artist, an album or a search. The page below SHALL NOT move or scroll.
 
 #### Scenario: The popup does not move the page
 - **WHEN** the popup is opened, filled with results, scrolled past its end and closed, at each screen size
@@ -16,12 +16,13 @@ Every template SHALL open the search from a control that is visible on its playe
 #### Scenario: The field is ready for typing
 - **WHEN** the popup opens
 - **THEN** the search field has the focus and its text is selected
-- **AND** on a touch screen that shows earlier results, the list has the focus instead, so that no keyboard covers it
+- **AND** on a touch screen that shows earlier results or a running search, the list has the focus instead, so that no keyboard covers it
+- **AND** when it opens with an artist or album, the list has the focus on every device
 
 #### Scenario: Every way of closing leads back
 - **WHEN** the popup is closed with Esc, the close button, the browser's back button, or a press beside the dialog
 - **THEN** the page is as before, at the same address
-- **AND** the focus is on the control that opened the popup
+- **AND** the focus is on the control that opened the popup, or on the one that opened the song details from which it was opened
 
 #### Scenario: A press that began in the field does not close the popup
 - **WHEN** a press begins in the search field, as when selecting its text, and is released on the filters, the list or beside the dialog
@@ -43,7 +44,7 @@ Every template SHALL open the search from a control that is visible on its playe
 - **THEN** it shows the same text, results, filters and scroll position
 
 ### Requirement: Search runs only when asked
-The page SHALL search only on Enter, the search button or the choice of a recent search. A new search SHALL replace the last one and everything opened from it.
+The page SHALL search only on Enter, the search button, the choice of a recent search or, in the song details, of an artist without an address. A new search SHALL replace the last one and everything opened from it.
 
 #### Scenario: Typing does not search
 - **WHEN** the user types in the field
@@ -239,7 +240,7 @@ The page SHALL remember the last 8 texts that were searched, newest first and ea
 - **THEN** the results are shown
 
 ### Requirement: The search survives what happens around it
-The text, results, filters and opened items SHALL last as long as the page, whatever look is chosen and whether or not the popup is open.
+The text, results and filters SHALL last as long as the page, whatever look is chosen and whether or not the popup is open. An artist, album or folder that was opened SHALL last until the popup is closed.
 
 #### Scenario: Another look shows the same search
 - **GIVEN** a search with a filter, in one look
