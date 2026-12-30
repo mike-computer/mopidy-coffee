@@ -93,7 +93,7 @@ These pages use one shared layout that takes each template's colours and type.
 | Item | Scope | Status |
 | --- | --- | --- |
 | End-to-end suite | Playwright against the dev Mopidy, including several sessions searching at once | merged |
-| Release | README with screenshots, changelog, PyPI publishing from CI | todo |
+| Release | README with screenshots, changelog, PyPI publishing from CI | review |
 
 ## On hold: more templates
 
@@ -132,6 +132,8 @@ Rare cases left out on purpose. They end in the generic message or in Mopidy's o
 - Playlists: songs beyond the first 500; a filter or natural order for hundreds of them; deleting, renaming or changing one; saving when `m3u` is disabled; entries that are albums or folders; names with control characters.
 - Playlists: on a disk that ignores case, an existing `Friday.M3U8` is not listed and could be replaced; another program that creates the same name in the same milliseconds; an empty playlist that stays after the disk was full; a save that runs out of time while the queue is read says "It may still happen".
 - Playlists: a damaged `songs.db` is not repaired; a song whose tags changed keeps the remembered ones.
+- Looks: on a phone, Line shows no song to come until the queue is scrolled; Pour's search rows on a phone say "In queue" in place of the length.
+- Release: instructions for Arch Linux and Fedora once they ship the final Mopidy 4; new README pictures when a look changes.
 
 ## Not planned
 
