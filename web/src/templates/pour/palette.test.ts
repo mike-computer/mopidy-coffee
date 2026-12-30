@@ -83,3 +83,77 @@ test("the lightness stays ours where a screen cannot show the colour", () => {
 
   expect(toOklab(accent)[0]).toBeCloseTo(0.82, 2);
 });
+
+/** A cover of these colours, each on this many of its 1024 pixels. */
+function parts(...of: [Rgb, number][]): Uint8ClampedArray {
+  const pixels = of.flatMap(([colour, count]) =>
+    Array.from({ length: count }, () => [...colour, 255]),
+  );
+  expect(pixels).toHaveLength(32 * 32);
+  return new Uint8ClampedArray(pixels.flat());
+}
+
+const PINK: Rgb = [230, 60, 140];
+const BLUE: Rgb = [40, 90, 220];
+const GREY: Rgb = [128, 128, 128];
+const hexOf = (colour: Rgb) =>
+  `#${colour.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+
+test("colourful parts of a mostly grey cover are in the drawing", () => {
+  const { inks } = paletteOf(
+    parts(
+      [GREY, 400],
+      [[245, 245, 245], 260],
+      [[15, 15, 15], 260],
+      [PINK, 52],
+      [BLUE, 52],
+    ),
+  );
+
+  expect(inks).toContain(hexOf(PINK));
+  expect(inks).toContain(hexOf(BLUE));
+  // Light or dark is still among them.
+  expect(inks.some((ink) => ["#f5f5f5", "#0f0f0f"].includes(ink))).toBe(true);
+});
+
+test("a few stray pixels do not become an ink", () => {
+  const { inks } = paletteOf(
+    parts([GREY, 700], [[40, 40, 40], 318], [[0, 255, 0], 6]),
+  );
+
+  expect(inks).not.toContain("#00ff00");
+});
+
+test("a grey cover stays grey", () => {
+  const { inks } = paletteOf(
+    parts(
+      [GREY, 400],
+      [[245, 245, 245], 300],
+      [[15, 15, 15], 300],
+      [[90, 90, 90], 24],
+    ),
+  );
+
+  for (const ink of inks) {
+    expect(ink.slice(1, 3).repeat(3)).toBe(ink.slice(1));
+  }
+});
+
+test("a colourful part is the bath, before a larger grey one", () => {
+  const { inks } = paletteOf(parts([GREY, 624], [PINK, 400]));
+
+  expect(inks.slice(0, 2)).toEqual([hexOf(PINK), hexOf(GREY)]);
+});
+
+test("a picture of nothing but small groups still has colours of its own", () => {
+  // 128 colours on 8 pixels each, none of them on 1% of the picture.
+  const colours = Array.from({ length: 128 }, (_, n): [Rgb, number] => [
+    [(n >> 6) * 32, ((n >> 3) & 7) * 32, (n & 7) * 32],
+    8,
+  ]);
+
+  const { inks } = paletteOf(parts(...colours));
+
+  const own = colours.map(([colour]) => hexOf(colour));
+  expect(inks.filter((ink) => own.includes(ink))).toHaveLength(4);
+});

@@ -8,6 +8,10 @@ import { type Colours, fromOklab, toOklab } from "./schemes";
 const SECTORS = 24;
 /** Below this a pixel says nothing about the hue. */
 const GREY = 0.03;
+/** What grey counts for an ink, beside the chroma of a colour. */
+const PLAIN = 0.04;
+/** About 1% of the picture; fewer pixels are stray ones. */
+const FEW = 10;
 
 type Group = { colour: string; lab: number[]; count: number };
 type Arrow = [number, number];
@@ -95,24 +99,29 @@ function shown(lightness: number, chroma: number, hue: number): string {
   }
 }
 
-/** The colours of the cover itself, the largest first. */
+/**
+ * The colours of the cover itself. A colourful part counts for more than a grey
+ * one of its size, because it is what somebody would name the cover by.
+ */
 function inksOf(
   groups: Group[],
   { ink, paper, tint, accent }: Omit<Colours, "inks">,
 ): Colours["inks"] {
-  const largest = groups.reduce((best, group) =>
-    group.count > best.count ? group : best,
-  );
-  const taken = [largest];
+  const weight = ({ lab }: Group) => PLAIN + Math.hypot(lab[1]!, lab[2]!);
+  const best = (of: Group[], score: (group: Group) => number) =>
+    of.reduce((found, group) => (score(group) > score(found) ? group : found));
+  const large = groups.filter(({ count }) => count >= FEW);
+  // A picture of nothing but small groups still has its colours.
+  const enough = large.length > 0 ? large : groups;
+  const taken = [best(enough, (group) => group.count * weight(group))];
   const nearest = (lab: number[]) =>
     Math.min(...taken.map((ink) => distance(ink.lab, lab)));
   while (taken.length < 4) {
-    const score = (group: Group) => Math.sqrt(group.count) * nearest(group.lab);
-    const next = groups.reduce((best, group) =>
-      score(group) > score(best) ? group : best,
-    );
-    if (nearest(next.lab) < 0.1) break;
-    taken.push(next);
+    const others = enough.filter(({ lab }) => nearest(lab) >= 0.1);
+    if (others.length === 0) break;
+    const score = (group: Group) =>
+      Math.sqrt(group.count) * weight(group) * nearest(group.lab);
+    taken.push(best(others, score));
   }
   // So that a cover of one colour still gives a drawing.
   for (const colour of [tint, accent, ink, paper]) {
