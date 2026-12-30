@@ -4,7 +4,7 @@ Test first in every task: write the named scenarios as tests, see them fail, the
 
 ## 1. Server
 
-- [ ] 1.1 **The command that adds.** `Source.find_track`, `StateHub.is_ending`, `add_api.py` and its route (section 1).
+- [x] 1.1 **The command that adds.** `Source.find_track`, `StateHub.is_ending`, `add_api.py` and its route (section 1).
   - Tests in the new `tests/test_add_api.py`, over HTTP with `running_server`: all scenarios of `queue-adding`, with the fakes of section 10. Patch `add_api.LOOKUP_LIMIT` for the slow lookup, and wait until its gate is reached. In `tests/test_hub.py`, `is_ending` with a fake clock: playing, paused, stopped, without a length.
 
 ## 2. Shared core

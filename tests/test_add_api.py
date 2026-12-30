@@ -1,0 +1,354 @@
+"""`api/queue/add` over HTTP, against a real Core and fake backends."""
+
+from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, cast
+from unittest import mock
+
+import pytest
+from mopidy import backend
+from mopidy.models import SearchResult, Track
+from mopidy.types import DurationMs, Uri
+
+from mopidy_coffee import add_api
+
+from .fakes import LIMIT, FakeMopidy, Gate, running_mopidy
+from .mopidy_http import Response, Server, running_server
+
+ADD = "/api/queue/add"
+VIDEO = "dQw4w9WgXcQ"
+# The songs of the album. The third one is listed again, as some sources do.
+ALBUM = ("fake:a1", "fake:a2", "fake:a3", "fake:a2")
+
+
+class Shop(backend.LibraryProvider):
+    """Sells songs that the fake backend can play, under its own scheme."""
+
+    calls: list[str]
+    gate: Gate
+
+    def search(self, query: Any, uris: Any = None, exact: bool = False) -> SearchResult:
+        [text] = query["any"]
+        if text == "stuck":
+            self.gate.pass_through()
+        return SearchResult(tracks=(Track(uri=Uri("shop:song:1"), name=text),))
+
+    def lookup(self, uri: Uri) -> list[Track]:
+        self.calls.append(uri)
+        if uri == "shop:broken":
+            raise RuntimeError("broken")
+        if uri == "shop:nothing":
+            return []
+        if uri.startswith("shop:slow"):
+            self.gate.pass_through()
+        if uri == f"youtube:video:{VIDEO}":
+            return [Track(uri=Uri("fake:video"), name="Video")]
+        if ":album:" in uri:
+            return [Track(uri=Uri(song), name=song) for song in ALBUM]
+        return [Track(uri=Uri("fake:shop"), name=uri)]
+
+
+def shop() -> type[Shop]:
+    return cast(type[Shop], type("Shop", (Shop,), {"calls": [], "gate": Gate()}))
+
+
+@contextmanager
+def serving(
+    data_dir: Path, *, scheme: str = "shop"
+) -> Generator[tuple[FakeMopidy, Server, type[Shop]]]:
+    library = shop()
+    with (
+        running_mopidy(libraries={scheme: library}) as mopidy,
+        running_server(mopidy.core, data_dir) as server,
+    ):
+        try:
+            yield mopidy, server, library
+        finally:
+            library.gate.open()
+
+
+@pytest.fixture
+def shopping(tmp_path: Path) -> Generator[tuple[FakeMopidy, Server, type[Shop]]]:
+    with serving(tmp_path) as parts:
+        yield parts
+
+
+def add(server: Server, uri: object, at: object = "end") -> Response:
+    return server.post(ADD, {"uri": uri, "at": at})
+
+
+def added(server: Server, uri: str, at: str = "end") -> None:
+    response = add(server, uri, at)
+    assert response.status == 204, response.body
+
+
+def queued(mopidy: FakeMopidy) -> list[str]:
+    tracks = mopidy.core.tracklist.get_tracks().get(timeout=LIMIT)
+    return [track.uri for track in tracks]
+
+
+def playing(mopidy: FakeMopidy) -> tuple[str, str | None]:
+    """The state and the song that is current."""
+    playback = mopidy.core.playback
+    state = playback.get_state().get(timeout=LIMIT)
+    track = playback.get_current_track().get(timeout=LIMIT)
+    return state, None if track is None else track.uri
+
+
+def play_two(mopidy: FakeMopidy) -> None:
+    mopidy.add("fake:1", "fake:2")
+    mopidy.play()
+
+
+def error_of(response: Response, status: int, code: str) -> dict[str, Any]:
+    assert response.status == status, response.body
+    body = response.json()
+    assert body["code"] == code
+    return body
+
+
+def test_a_song_is_added_to_the_end(shopping: tuple[FakeMopidy, Server, Any]) -> None:
+    mopidy, server, _ = shopping
+    play_two(mopidy)
+
+    added(server, "fake:9", "end")
+
+    assert queued(mopidy) == ["fake:1", "fake:2", "fake:9"]
+    assert playing(mopidy) == ("playing", "fake:1")
+
+
+def test_a_song_is_played_next(shopping: tuple[FakeMopidy, Server, Any]) -> None:
+    mopidy, server, _ = shopping
+    play_two(mopidy)
+
+    added(server, "fake:9", "next")
+
+    assert queued(mopidy) == ["fake:1", "fake:9", "fake:2"]
+    assert playing(mopidy) == ("playing", "fake:1")
+
+
+def test_a_song_is_played_now(shopping: tuple[FakeMopidy, Server, Any]) -> None:
+    mopidy, server, _ = shopping
+    play_two(mopidy)
+
+    added(server, "fake:9", "now")
+
+    assert queued(mopidy) == ["fake:1", "fake:9", "fake:2"]
+    assert playing(mopidy) == ("playing", "fake:9")
+
+
+@pytest.mark.parametrize("place", ["end", "next", "now"])
+def test_an_album_is_added_in_its_own_order(
+    shopping: tuple[FakeMopidy, Server, Any], place: str
+) -> None:
+    mopidy, server, _ = shopping
+    play_two(mopidy)
+
+    added(server, "shop:album:1", place)
+
+    songs = ["fake:a1", "fake:a2", "fake:a3"]
+    if place == "end":
+        assert queued(mopidy) == ["fake:1", "fake:2", *songs]
+    else:
+        assert queued(mopidy) == ["fake:1", *songs, "fake:2"]
+    assert playing(mopidy)[1] == ("fake:a1" if place == "now" else "fake:1")
+
+
+def test_a_song_that_an_album_lists_once_is_added_once(
+    shopping: tuple[FakeMopidy, Server, Any],
+) -> None:
+    mopidy, server, _ = shopping
+
+    added(server, "shop:album:1")
+
+    assert queued(mopidy) == ["fake:a1", "fake:a2", "fake:a3"]
+
+
+@pytest.mark.parametrize(
+    "link",
+    [f"https://youtu.be/{VIDEO}", f"https://www.youtube.com/watch?v={VIDEO}"],
+)
+def test_a_link_is_added_like_the_songs_it_leads_to(tmp_path: Path, link: str) -> None:
+    with serving(tmp_path, scheme="youtube") as (mopidy, server, _):
+        added(server, link)
+
+        assert queued(mopidy) == ["fake:video"]
+
+
+def test_a_link_that_leads_to_nothing_adds_nothing(tmp_path: Path) -> None:
+    """A YouTube page that no source opens is not given to another backend."""
+    with serving(tmp_path, scheme="https") as (mopidy, server, library):
+        response = add(server, "https://www.youtube.com/feed")
+
+        error_of(response, 404, "not_found")
+        assert library.calls == []
+        assert queued(mopidy) == []
+
+
+@pytest.mark.parametrize("place", ["end", "next"])
+def test_adding_does_not_start_playback(
+    shopping: tuple[FakeMopidy, Server, Any], place: str
+) -> None:
+    mopidy, server, _ = shopping
+
+    added(server, "fake:9", place)
+
+    assert queued(mopidy) == ["fake:9"]
+    assert playing(mopidy) == ("stopped", None)
+
+
+def test_the_song_pressed_last_is_next(
+    shopping: tuple[FakeMopidy, Server, Any],
+) -> None:
+    mopidy, server, _ = shopping
+    play_two(mopidy)
+
+    added(server, "fake:8", "next")
+    added(server, "fake:9", "next")
+
+    assert queued(mopidy) == ["fake:1", "fake:9", "fake:8", "fake:2"]
+
+
+def test_a_song_added_in_the_last_seconds_of_another_is_not_skipped(
+    tmp_path: Path,
+) -> None:
+    with running_mopidy() as mopidy:
+        for uri in ("fake:1", "fake:2"):
+            track = Track(uri=Uri(uri), length=DurationMs(10_000))
+            mopidy.controls.tracks[uri] = track
+        play_two(mopidy)
+        mopidy.controls.position_ms = 7_000
+        with running_server(mopidy.core, tmp_path) as server:
+            with server.events() as events:
+                events.state()  # Now the hub knows the position.
+
+                added(server, "fake:9", "next")
+
+            assert queued(mopidy) == ["fake:1", "fake:2", "fake:9"]
+
+
+def test_several_people_press_play_now_together(
+    shopping: tuple[FakeMopidy, Server, Any],
+) -> None:
+    mopidy, server, _ = shopping
+    play_two(mopidy)
+    songs = [f"fake:{number}" for number in range(5, 10)]
+
+    with ThreadPoolExecutor(len(songs)) as people:
+        list(people.map(lambda song: added(server, song, "now"), songs))
+
+    queue = queued(mopidy)
+    assert sorted(queue) == sorted(["fake:1", "fake:2", *songs])
+    assert [uri for uri in queue if uri in ("fake:1", "fake:2")] == ["fake:1", "fake:2"]
+    state, current = playing(mopidy)
+    assert state == "playing"
+    assert current in songs
+
+
+def test_a_slow_lookup_holds_up_nobody(
+    shopping: tuple[FakeMopidy, Server, Any],
+) -> None:
+    mopidy, server, library = shopping
+    library.gate.close()
+    with ThreadPoolExecutor(1) as person:
+        slow = person.submit(add, server, "shop:slow:1")
+        library.gate.wait_until_reached()
+
+        assert server.post("/api/mixer/volume", {"volume": 20}).status == 204
+        added(server, "fake:9")
+
+        assert not slow.done()
+        library.gate.open()
+        assert slow.result(timeout=LIMIT).status == 204
+    assert queued(mopidy) == ["fake:9", "fake:shop"]
+
+
+def test_a_song_that_was_just_found_is_added_while_its_source_is_busy(
+    shopping: tuple[FakeMopidy, Server, Any],
+) -> None:
+    mopidy, server, library = shopping
+    search = {"session": "a", "sources": ["shop"]}
+    with server.stream("/api/search", {**search, "text": "mua"}) as first:
+        first.next()
+        first.rest()
+    library.gate.close()
+    with server.stream("/api/search", {**search, "text": "stuck"}) as stuck:
+        stuck.next()
+        library.gate.wait_until_reached()
+
+        added(server, "shop:song:1")
+
+        assert queued(mopidy) == ["shop:song:1"]
+        assert library.calls == []
+        library.gate.open()
+        stuck.rest()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"at": "end"},
+        {"uri": "", "at": "end"},
+        {"uri": "  ", "at": "end"},
+        {"uri": "shop:" + "x" * 1996, "at": "end"},
+        {"uri": 1, "at": "end"},
+        {"uri": "shop:song:1"},
+        {"uri": "shop:song:1", "at": "soon"},
+        {"uri": "shop:song:1", "at": ["end"]},
+    ],
+)
+def test_an_invalid_addition_is_rejected(
+    shopping: tuple[FakeMopidy, Server, Any], body: dict[str, Any]
+) -> None:
+    mopidy, server, library = shopping
+
+    error_of(server.post(ADD, body), 400, "invalid_request")
+
+    assert library.calls == []
+    assert queued(mopidy) == []
+
+
+@pytest.mark.parametrize("uri", ["nobody:song:1", "shop:nothing", "words"])
+def test_a_song_that_does_not_exist_is_not_found(
+    shopping: tuple[FakeMopidy, Server, Any], uri: str
+) -> None:
+    mopidy, server, _ = shopping
+    mopidy.add("fake:1")
+
+    error_of(add(server, uri), 404, "not_found")
+
+    assert queued(mopidy) == ["fake:1"]
+
+
+def test_a_source_that_fails_adds_nothing(
+    shopping: tuple[FakeMopidy, Server, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    mopidy, server, _ = shopping
+
+    error_of(add(server, "shop:broken"), 502, "mopidy_error")
+
+    assert queued(mopidy) == []
+    assert "Mopidy Coffee: shop could not look up a song" in caplog.text
+
+
+def test_a_lookup_that_takes_too_long_adds_nothing(
+    shopping: tuple[FakeMopidy, Server, Any],
+) -> None:
+    mopidy, server, library = shopping
+    library.gate.close()
+    with (
+        mock.patch.object(add_api, "LOOKUP_LIMIT", 0.5),
+        ThreadPoolExecutor(1) as person,
+    ):
+        slow = person.submit(add, server, "shop:slow:1")
+        library.gate.wait_until_reached()
+
+        body = error_of(slow.result(timeout=LIMIT), 504, "mopidy_timeout")
+
+    assert body["sent"] is False
+    library.gate.open()
+    added(server, "shop:slow:1")
+    assert queued(mopidy) == ["fake:shop"]
+    assert library.calls == ["shop:slow:1"]

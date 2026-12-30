@@ -15,6 +15,7 @@ from functools import partial
 from typing import Any
 
 from cachetools import TTLCache
+from mopidy.models import Track
 
 from .bridge import (
     ActorLane,
@@ -24,7 +25,7 @@ from .bridge import (
     find_backends,
     let_others_finish,
 )
-from .results import Names
+from .results import Answer, Names
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,19 @@ class Source:
         self._calls: dict[Hashable, _Call] = {}  # Waiting or running.
         self._waiting: OrderedDict[Hashable, _Call] = OrderedDict()
         self._worker: asyncio.Task[None] | None = None
+
+    def find_track(self, uri: str) -> Track | None:
+        """A song that an answer in the cache holds, without asking anybody."""
+        # A copy of the keys: reading an entry changes the cache.
+        for key in list(self._cache):
+            if key[0] != self.id:
+                continue
+            entry: Any = self._cache.get(key)  # Perhaps it has just expired.
+            found = entry.tracks if isinstance(entry, Answer) else entry
+            for item in found or ():
+                if isinstance(item, Track) and item.uri == uri:
+                    return item
+        return None
 
     def can(self, *methods: str) -> bool:
         """Whether the backend has at least one of these methods of its own."""

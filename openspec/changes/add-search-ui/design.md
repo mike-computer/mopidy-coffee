@@ -79,7 +79,8 @@ class AddHandler(CommandHandler):
         place = body.get("at")
         if not text or place not in ("now", "next", "end"):
             raise invalid('uri must be a text, and at "now", "next" or "end".')
-        uri = to_uri(text) or text  # A pasted link, translated as in a search.
+        uri = to_uri(text)  # A pasted link, translated as in a search.
+        uri = text if uri is None else uri  # "" is a link that nobody opens.
         source = find_owner(await self._sources.ready(), uri)
         tracks = await find_tracks(source, uri) if source else []
         if not tracks:
@@ -92,6 +93,7 @@ class AddHandler(CommandHandler):
 
 Route in `web.py`: `(absolute_rule(base + "/api/queue/add"), AddHandler, {"sources": sources, "hub": hub, **commands})`.
 
+- **A link that leads to nothing** (`to_uri` gives `""`) is not found, as in a search. With `to_uri(text) or text`, the address of a YouTube page would go to the stream backend, which would scan the web page.
 - **`Source.find_track(uri)`** in `sources.py` goes through the entries of `self._cache` whose key starts with this source's `id`. An entry is an `Answer` (use its `tracks`) or a tuple that may hold `Track`s (also `Names`, so check with `isinstance`). It returns the first `Track` with that URI, or `None`. A song from a search is therefore added in 1 ms, also while its source is stuck; asking again took as long as the source was busy. *Alternative:* always look up; needed anyway for albums and for songs that the cache has forgotten.
 - **`add(tracks)` and not `add(uris=...)`**: with `uris`, core looks them up itself and stands still meanwhile. Mopidy calls `tracks` deprecated, but 4.0.5 has no other way to add songs that were looked up already. Its warning is raised in Pykka's thread and does not trip pytest's filter.
 - **`StateHub.is_ending()`** in `hub.py`, constant `ENDING = 6_000` (ms): false without a current song, without a length, or when stopped; otherwise `length - self._playback.position_at(self._clock()) < ENDING`. No wait, only the cached state. Measured with 20 s tones: a song inserted straight after the current one was played with 4 s left and skipped with 3 s left. With this rule, songs added with 7 to 0.4 s left went in behind the chosen one, and "now" worked at each of these moments.

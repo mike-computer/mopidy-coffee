@@ -41,6 +41,9 @@ SECTIONS_BY_EVENT: dict[CoreEvent, tuple[Section, ...]] = {
 # for each reason to read it.
 MIXER_ATTEMPTS = 2
 
+# Mopidy chooses the song that follows some seconds before the current one ends.
+ENDING = 6_000  # ms
+
 
 class Subscription:
     """One client: which parts of the state it has not been told yet."""
@@ -164,6 +167,17 @@ class StateHub:
         self._subscriptions.discard(subscription)
         if not self._subscriptions and self._timer:
             self._timer.cancel()
+
+    def is_ending(self) -> bool:
+        """Whether the current song is in its last seconds, from what is known."""
+        playback = self._playback
+        if playback is None or playback.state == PlaybackState.STOPPED:
+            return False
+        current = playback.current
+        length: int | None = current["lengthMs"] if current else None
+        if not length:
+            return False
+        return length - playback.position_at(self._clock()) < ENDING
 
     def make_snapshot(self) -> str:
         state = self._encode_sections(SECTIONS) if self._is_complete() else "null"
