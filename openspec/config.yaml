@@ -19,6 +19,8 @@ rules:
     - Name the existing APIs (package and installed version) the change relies on, and any new dependency with its current version.
   specs:
     - Name every scenario so it can be reused verbatim as a test name.
+    - Begin the delta of a new capability with a Purpose section; archiving otherwise leaves a placeholder that fails validation.
+    - Add a MODIFIED requirement for every statement in the main specs that the change makes false.
   design:
     - Include a failure-mode table covering at least backend slow, failing, missing or not supporting the operation, core busy, client disconnect mid-request, push connection lost, concurrent sessions, and empty or partial results; give each row its expected outcome.
     - State where every wait on Mopidy happens and why it cannot stall the IOLoop or core.

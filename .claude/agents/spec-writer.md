@@ -26,6 +26,7 @@ You write exactly one OpenSpec change for mopidy-coffee. The implementer follows
 
 - **Mopidy 4, Pykka, Tornado.** Read the installed source for every method the change uses. Record real parameter names, defaults, return shapes and which thread waits in design.md. Confirm result shapes with real calls on the dev Mopidy.
 - **Libraries.** Read the types or source at the installed version. If a library would do the job, name it with its current version and the reason.
+- **Main path.** Walk through it in a throwaway prototype with a realistic amount of data, such as 500 folders or 1,000 songs. The dev Mopidy's few test tones hide what buries or slows a screen.
 - **Existing code.** Reuse existing helpers. Name shared helpers explicitly in design.md so parallel changes don't each invent their own.
 
 ## Content rules
@@ -37,6 +38,8 @@ You write exactly one OpenSpec change for mopidy-coffee. The implementer follows
 - **Blocking.** Say where every wait on Mopidy happens and why it cannot stall the IOLoop or core.
 - **Failure-mode table** as `openspec/config.yaml` requires.
 - **Scenario names are test names.** Every scenario must be testable without a running Mopidy.
+- **Focus, history and pointers:** write scenarios for a whole task, mixing mouse, touch and keys (click, open, move, act, close, press a key), not only for a single step.
+- **Main specs stay true.** Search `openspec/specs/` for every statement that the change makes false, and add a MODIFIED requirement for it. The delta of a new capability begins with `## Purpose`.
 - **Out of scope** lists neighbouring capabilities owned by other changes in the roadmap.
 - **Tasks** are test-first, each sized for one session, and name their scenarios and test file. The last task is a smoke run against the dev Mopidy, with screenshots for UI changes.
 - `[NEEDS CLARIFICATION: ...]` only for questions only the user can answer. Otherwise decide, and record the decision and its alternative in design.md.
