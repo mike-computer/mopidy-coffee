@@ -4,7 +4,7 @@ Core and fake sources."""
 import queue
 import threading
 import unicodedata
-from collections.abc import Generator, Mapping
+from collections.abc import Generator, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -26,7 +26,7 @@ from mopidy_coffee.hub import StateHub
 from mopidy_coffee.song_memory import SongMemory
 from mopidy_coffee.sources import Source
 
-from .fakes import LIMIT, FakeMopidy, Gate, running_mopidy
+from .fakes import LIMIT, FakeMopidy, Gate, limit_in_hand, running_mopidy
 from .mopidy_http import Response, Server, running_server
 from .test_browse_api import OPEN, SEARCH, Shelf, open_messages, shelf
 
@@ -488,6 +488,11 @@ def test_sources_are_asked_at_the_same_time(tmp_path: Path) -> None:
             stream.rest()
 
 
+def open_mix(uri: str) -> dict[str, str]:
+    """What `open_playlist` sends, for a test that reads the answer itself."""
+    return {"session": "a", "source": "m3u", "type": "playlist", "uri": uri}
+
+
 def test_songs_of_a_stuck_source_keep_their_titles(tmp_path: Path) -> None:
     write_m3u(tmp_path, "Known", ("A", "shelf:1"))
     write_m3u(tmp_path, "Mix", ("Slow", "tape:song:1"), ("A", "shelf:1"))
@@ -497,13 +502,15 @@ def test_songs_of_a_stuck_source_keep_their_titles(tmp_path: Path) -> None:
         open_playlist(server, "m3u:Known.m3u8")
         library.gate.close()
         with (
-            mock.patch.object(search, "DETAILS_LIMIT", 1.0),
-            ThreadPoolExecutor(1) as person,
+            limit_in_hand(search, "DETAILS_LIMIT") as run_out,
+            server.stream(OPEN, open_mix("m3u:Mix.m3u8")) as stream,
         ):
-            opened = person.submit(open_playlist, server, "m3u:Mix.m3u8")
+            stream.next()
             library.gate.wait_until_reached()
 
-            message = opened.result(timeout=LIMIT)
+            run_out()
+
+            message, _ = stream.rest()
 
     assert message["status"] == "done"
     assert listed(message) == [
@@ -515,10 +522,30 @@ def test_songs_of_a_stuck_source_keep_their_titles(tmp_path: Path) -> None:
 def test_songs_that_were_found_before_the_limit_are_remembered(tmp_path: Path) -> None:
     write_m3u(tmp_path, "Mix", ("Slow", "tape:song:1"), ("A", "shelf:1"))
     library, fast = tape(), shelf()
+    # Set once the details of the quick source are with the question.
+    noted = threading.Event()
+    with_details = search.with_details
+
+    def noting(found: Any, known: Iterable[Track]) -> Any:
+        known = tuple(known)
+        if known:
+            noted.set()
+        return with_details(found, known)
+
     with tapes(tmp_path, tape=library, shelf=fast) as (_, server):
         library.gate.close()
-        with mock.patch.object(search, "DETAILS_LIMIT", 2.0):
-            first = open_playlist(server, "m3u:Mix.m3u8")
+        with (
+            limit_in_hand(search, "DETAILS_LIMIT") as run_out,
+            mock.patch.object(search, "with_details", noting),
+            server.stream(OPEN, open_mix("m3u:Mix.m3u8")) as stream,
+        ):
+            stream.next()
+            library.gate.wait_until_reached()
+            assert noted.wait(LIMIT)
+
+            run_out()
+
+            first, _ = stream.rest()
     # After a restart, so that no answer is in a cache any more.
     later = shelf()
     with tapes(tmp_path, shelf=later) as (_, server):
