@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
 } from "react";
+import { flushSync } from "react-dom";
 
 import { type Place, queuedUris, useAdd, useAddedText } from "../core/add";
 import {
@@ -89,7 +90,7 @@ function Popup({ look, depth }: { look: Look; depth: number }) {
     >
       <Head look={look} field={field} list={list} />
       {level?.subject.kind === "search" && !level.link && (
-        <Filters look={look} level={level} />
+        <Filters look={look} level={level} list={list} />
       )}
       {level && note && <NoteLine level={level} note={note} />}
       <div
@@ -109,7 +110,7 @@ function Popup({ look, depth }: { look: Look; depth: number }) {
         )}
       </div>
       {/* The plate of the page is inert behind the dialog. */}
-      <div className="search-notice">
+      <div className="search-notice" data-layer>
         <Messages />
       </div>
       <p role="status" className="sr-only">
@@ -213,11 +214,28 @@ const kinds: [Kind, string][] = [
   ["albums", "Albums"],
 ];
 
-function Filters({ look, level }: { look: Look; level: Level }) {
+function Filters({
+  look,
+  level,
+  list,
+}: {
+  look: Look;
+  level: Level;
+  list: RefObject<HTMLDivElement | null>;
+}) {
   const kind = useSearch(({ kind }) => kind);
   const wanted = useSearch(({ source }) => source);
+  // Another list is read from its start.
+  const toTheTop = () => {
+    list.current?.scrollTo({ top: 0, behavior: "instant" });
+  };
+  const chooseSource = (id: string | null) => {
+    if (id !== wanted) toTheTop();
+    setSource(id);
+  };
   return (
-    <div className="search-filters">
+    // At a low height the two groups are one row that scrolls sideways.
+    <div className="search-filters" data-scrolls-sideways>
       <div role="group" aria-label="Show" className="search-kinds">
         {kinds.map(([id, name]) => (
           <button
@@ -226,6 +244,7 @@ function Filters({ look, level }: { look: Look; level: Level }) {
             className="search-filter"
             aria-pressed={kind === id}
             onClick={() => {
+              if (id !== kind) toTheTop();
               setKind(id);
             }}
           >
@@ -244,7 +263,7 @@ function Filters({ look, level }: { look: Look; level: Level }) {
             className="search-filter"
             aria-pressed={wanted === null}
             onClick={() => {
-              setSource(null);
+              chooseSource(null);
             }}
           >
             All sources
@@ -255,6 +274,9 @@ function Filters({ look, level }: { look: Look; level: Level }) {
               source={source}
               colour={look.sourceColour?.(source.id)}
               pressed={wanted === source.id}
+              onChoose={() => {
+                chooseSource(source.id);
+              }}
             />
           ))}
         </div>
@@ -287,10 +309,12 @@ function SourceFilter({
   source,
   colour,
   pressed,
+  onChoose,
 }: {
   source: SourceState;
   colour: string | undefined;
   pressed: boolean;
+  onChoose: () => void;
 }) {
   return (
     <button
@@ -299,9 +323,7 @@ function SourceFilter({
       aria-pressed={pressed}
       // The look draws its lower edge in it.
       style={{ "--c": colour } as CSSProperties}
-      onClick={() => {
-        setSource(source.id);
-      }}
+      onClick={onChoose}
     >
       <MusicText text={source.name} lines={1} />
       <span className="search-state">{stateOf(source)}</span>
@@ -551,9 +573,11 @@ function List({
 }) {
   const { source } = group;
   const word = headings[group.type];
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shownWhole = level.unfolded.includes(group.key);
   return (
     <section>
-      <h2 className="search-heading">
+      <h2 ref={heading} className="search-heading">
         {/* One string: in three text nodes, axe cannot judge the contrast. */}
         <MusicText text={`${word} · ${source.name}`} lines={1} />
       </h2>
@@ -594,10 +618,16 @@ function List({
           type="button"
           className="search-action search-more"
           onClick={() => {
-            toggleUnfolded(level.id, group.key);
+            flushSync(() => {
+              toggleUnfolded(level.id, group.key);
+            });
+            // What was read is gone, so show what the list is now.
+            if (shownWhole) {
+              heading.current?.scrollIntoView({ block: "nearest" });
+            }
           }}
         >
-          {level.unfolded.includes(group.key)
+          {shownWhole
             ? `Show fewer ${word.toLowerCase()}`
             : `Show all ${String(group.total)} ${word.toLowerCase()}`}
         </button>

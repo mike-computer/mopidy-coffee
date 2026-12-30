@@ -13,6 +13,7 @@ from mopidy.models import SearchResult, Track
 from mopidy.types import DurationMs, Uri
 
 from mopidy_coffee import add_api
+from mopidy_coffee.hub import StateHub
 
 from .fakes import LIMIT, FakeMopidy, Gate, running_mopidy
 from .mopidy_http import Response, Server, running_server
@@ -352,3 +353,77 @@ def test_a_lookup_that_takes_too_long_adds_nothing(
     added(server, "shop:slow:1")
     assert queued(mopidy) == ["fake:shop"]
     assert library.calls == ["shop:slow:1"]
+
+
+@pytest.mark.parametrize(("place", "state"), [("next", "stopped"), ("now", "playing")])
+def test_without_a_current_song_the_place_after_it_is_the_beginning(
+    shopping: tuple[FakeMopidy, Server, Any], place: str, state: str
+) -> None:
+    mopidy, server, _ = shopping
+    mopidy.add("fake:1", "fake:2")
+
+    added(server, "fake:9", place)
+
+    assert queued(mopidy) == ["fake:9", "fake:1", "fake:2"]
+    assert playing(mopidy)[0] == state
+
+
+@pytest.mark.parametrize(
+    ("headers", "status", "code"),
+    [
+        ({"Origin": "http://evil.example"}, 403, "forbidden_origin"),
+        ({"Content-Type": "text/plain"}, 415, "unsupported_media_type"),
+    ],
+)
+def test_an_addition_from_elsewhere_is_rejected(
+    shopping: tuple[FakeMopidy, Server, Any],
+    headers: dict[str, str],
+    status: int,
+    code: str,
+) -> None:
+    mopidy, server, library = shopping
+    body = '{"uri": "shop:song:1", "at": "end"}'
+    headers = {"Content-Type": "application/json", **headers}
+
+    error_of(server.request("POST", ADD, headers, body), status, code)
+
+    assert library.calls == []
+    assert queued(mopidy) == []
+
+
+@pytest.fixture
+def quiet(tmp_path: Path) -> Generator[tuple[FakeMopidy, Server, type[Shop]]]:
+    """A server that reads nothing by itself, so core's lane is only for commands."""
+    with mock.patch.object(StateHub, "start"), serving(tmp_path) as parts:
+        yield parts
+
+
+def test_an_addition_that_a_busy_core_still_works_on_may_happen(
+    quiet: tuple[FakeMopidy, Server, Any],
+) -> None:
+    mopidy, server, _ = quiet
+    mopidy.block_core()  # The shop is another actor, and still answers.
+
+    with mock.patch.object(add_api, "COMMAND_LIMIT", 0.5):
+        body = error_of(add(server, "shop:song:9"), 504, "mopidy_timeout")
+
+    assert body["sent"] is True
+    mopidy.unblock_core()
+    assert queued(mopidy) == ["fake:shop"]
+
+
+def test_an_addition_that_never_reached_a_busy_core_did_not_happen(
+    quiet: tuple[FakeMopidy, Server, Any],
+) -> None:
+    mopidy, server, _ = quiet
+    mopidy.block_core()  # The shop is another actor, and still answers.
+
+    with mock.patch.object(add_api, "COMMAND_LIMIT", 0.5):
+        first = add(server, "shop:album:1")  # Keeps core's lane.
+        body = error_of(add(server, "shop:song:9"), 504, "mopidy_timeout")
+
+    error_of(first, 504, "mopidy_timeout")
+    assert body["sent"] is False
+    mopidy.unblock_core()
+    added(server, "shop:song:7")
+    assert queued(mopidy) == ["fake:a1", "fake:a2", "fake:a3", "fake:shop"]

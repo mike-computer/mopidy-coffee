@@ -11,6 +11,9 @@ export type Place = "now" | "next" | "end";
 /** How long a button shows that it has added. */
 const SHOWN = 2_000;
 
+/** A slow double press must not add twice. */
+const AGAIN = 500;
+
 const said: Record<Place, (title: string) => string> = {
   now: (title) => `Playing ${title}`,
   next: (title) => `Playing next: ${title}`,
@@ -27,22 +30,32 @@ const addedStore = createStore<{
 const timers = new Map<string, number>();
 /** The command that was pressed last, while it has not been answered. */
 let last: Promise<unknown> | undefined;
+/** When each command succeeded last. */
+const succeeded = new Map<string, number>();
+
+/** For tests, which press the same buttons one after another. */
+export function forgetAdded(): void {
+  succeeded.clear();
+}
 
 function add(uri: string, title: string, place: Place): void {
   const name = `add ${place} ${uri}`;
   if (store.getState().commands[name]?.status === "pending") return;
+  const at = succeeded.get(name);
+  if (at !== undefined && performance.now() - at < AGAIN) return;
   // Emptied, so that the same text is announced again.
   addedStore.setState({ text: "" });
   // One after another, so that the server gets them in the order of the presses.
   const done = runCommand(name, "queue/add", { uri, at: place }, last);
   last = done;
-  void done.then((succeeded) => {
+  void done.then((ok) => {
     if (last === done) last = undefined;
-    if (succeeded) remember(name, said[place](title));
+    if (ok) remember(name, said[place](title));
   });
 }
 
 function remember(name: string, text: string): void {
+  succeeded.set(name, performance.now());
   addedStore.setState(({ done }) => ({
     text,
     done: { ...done, [name]: true },

@@ -1273,6 +1273,11 @@
     & .search-opened .search-add {
       min-height: 46px;
     }
+    /* A title of two lines needs more than the shared row has. */
+    & .search-song:not([data-open]) {
+      height: 76px;
+      contain-intrinsic-size: auto 76px;
+    }
 
     /*
      * A row has one button, "+". Unfolded, it has all three below, with their
@@ -1305,6 +1310,7 @@
         width: auto;
         min-height: 46px;
         gap: 4px;
+        padding-inline: 8px;
         font-size: 14px;
         background: var(--pour-tint);
 
@@ -1316,6 +1322,17 @@
           display: inline;
         }
       }
+    }
+  }
+
+  /* A phone has no room for a word beside its icon. */
+  @media (max-width: 559px) {
+    .pour-find .search-song[data-open] > .search-acts > .search-add {
+      flex: 1 1 0;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      min-height: 52px;
     }
   }
 

@@ -34,6 +34,8 @@ export function SearchDialog({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  /** Whether the last press began on the dialog itself, beside its content. */
+  const pressedBeside = useRef(false);
 
   const openWithFocus = useEffectEvent((dialog: HTMLDialogElement) => {
     dialog.showModal();
@@ -95,8 +97,15 @@ export function SearchDialog({
       onClose={() => {
         if (!ref.current?.open && searchDepth() !== 0) backInSearch();
       }}
+      // A press that began in the field and is released elsewhere, as when
+      // selecting its text, also clicks the dialog.
+      onPointerDown={(event) => {
+        pressedBeside.current = event.target === event.currentTarget;
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) closeSearch();
+        if (event.target === event.currentTarget && pressedBeside.current) {
+          closeSearch();
+        }
       }}
       onScrollCapture={(event) => {
         if (event.target === list.current) {

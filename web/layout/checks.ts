@@ -88,7 +88,11 @@ function findLayoutProblems(acrossLayers: string): string[] {
 
   const layerOf = (element: Element): Element | null => {
     for (let node: Element | null = element; node; node = node.parentElement) {
-      if (node.tagName === "DIALOG") return node;
+      // `data-layer` marks what floats over the rest of its dialog, as a
+      // message does. Its own text must still be free.
+      if (node.tagName === "DIALOG" || node.hasAttribute("data-layer")) {
+        return node;
+      }
       if (/fixed|sticky/.test(getComputedStyle(node).position)) return node;
     }
     return null;
@@ -114,14 +118,26 @@ function findLayoutProblems(acrossLayers: string): string[] {
     };
   };
 
+  /**
+   * In a row that is meant to scroll sideways, and does: its marker alone says
+   * nothing, so it is still checked where it does not scroll.
+   */
+  const meantToScroll = (element: Element) => {
+    const row = element.closest("[data-scrolls-sideways]");
+    return row !== null && scrolls(getComputedStyle(row));
+  };
+
   /** Inside the page's width, and inside the nearest box or dialog around. */
   const checkInside = (element: Element, rect: Rect, what: string) => {
-    if (rect.left < -1 || rect.right > width + 1) {
+    if (!meantToScroll(element) && (rect.left < -1 || rect.right > width + 1)) {
       problems.add(`outside the page: ${what}`);
     }
     let vertically = true;
     for (let node = element.parentElement; node; node = node.parentElement) {
       if (scrolls(getComputedStyle(node))) vertically = false;
+      // What is scrolled out of such a row is not outside the dialog.
+      if (node.matches("[data-scrolls-sideways]") && meantToScroll(node))
+        return;
       if (isBox(node) || node.tagName === "DIALOG") {
         if (beyond(rect, node.getBoundingClientRect(), vertically)) {
           problems.add(`outside ${name(node)}: ${what}`);
@@ -222,7 +238,8 @@ function findLayoutProblems(acrossLayers: string): string[] {
   for (const element of root.querySelectorAll("*")) {
     if (
       scrolls(getComputedStyle(element)) &&
-      element.scrollWidth > element.clientWidth
+      element.scrollWidth > element.clientWidth &&
+      !element.matches("[data-scrolls-sideways]")
     ) {
       problems.add(`${name(element)} scrolls sideways`);
     }

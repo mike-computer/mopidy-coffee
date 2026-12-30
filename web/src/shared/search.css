@@ -393,7 +393,7 @@
         flex: 1 1 auto;
         max-width: 220px;
         gap: 4px;
-        padding-inline: 4px;
+        padding-inline: 8px;
         font-size: 14px;
       }
     }
@@ -467,17 +467,64 @@
     pointer-events: none;
   }
 
-  /* The narrowest screens, or "Add to end" is wider than its button. */
-  @media (max-width: 359px) {
-    .search-opened .search-acts > .search-add,
-    .pour-find .search-song[data-open] .search-add {
-      gap: 3px;
-      font-size: 13px;
+  /* A phone has no room for a word beside its icon. */
+  @media (max-width: 559px) {
+    .search-opened .search-acts > .search-add {
+      flex: 1 1 0;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      min-height: 52px;
+    }
+  }
 
-      & > svg {
-        width: 16px;
-        height: 16px;
-      }
+  /* The narrowest screens, or "Add to end" has no room around it. */
+  @media (max-width: 359px) {
+    .search-opened .search-add .search-word,
+    .pour-find .search-song[data-open] .search-word {
+      font-size: 13px;
+    }
+  }
+
+  /*
+   * A low screen: the filters in one row that scrolls sideways, and less
+   * around them, so that two whole rows of songs can be seen.
+   */
+  @media (max-height: 420px) {
+    .search-head {
+      padding-block: 4px;
+    }
+
+    .search-filters {
+      flex-direction: row;
+      gap: 24px;
+      padding-block: 4px;
+      overflow: auto hidden;
+      overscroll-behavior: contain;
+      scrollbar-width: none;
+    }
+
+    .search-kinds,
+    .search-sources {
+      display: flex;
+      flex: none;
+    }
+
+    .search-popup .search-filters > div > .search-filter {
+      /* Of one width, or a filter moves when another's words change. */
+      flex: none;
+      width: 104px;
+      height: 44px;
+      min-height: 44px;
+      padding: 0 8px;
+    }
+
+    .search-popup .search-kinds > .search-filter {
+      width: 72px;
+    }
+
+    .search-note {
+      height: 44px;
     }
   }
 
@@ -493,6 +540,8 @@
     }
     .search-filters {
       flex-direction: row;
+      /* Or two chosen filters look like two choices of one group. */
+      gap: 24px;
       padding-inline: 20px;
     }
     .search-kinds {

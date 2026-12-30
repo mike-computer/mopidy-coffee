@@ -27,3 +27,4 @@ Mistakes already made in this repo. Loaded in every session and by every subagen
 - **Add a test that fails without a check whenever a comment explains why it is needed.** Several such checks had none.
 - **Reach a state in a test the way a user does, through a control.** The queue test set `#/queue` in the address, so it passed although nothing in Line led there.
 - **Set the line height of a `MusicText` with a `leading-*` utility.** One in a component class loses to `music-line` and `music-clamp`, and a row of fixed height then spills over.
+- **Close on a click beside a dialog only if the press began there too.** Selecting text in the search field and releasing outside sent a `click` to the dialog, which closed it.

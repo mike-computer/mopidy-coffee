@@ -8,6 +8,7 @@ type Request = {
   body: Record<string, unknown>;
   send: (text: string) => void;
   end: () => void;
+  breakOff: () => void;
 };
 
 declare global {
@@ -36,16 +37,24 @@ async function installSources(page: Page): Promise<void> {
           stream = controller;
         },
       });
+      const asked = JSON.parse(init?.body as string) as Record<string, unknown>;
+      // The one text that this server rejects.
+      if (asked["text"] === "(") {
+        return Promise.resolve(new Response("{}", { status: 400 }));
+      }
       init?.signal?.addEventListener("abort", () => {
         stream.error(new DOMException("aborted", "AbortError"));
       });
       requests.push({
-        body: JSON.parse(init?.body as string) as Record<string, unknown>,
+        body: asked,
         send: (text) => {
           stream.enqueue(new TextEncoder().encode(text));
         },
         end: () => {
           stream.close();
+        },
+        breakOff: () => {
+          stream.error(new TypeError("network error"));
         },
       });
       return Promise.resolve(new Response(body));

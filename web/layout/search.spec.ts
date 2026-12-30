@@ -1,5 +1,5 @@
 /** The search popup of every look, in a real browser. */
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 
 import type { State } from "../src/api/messages";
 import type { TemplateId } from "../src/core/template.ts";
@@ -283,7 +283,12 @@ for (const look of looks) {
         .locator(".search-filter, .search-song, .search-item, .search-head")
         .evaluateAll((elements) =>
           elements
-            .filter((element) => !element.textContent.includes("tube"))
+            // Also the filter of the source that is still to answer.
+            .filter(
+              (element) =>
+                element.matches(".search-filter") ||
+                !element.textContent.includes("tube"),
+            )
             .map((element) => {
               const { x, y, width, height } = element.getBoundingClientRect();
               return [x, y, width, height].map(Math.round).join(" ");
@@ -383,6 +388,439 @@ for (const look of looks) {
   });
 }
 
+/** The rows of songs that are wholly in the visible part of the list. */
+const wholeSongs = (page: Page) =>
+  list(page).evaluate((element) => {
+    const shown = element.getBoundingClientRect();
+    return [...element.querySelectorAll(".search-song")].filter((row) => {
+      const { top, bottom } = row.getBoundingClientRect();
+      return top >= shown.top - 0.5 && bottom <= shown.bottom + 0.5;
+    }).length;
+  });
+
+/** Whether the first thing in the list is at its top. */
+const atTheTop = async (page: Page) => {
+  await drawn(page);
+  expect(await scrollTop(page)).toBe(0);
+};
+
+/** Buttons with a word whose letters come closer than 8 px to their edge. */
+const tightWords = (page: Page) =>
+  popup(page)
+    .locator(".search-word:visible")
+    .evaluateAll((words) =>
+      words.flatMap((word) => {
+        const button = word.closest("button")!;
+        // Line's rows have their own short words, in columns of 46 px.
+        if (/^(Now|Next|End)$/.test(word.textContent)) return [];
+        const range = document.createRange();
+        range.selectNodeContents(word);
+        const text = range.getBoundingClientRect();
+        const own = button.getBoundingClientRect();
+        const room = Math.min(text.left - own.left, own.right - text.right);
+        return room >= 8
+          ? []
+          : [`${button.ariaLabel ?? ""}: ${room.toFixed(1)} px`];
+      }),
+    );
+
+/** Rows whose text comes closer than 5 px to the row above or below. */
+const tightRows = (page: Page) =>
+  popup(page)
+    .locator(".search-song:not([data-open])")
+    .evaluateAll((rows) =>
+      rows.flatMap((row) => {
+        const own = row.getBoundingClientRect();
+        const lines = [
+          ...row.querySelectorAll(
+            ".search-title, .search-by > span, .line-badge",
+          ),
+        ].map((line) => {
+          // A shortened text has room above its letters that others overlap.
+          const { top, bottom } = line.getBoundingClientRect();
+          const { paddingTop } = getComputedStyle(line);
+          return { top: top + parseFloat(paddingTop), bottom };
+        });
+        const above = Math.min(...lines.map(({ top }) => top)) - own.top;
+        const below = own.bottom - Math.max(...lines.map((l) => l.bottom));
+        return Math.min(above, below) >= 5
+          ? []
+          : [`${above.toFixed(1)} above, ${below.toFixed(1)} below`];
+      }),
+    );
+
+const twoLines = () =>
+  Array.from({ length: 8 }, (_, i) =>
+    track(`local:${String(i + 1)}`, {
+      title: `A title of song ${String(i + 1)} that is long enough for two lines of any phone, and then some more words for the desktop, where a line holds many more of them than on a phone`,
+    }),
+  );
+
+for (const look of looks) {
+  test(`${look}: A press that began in the field does not close the popup`, async ({
+    page,
+  }) => {
+    await open(page, look);
+    await searched(page);
+    const box = (await field(page).boundingBox())!;
+    const { width, height } = page.viewportSize()!;
+    const ends = {
+      "the filters": await popup(page)
+        .getByRole("button", { name: "Songs", exact: true })
+        .boundingBox(),
+      "the list": await list(page).boundingBox(),
+      // Only a large screen has something beside the dialog.
+      ...(width >= 900 &&
+        height >= 560 && {
+          "beside the dialog": { x: 2, y: 2, width: 2, height: 2 },
+        }),
+    };
+    for (const [end, to] of Object.entries(ends)) {
+      await page.mouse.move(box.x + 40, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 2, {
+        steps: 5,
+      });
+      await page.mouse.up();
+      await drawn(page);
+      await expect(popup(page), end).toBeVisible();
+    }
+  });
+
+  test(`${look}: A chosen filter shows its list from the top`, async ({
+    page,
+    hasTouch,
+  }) => {
+    await open(page, look);
+    await searched(page);
+    await showAll(page);
+    for (const name of ["Songs", /^local/, "All sources", "All"]) {
+      await scroll(page, 200, hasTouch);
+      await popup(page)
+        .getByRole("button", { name, exact: typeof name === "string" })
+        .click();
+      await atTheTop(page);
+    }
+  });
+
+  test(`${look}: A list that is folded again keeps its heading in sight`, async ({
+    page,
+  }) => {
+    await open(page, look);
+    await openPopup(page);
+    await submit(page, "mua");
+    await answer(
+      page,
+      start(["local"]),
+      answered("local", { tracks: many("local", 30) }),
+      complete,
+    );
+    await popup(page)
+      .getByRole("button", { name: "Show all 30 songs" })
+      .click();
+    await popup(page).getByRole("button", { name: "Show fewer songs" }).click();
+    await drawn(page);
+
+    await expect(
+      popup(page).getByRole("heading", { name: "Songs · local" }),
+    ).toBeInViewport();
+  });
+
+  test(
+    `${look}: A low screen shows two whole songs`,
+    { tag: "@edge" },
+    async ({ page }) => {
+      test.skip(page.viewportSize()!.height > 420, "only on a low screen");
+      await open(page, look);
+      await searched(page);
+      // Past the heading.
+      await list(page).evaluate((element) => {
+        const row = element.querySelector(".search-song")!;
+        element.scrollBy({
+          top:
+            row.getBoundingClientRect().top -
+            element.getBoundingClientRect().top,
+          behavior: "instant",
+        });
+      });
+      await drawn(page);
+
+      expect(await wholeSongs(page)).toBeGreaterThanOrEqual(2);
+      expect(await layoutProblems(page)).toEqual([]);
+    },
+  );
+
+  test(
+    `${look}: The words of the add buttons have room around them`,
+    { tag: "@edge" },
+    async ({ page }) => {
+      await open(page, look);
+      await searched(page);
+      await popup(page)
+        .getByRole("button", { name: /^Song 1 of local/ })
+        .click();
+      await drawn(page);
+      expect(await tightWords(page), "song").toEqual([]);
+      await openItem(
+        page,
+        /^Absolution/,
+        start(["local"]),
+        answered("local", { tracks: many("x", 3) }),
+        complete,
+      );
+      expect(await tightWords(page), "album").toEqual([]);
+      expect(await layoutProblems(page)).toEqual([]);
+    },
+  );
+
+  test(
+    `${look}: A title of two lines has room in its row`,
+    { tag: "@edge" },
+    async ({ page }) => {
+      await open(page, look);
+      await openPopup(page);
+      await submit(page, "mua");
+      await answer(
+        page,
+        start(["local"]),
+        answered("local", { tracks: twoLines() }),
+        complete,
+      );
+      await drawn(page);
+
+      expect(await tightRows(page)).toEqual([]);
+    },
+  );
+
+  test(`${look}: Rows of songs start where the rest of the popup does`, async ({
+    page,
+  }) => {
+    await open(page, look);
+    await searched(page);
+    const left = (selector: string) =>
+      popup(page)
+        .locator(selector)
+        .first()
+        .evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return Math.round(range.getBoundingClientRect().left);
+        });
+    const row = await popup(page)
+      .locator(".search-song > :visible")
+      .first()
+      .evaluate((element) => Math.round(element.getBoundingClientRect().left));
+
+    expect(row).toBe(await left(".search-heading > span"));
+    expect(row).toBe(await left(".search-note p > span"));
+  });
+
+  test(`${look}: The two groups of filters are apart on a large screen`, async ({
+    page,
+  }) => {
+    const { width, height } = page.viewportSize()!;
+    test.skip(width < 900 || height < 560, "only on a large screen");
+    await open(page, look);
+    await searched(page);
+
+    const kinds = (await popup(page)
+      .getByRole("group", { name: "Show", exact: true })
+      .boundingBox())!;
+    const sources = (await popup(page)
+      .getByRole("group", { name: "Show results from" })
+      .boundingBox())!;
+
+    expect(sources.x - (kinds.x + kinds.width)).toBeGreaterThanOrEqual(24);
+  });
+
+  test(
+    `${look}: Every state of the popup keeps its layout`,
+    { tag: "@edge" },
+    async ({ page }) => {
+      test.slow();
+      await open(page, look);
+      const additions: Route[] = [];
+      await page.route("**/api/queue/add", (route) => {
+        additions.push(route);
+      });
+      /** Answer the addition that is number `count`, once it has arrived. */
+      const answerAdd = async (count: number, status: number) => {
+        await expect.poll(() => additions.length).toBe(count);
+        await additions[count - 1]!.fulfill({ status });
+      };
+      const check = async (state: string) => {
+        await drawn(page);
+        expect.soft(await layoutProblems(page), state).toEqual([]);
+      };
+      const clear = () =>
+        popup(page).getByRole("button", { name: "Clear search" }).click();
+      const note = (text: string | RegExp) =>
+        expect(popup(page).locator(".search-note p")).toHaveText(text);
+      /** Search, once the request is under way. */
+      const ask = async (text: string) => {
+        const before = await page.evaluate(() => window.searches!.length);
+        await submit(page, text);
+        await page.waitForFunction((n) => window.searches!.length > n, before);
+      };
+
+      await openPopup(page);
+      await check("hint");
+
+      await ask("mua");
+      await answer(
+        page,
+        start(["local", "tube"]),
+        answered("local", { tracks: many("local", 2) }),
+      );
+      await expect(popup(page).locator(".search-waiting")).toBeAttached();
+      await check("searching");
+      await popup(page).getByRole("button", { name: "Stop" }).click();
+      await note("Stopped before tube answered.");
+      await check("stopped");
+      await popup(page)
+        .getByRole("button", { name: "Artists", exact: true })
+        .click();
+      await popup(page)
+        .getByRole("button", { name: /^local/ })
+        .click();
+      await expect(popup(page).getByText("No artists here.")).toBeVisible();
+      await check("no artists");
+      await popup(page)
+        .getByRole("button", { name: "All", exact: true })
+        .click();
+
+      const add = popup(page).getByRole("button", {
+        name: "Add to end: Song 1 of local",
+      });
+      await add.click();
+      await expect(add).toHaveAttribute("aria-busy", "true");
+      await check("pending");
+      await answerAdd(1, 204);
+      await expect(add).not.toHaveAttribute("aria-busy");
+      await check("added");
+      await popup(page)
+        .getByRole("button", { name: "Add to end: Song 2 of local" })
+        .click();
+      await answerAdd(2, 502);
+      await expect(
+        popup(page).getByText("That did not work. Try again."),
+      ).toBeVisible();
+      await check("message");
+
+      await clear();
+      await expect(popup(page).getByText("Recent searches")).toBeVisible();
+      await check("recent");
+
+      await ask("lost");
+      await page.evaluate(() => {
+        window.searches!.at(-1)!.breakOff();
+      });
+      await note("No connection to Mopidy Coffee.");
+      await check("lost");
+
+      await submit(page, "(");
+      await note("There is nothing to search for in this text.");
+      await check("invalid");
+
+      await ask("nothing");
+      await answer(page, start(["local"]), answered("local"), complete);
+      await note("Nothing was found.");
+      await check("nothing found");
+
+      await ask("https://youtube.com/playlist?list=y");
+      await answer(
+        page,
+        start(["tube"], true),
+        answered("tube", { tracks: many("tube", 3) }),
+        complete,
+      );
+      await expect(
+        popup(page).getByRole("button", { name: "Play now: this link" }),
+      ).toBeVisible();
+      await check("link");
+    },
+  );
+
+  test(`${look}: A popup that the browser closed by itself opens again`, async ({
+    page,
+  }) => {
+    await open(page, look);
+    await searched(page);
+    await openItem(
+      page,
+      /^Absolution/,
+      start(["local"]),
+      answered("local", { tracks: many("x", 3) }),
+      complete,
+    );
+
+    // As Android's back gesture may, without asking the page.
+    await page.locator("dialog").evaluate((dialog: HTMLDialogElement) => {
+      dialog.close();
+    });
+
+    await expect(popup(page).getByText("Song 1 of local")).toBeVisible();
+  });
+
+  test(`${look}: Recent searches are offered on the next visit`, async ({
+    page,
+  }) => {
+    await open(page, look);
+    await openPopup(page);
+    for (const text of ["mua", "queen", "Mua"]) {
+      await submit(page, text);
+      await answer(page, start(["local"]), answered("local"), complete);
+    }
+
+    await pressEscape(page);
+    await expect(popup(page)).toBeHidden();
+
+    await page.reload();
+    await push(page, playing());
+    await drawn(page);
+    await openPopup(page);
+
+    await expect(popup(page).getByRole("list").getByRole("button")).toHaveText([
+      "Mua",
+      "queen",
+    ]);
+  });
+
+  test(`${look}: A message does not cover the last row`, async ({ page }) => {
+    await open(page, look);
+    await page.route("**/api/queue/add", (route) =>
+      route.fulfill({ status: 502 }),
+    );
+    await searched(page);
+    await showAll(page);
+    await popup(page)
+      .getByRole("button", { name: "Add to end: Song 1 of local" })
+      .click();
+    const message = popup(page).getByText("That did not work. Try again.");
+    await expect(message).toBeVisible();
+    await list(page).evaluate((element) => {
+      element.scrollTo({ top: element.scrollHeight, behavior: "instant" });
+    });
+    await drawn(page);
+    // Rows that were not laid out change the height when they are.
+    await list(page).evaluate((element) => {
+      element.scrollTo({ top: element.scrollHeight, behavior: "instant" });
+    });
+    await drawn(page);
+
+    const last = (await popup(page)
+      .locator(".search-list li")
+      .last()
+      .boundingBox())!;
+    const plate = (await popup(page)
+      .locator(".search-notice > *")
+      .first()
+      .boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(plate.y + 0.5);
+    expect(await layoutProblems(page)).toEqual([]);
+  });
+}
+
 /** Every odd track as a song, an artist and an album. */
 function oddRows() {
   const all = Object.values(oddTracks);
@@ -423,7 +861,8 @@ async function oddSearch(page: Page): Promise<void> {
     page,
     lineOfSources(),
     answered("local", rows),
-    answered("tube", {}, "timed_out"),
+    // So that the long name is also drawn in a heading and in a song.
+    answered("tube", { tracks: many("tube", 3) }),
     complete,
   );
   await expect(popup(page).getByText("Black Coffee").first()).toBeVisible();
@@ -470,6 +909,9 @@ for (const look of looks) {
         });
       };
 
+      await expect(
+        popup(page).getByRole("heading", { name: `Songs · ${LONG_SOURCE}` }),
+      ).toBeAttached();
       await check("folded");
       await unfoldLists(page);
       await check("whole");
@@ -649,5 +1091,7 @@ for (const look of looks) {
       await expect(popup(page)).toBeHidden();
     }
     expect(seen.size).toBeGreaterThan(3);
+    // Every scheme of the look came up.
+    expect(seen.size).toBe(8);
   });
 }

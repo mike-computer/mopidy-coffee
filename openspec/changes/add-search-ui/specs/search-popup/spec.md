@@ -23,6 +23,10 @@ Every template SHALL open the search from a control that is visible on its playe
 - **THEN** the page is as before, at the same address
 - **AND** the focus is on the control that opened the popup
 
+#### Scenario: A press that began in the field does not close the popup
+- **WHEN** a press begins in the search field, as when selecting its text, and is released on the filters, the list or beside the dialog
+- **THEN** the popup stays open
+
 #### Scenario: Pressing Escape several times does not leave the page
 - **WHEN** Esc is pressed three times in quick succession
 - **THEN** the popup is closed and the page is still open
@@ -97,6 +101,15 @@ The popup SHALL filter by type (all, songs, artists, albums) and by source. Unde
 - **GIVEN** a source that found 23 songs
 - **WHEN** the user presses "Show all 23 songs", and then "Show fewer songs"
 - **THEN** 23 songs are shown, and then 5, and the control keeps the focus
+
+#### Scenario: A chosen filter shows its list from the top
+- **GIVEN** results that were scrolled
+- **WHEN** the user chooses another type or source
+- **THEN** the list is at its top
+
+#### Scenario: A list that is folded again keeps its heading in sight
+- **WHEN** the user presses "Show fewer songs" at the end of a long list
+- **THEN** the heading of that list can be seen
 
 #### Scenario: A filter without results is explained
 - **GIVEN** a finished search that found only songs
@@ -178,6 +191,10 @@ Every song SHALL offer play now, play next and add to end. An opened album and a
 - **WHEN** the user adds three songs one after another
 - **THEN** the list has not moved, each press was shown as pending and then as done, and a screen reader hears each addition
 
+#### Scenario: A slow double press adds the song once
+- **WHEN** the same button is pressed again within half a second after its addition succeeded
+- **THEN** nothing more is sent
+
 #### Scenario: Quick presses keep their order
 - **WHEN** the user presses "Add to end" on several songs before the first answer
 - **THEN** the commands are sent one after another in the order of the presses
@@ -243,6 +260,12 @@ The popup SHALL meet the rules of `layout-robustness` with every odd track as so
 #### Scenario: No odd result breaks the popup
 - **WHEN** every odd track is a result, at each screen size, folded, unfolded, filtered and opened, also with a long name of a source
 - **THEN** nothing scrolls sideways, no text or control lies outside its container, and none covers another
+
+#### Scenario: A low screen shows two whole songs
+- **GIVEN** a screen of at most 420 px height
+- **WHEN** results are scrolled past their heading
+- **THEN** at least two whole songs can be seen
+- **AND** the filters are one row that scrolls sideways, while the popup does not
 
 #### Scenario: Every control of the popup can be tapped
 - **WHEN** each control of the popup is scrolled into view on a touch screen

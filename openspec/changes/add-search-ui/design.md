@@ -199,7 +199,7 @@ export function resetSearch() { clearSearch(); goBack(searchDepth() - 1); }
 
 ## 5. Adding from the page: `core/add.ts`
 
-- `useAdd(uri, title, place)` returns `{ pending, added, disabled, onPress }`. The command name is `add <place> <uri>`; a press while it is pending does nothing. `added` shows a check mark for 2 s. `disabled` is "next" in random mode: Mopidy shuffles again after every change, so the promise could not be kept.
+- `useAdd(uri, title, place)` returns `{ pending, added, disabled, onPress }`. The command name is `add <place> <uri>`; a press while it is pending does nothing, and so does one within 500 ms of its success, or a slow double click adds the song twice. `added` shows a check mark for 2 s. `disabled` is "next" in random mode: Mopidy shuffles again after every change, so the promise could not be kept.
 - **One after another:** the presses form a chain. `runCommand(name, path, body, turn?: Promise<unknown>)` sets the command to pending and then awaits `turn` before it sends (in `sendCommand`, see section 9). So order is kept, and the 20 s of the browser count from the sending. `runCommand` never rejects, so the chain goes on after a failure.
 - `useAddedText()` for screen readers: "Playing X", "Playing next: X", "Added to the end: X".
 - `queuedUris(queue, current, random)`: the `Set` of the URIs that are playing or still to come, from `splitQueue`; in random mode or without a current entry, of all entries. `SearchPopup` builds it once with `useMemo` and passes it to the rows, or 100 rows search 1,000 entries each.
@@ -216,18 +216,19 @@ Structure and behaviour are shared, the look is the template's: each `Search.tsx
 4. `onKeyDown`, for Esc unless `event.nativeEvent.isComposing`: `preventDefault()` and `backInSearch()`. The browser then sends no `cancel`.
 5. `onCancel`, for what is not a key, such as Android's back gesture: always `preventDefault()`, but `backInSearch()` only if `event.cancelable`. Otherwise the browser closes the dialog anyway, and `onClose` follows.
 6. `onClose`, when the dialog is not open and `searchDepth()` is not 0: `backInSearch()`. Point 2 opens the dialog again if a level is left.
-7. A click whose target is the dialog itself is beside it: `closeSearch()`. On unmount `close()`, which returns the focus.
+7. A click whose target is the dialog itself is beside it: `closeSearch()`, but only if the press began there too, as `onPointerDown` remembers. A press in the field that is released elsewhere, as when selecting its text, sends its `click` to the dialog. On unmount `close()`, which returns the focus.
 
 Points 2 and 4 to 6 belong together. Chromium lets a page refuse `cancel` only after a click or key press of the user since the last time. With `preventDefault()` in `onCancel` alone, Esc after a pause closed the dialog, the history stayed one step deep, and the search could not be opened again. Without the depth in point 2 the same happened after a reload with an album open, because the start page has the same level before and after.
 
-The list is a `div` with `tabIndex={-1}`, `role="region"`, `aria-label="Results"`. `<Messages heir={list} />` lies at the bottom of the popup, because the plate of the page is inert behind it (`heir`: section 9). The list ends with 72 px of free room plus the safe area, so that its last row can be scrolled above the plate, and the plate's place lets presses through where it is empty. Two `role="status"` texts for screen readers: the note, and what was added.
+The list is a `div` with `tabIndex={-1}`, `role="region"`, `aria-label="Results"`. `<Messages heir={list} />` lies at the bottom of the popup, because the plate of the page is inert behind it (`heir`: section 9). The list ends with 72 px of free room plus the safe area, so that its last row can be scrolled above the plate (a list with only a message, such as "No artists here.", has none), and the plate's place lets presses through where it is empty. Two `role="status"` texts for screen readers: the note, and what was added.
 
 **Parts, from the top**
 
 - Head: a form with `role="search"`; the field (`type="text"`, `inputMode` and `enterKeyHint` `"search"`, `maxLength` 2000, label "Song, artist, album or link"), "Clear search" when there is text, "Search", and "Close search" beside it. On submit the focus goes to the list, which also puts the phone's keyboard away; a blank text does nothing. "Clear search" calls `resetSearch()` and then focuses the field in the same handler, before point 3 can take the focus to the list.
 - Start page: the hint "Search all your music sources at once, or paste a link to a song, album or playlist.", or "Recent searches" with "Clear" and one button per text.
+- Choosing another type or source scrolls the list to the top; closing, reopening and going back keep the position. "Show fewer" brings the heading of its list into view with `block: "nearest"`.
 - Filters, only for a search that is not a link: buttons with `aria-pressed`, All, Songs, Artists, Albums, and from two sources on All sources and one per source with a second line: Searching, 23 found, Nothing, Failed, Too slow, Stopped.
-- The note with its action, always 48 px high, so that a change of state moves nothing.
+- The note with its action, always of one height (48 px, 44 px on a low screen), so that a change of state moves nothing.
 - An opened item: "Back", the name and "Artist" or "Album by …", never shortened. An album, and a link with more than one song, has the three actions for all its songs: `uri` is the album's, or the text of the link.
 - Blocks with headings "Songs · YouTube". Write the heading as **one** string, ``{`${word} · ${name}`}``: as three text nodes axe leaves the contrast undecided.
 - A song: drawing, a button with title (2 lines) and by-line (artists, length, "In queue") that unfolds the row, and the actions, named "Play now: Title", "Play next: Title", "Add to end: Title". Unfolded, nothing is shortened, and album, source and address are added, and without a length "No length: a live stream, or an address that does not play." Use `MusicText` for every text of music.
@@ -240,8 +241,8 @@ The list is a `div` with `tabIndex={-1}`, `role="region"`, `aria-label="Results"
 | Opened with | the accent-coloured button "Find a song", from 1200 px "Find a song, artist or album" | "Search": in the bar on desktop, in the dock otherwise; only the icon in landscape |
 | Surface | paper, round field and buttons, no lines | head in the colour of the current line, square white field with a 3 px ink edge, a thin line under each row |
 | Close icon | chevron down | cross |
-| Row, phone | 68 px: drawing 48, text, "+" for the end. Unfolded: the three labelled buttons below | 92 px, no drawing: title, artist, badge and length on lines of their own, and always "Now", "Next", "End", 46 x 56 px each |
-| Row from 560 px | the same | 80 px, with the drawing |
+| Row, phone | 76 px: drawing 48, text, "+" for the end. Unfolded: the three labelled buttons below | 92 px, no drawing: title, artist, badge and length on lines of their own, and always "Now", "Next", "End", 46 x 56 px each |
+| Row from 560 px | the same | 80 px, with the drawing; badge and length beside the artist |
 | Row on desktop | three round buttons without words | as from 560 px |
 | Source filter | 48 px | 52 px, with a 6 px lower edge in the source's colour (`lines[sourceOf(id + ":").line]`) |
 
@@ -249,11 +250,12 @@ Icons follow each concept's line weight; the concepts have search, cross and pla
 
 **Sizes for both**
 
-- Phone: `width: 100%; height: 100dvh`; field 52 px, type filters 44 px in 4 columns, source filters in columns of at least 104 px, headings 36 px (Line 44), artist and album rows 68 px.
-- Desktop, `(min-width: 900px) and (min-height: 560px)`: `min(1080px, 100vw - 64px)` by `min(820px, 100dvh - 64px)`; type and source filters in one row; in each block songs left (3fr), artists and albums right (2fr). A block with one kind takes the whole width.
+- Phone: `width: 100%; height: 100dvh`; field 52 px, type filters 44 px in 4 columns, source filters in columns of at least 104 px, headings 36 px (Line 44), artist and album rows 68 px. Rows of songs start at 20 px, like the rest.
+- Desktop, `(min-width: 900px) and (min-height: 560px)`: `min(1080px, 100vw - 64px)` by `min(820px, 100dvh - 64px)`; type and source filters in one row, 24 px apart so that they read as two groups; in each block songs left (3fr), artists and albums right (2fr). A block with one kind takes the whole width.
 - `display: flex` only for `[open]`, or the closed dialog shows. `overscroll-behavior: contain` on dialog and list, `overflow-anchor: none` on the list. Rows have `content-visibility: auto` with `contain-intrinsic-size`, and `visible` when unfolded.
 - `z-index: 10` on the dialog, although it is in the top layer: axe does not know that layer and otherwise takes the player's fixed parts for being above it.
-- Below 560 px "In queue" takes the place of the length. Below 360 px the action buttons have a 16 px icon, a 13 px font and a 3 px gap, or "Add to end" is wider than its button.
+- Below 560 px "In queue" takes the place of the length. The labelled add buttons, above an album or a link and in Pour's unfolded song, have at least 8 px on both sides of their words: below 560 px the icon stands above the word, and below 360 px the word is 13 px instead of 14.
+- A low screen, `(max-height: 420px)`: the two groups of filters are one row of 44 px that scrolls sideways, each filter of one width, so that none moves when another's words change; the head and the note are lower. At 568 x 320 two whole rows of songs fit below the heading. The row is marked `data-scrolls-sideways` for the layout checks.
 
 | State | What both looks show |
 | --- | --- |
@@ -306,6 +308,7 @@ Found by `make layout` while building it, and corrected: `Add to end` did not fi
 - `web/src/test/search.ts`: `fakeSources()` stubs `fetch` and keeps each request to `api/search` and `api/open` with `path`, `body`, `aborted`, `send(line)`, `end()` and `breakOff()`, on a `ReadableStream`; aborting makes the stream fail, as in a browser.
 - `test/contract.tsx`: before each test `clearSearch()`, `clearRecent()`; `localStorage` and the history state are reset there already. `test/setup.ts`: jsdom has no `Element.prototype.scrollTo`; let it set `scrollTop`. History works in jsdom, but goes back asynchronously: use `waitFor`. Its `dialog` does not return the focus, so focus is checked in `web/layout`.
 - The buttons that open the search have `data-opens="search"`. Line has two; CSS hides one.
+- `web/layout/checks.ts`: `data-layer` marks the message's place, which floats over the rows, and `data-scrolls-sideways` a row that is meant to scroll; neither excuses anything else.
 - `web/layout/search.ts`: `installSources(page)` replaces `fetch` for `api/search` and `api/open` in the page, like `installPlayer`, and `answer(page, line)` sends a line. Playwright's `route.fulfill` can only send the whole answer at once.
 
 ## Later

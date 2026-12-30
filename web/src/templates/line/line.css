@@ -1527,7 +1527,6 @@
       grid-template-columns: minmax(0, 1fr) auto;
       height: 92px;
       contain-intrinsic-size: auto 92px;
-      padding-left: 16px;
 
       & > .line-thumb {
         display: none;
@@ -1597,6 +1596,17 @@
           display: block;
         }
       }
+      /* The row is too low for them below each other. */
+      & .search-by {
+        flex-direction: row;
+        align-items: center;
+      }
+    }
+  }
+
+  @media (max-height: 420px) {
+    .line-find .search-filters > div > .search-source {
+      border-bottom-width: 4px;
     }
   }
 }

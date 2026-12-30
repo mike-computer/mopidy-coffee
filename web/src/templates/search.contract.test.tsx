@@ -291,6 +291,29 @@ describeTemplates("search", (show) => {
 
     expect(inDialog().getByText("Reconnecting…")).toBeTruthy();
     expect(inDialog().getByText("Title of local:1")).toBeTruthy();
+    act(() => {
+      store.setState({ connection: "open" });
+    });
+    expect(inDialog().queryByText("Reconnecting…")).toBeNull();
+    expect(inDialog().getByText("Title of local:1")).toBeTruthy();
+  });
+
+  test("Blocked storage does not break the search", async () => {
+    const refuse = () => {
+      throw new DOMException("blocked", "SecurityError");
+    };
+    await ready();
+    const read = vi.spyOn(Storage.prototype, "getItem");
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    read.mockImplementation(refuse);
+    write.mockImplementation(refuse);
+
+    await searched(answered("local", songs("local:1")), complete);
+
+    expect(write).toHaveBeenCalled();
+    expect(inDialog().getByText("Title of local:1")).toBeTruthy();
+    read.mockRestore();
+    write.mockRestore();
   });
 
   /** Both sources, one with a song, an artist and an album. */
@@ -661,6 +684,7 @@ describeTemplates("search", (show) => {
   test("A failed addition is explained in the popup", async () => {
     await ready();
     await searched(answered("local", songs("local:1")), complete);
+    const scrolls = vi.spyOn(Element.prototype, "scrollTo");
     choose("Add to end: Title of local:1");
     await waitFor(() => {
       expect(server.commands).toHaveLength(1);
@@ -669,6 +693,8 @@ describeTemplates("search", (show) => {
     await answer(0, 502);
 
     expect(inDialog().getByText("That did not work. Try again.")).toBeTruthy();
+    expect(scrolls).not.toHaveBeenCalled();
+    scrolls.mockRestore();
     choose("Add to end: Title of local:1");
     await waitFor(() => {
       expect(server.commands).toHaveLength(2);

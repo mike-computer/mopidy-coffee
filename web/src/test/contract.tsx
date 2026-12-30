@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe } from "vitest";
 
 import { App } from "../App";
 import { closeDialog } from "../core/dialog";
+import { forgetAdded } from "../core/add";
 import { clearRecent, clearSearch } from "../core/search";
 import { store } from "../core/store";
 import { startTemplates, templates } from "../core/template";
@@ -26,6 +27,7 @@ export function describeTemplates(
       store.setState(store.getInitialState(), true);
       clearSearch();
       clearRecent();
+      forgetAdded();
     });
     afterEach(() => {
       closeDialog();

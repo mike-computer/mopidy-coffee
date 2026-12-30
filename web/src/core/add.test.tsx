@@ -3,13 +3,20 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { entry, snapshot, state } from "../test/messages";
 import { fakeSources } from "../test/search";
-import { type Place, queuedUris, useAdd, useAddedText } from "./add";
+import {
+  forgetAdded,
+  type Place,
+  queuedUris,
+  useAdd,
+  useAddedText,
+} from "./add";
 import { dismissNotice } from "./notice";
 import { applyMessage, store } from "./store";
 
 let server: ReturnType<typeof fakeSources>;
 
 beforeEach(() => {
+  forgetAdded();
   store.setState(store.getInitialState(), true);
   server = fakeSources();
 });
@@ -166,4 +173,31 @@ test("songs that are playing or still to come are in the queue", () => {
   const all = new Set(["fake:1", "fake:2", "fake:3"]);
   expect(queuedUris(queue, entry(2), true)).toEqual(all);
   expect(queuedUris(queue, null, false)).toEqual(all);
+});
+
+test("A slow double press adds the song once", async () => {
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "performance"],
+  });
+  const view = renderHook(() => useAdd("d:1", "Title of d:1", "end"));
+  const pressAndAnswer = async () => {
+    await act(async () => {
+      view.result.current.onPress();
+      await vi.advanceTimersByTimeAsync(1);
+      server.commands.at(-1)!.answer(204);
+      await vi.advanceTimersByTimeAsync(1);
+    });
+  };
+  await pressAndAnswer();
+
+  await act(() => vi.advanceTimersByTimeAsync(400));
+  act(() => {
+    view.result.current.onPress();
+  });
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(sent()).toEqual(["d:1"]);
+
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  await pressAndAnswer();
+  expect(sent()).toEqual(["d:1", "d:1"]);
 });
