@@ -10,7 +10,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import ModuleType
 from typing import Any, ClassVar, cast
+from unittest import mock
 
 import pykka
 from mopidy import backend
@@ -67,6 +69,35 @@ class Gate:
     def wait_until_reached(self) -> None:
         """Wait until an actor has come to the gate since it was closed."""
         assert self._reached.wait(LIMIT), "no actor came to the gate"
+
+
+@contextmanager
+def limit_in_hand(module: ModuleType, name: str) -> Generator[Callable[[], None]]:
+    """Let the time limit `module.name` run out when the test says so.
+
+    A short limit would race the call that the test means to be too slow: on a
+    busy machine it runs out before the call is even sent.
+    """
+    never = 3600.0  # Also marks the timeouts that are meant.
+    started: list[tuple[asyncio.AbstractEventLoop, asyncio.Timeout]] = []
+    timeout = asyncio.timeout
+
+    def noting(delay: float | None) -> asyncio.Timeout:
+        limit = timeout(delay)
+        if delay == never:
+            started.append((asyncio.get_running_loop(), limit))
+        return limit
+
+    def run_out() -> None:
+        assert started, "no such limit has been started"
+        for loop, limit in started:
+            loop.call_soon_threadsafe(limit.reschedule, 0)  # Long ago.
+
+    with (
+        mock.patch.object(module, name, never),
+        mock.patch.object(asyncio, "timeout", noting),
+    ):
+        yield run_out
 
 
 @dataclass

@@ -1,5 +1,6 @@
 """Browsing over HTTP, with Mopidy's web server, a real Core and fake backends."""
 
+import threading
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from pathlib import Path
@@ -12,8 +13,9 @@ from mopidy.models import Artist, Ref, SearchResult, Track
 from mopidy.types import DurationMs, Percentage, Uri, UriScheme
 
 from mopidy_coffee import search_api
+from mopidy_coffee.sources import Source
 
-from .fakes import FakeMopidy, Gate, running_mopidy
+from .fakes import LIMIT, FakeMopidy, Gate, limit_in_hand, running_mopidy
 from .mopidy_http import Server, running_server
 
 OPEN = "/api/open"
@@ -254,22 +256,34 @@ def test_the_songs_of_a_large_folder_are_listed_by_name(tmp_path: Path) -> None:
     assert library.lookups == []
 
 
-@pytest.mark.parametrize("status", ["failed", "timed_out"])
-def test_a_lookup_that_fails_leaves_the_names(tmp_path: Path, status: str) -> None:
+def test_a_lookup_that_fails_leaves_the_names(tmp_path: Path) -> None:
     library = shelf(root=[folder("shelf:sub", "Sub"), *songs(2)])
-    limit = 0.2 if status == "timed_out" else search_api.ANSWER_LIMIT
-    with (
-        mock.patch.object(search_api, "ANSWER_LIMIT", limit),
-        serving(tmp_path, shelf=library) as (_, server),
-    ):
-        if status == "failed":
-            library.lookup_error = True
-        else:
-            library.lookup_gate.close()
+    with serving(tmp_path, shelf=library) as (_, server):
+        library.lookup_error = True
 
         message = open_folder(server)
 
-    assert message["status"] == status
+    assert message["status"] == "failed"
+    assert message["folders"] == [{"uri": "shelf:sub", "name": "Sub"}]
+    assert titles(message) == ["Song 0", "Song 1"]
+
+
+def test_a_lookup_that_takes_too_long_leaves_the_names(tmp_path: Path) -> None:
+    library = shelf(root=[folder("shelf:sub", "Sub"), *songs(2)])
+    body = {"session": "a", "source": "shelf", "type": "folder", "uri": "shelf:root"}
+    with (
+        limit_in_hand(search_api, "ANSWER_LIMIT") as run_out,
+        serving(tmp_path, shelf=library) as (_, server),
+    ):
+        library.lookup_gate.close()
+        with server.stream(OPEN, body) as stream:
+            stream.next()
+            library.lookup_gate.wait_until_reached()
+            run_out()
+            message = stream.next()
+        library.lookup_gate.open()
+
+    assert message["status"] == "timed_out"
     assert message["folders"] == [{"uri": "shelf:sub", "name": "Sub"}]
     assert titles(message) == ["Song 0", "Song 1"]
 
@@ -337,7 +351,18 @@ def test_a_slow_folder_holds_up_nobody(tmp_path: Path) -> None:
 
 def test_a_search_goes_between_the_lookups_of_a_folder(tmp_path: Path) -> None:
     library = shelf(root=songs(50))
-    with serving(tmp_path, shelf=library) as (_, server):
+    queued = threading.Event()
+    ask = Source.ask
+
+    async def noting(source: Source, key: Any, send: Any, **options: Any) -> Any:
+        if key == ("search", "tune"):
+            queued.set()  # It joins the queue before the loop does anything else.
+        return await ask(source, key, send, **options)
+
+    with (
+        mock.patch.object(Source, "ask", noting),
+        serving(tmp_path, shelf=library) as (_, server),
+    ):
         library.lookup_gate.close()
         body = {
             "session": "a",
@@ -350,8 +375,8 @@ def test_a_search_goes_between_the_lookups_of_a_folder(tmp_path: Path) -> None:
             library.lookup_gate.wait_until_reached()
             search = {"session": "b", "text": "tune", "sources": ["shelf"]}
             with server.stream(SEARCH, search) as search_stream:
-                search_stream.next()  # The search waits in the queue by now.
-                server.get("/api/version")
+                search_stream.next()
+                assert queued.wait(LIMIT), "the search was not asked for"
                 library.lookup_gate.open()
                 search_stream.rest()
             folder_stream.rest()
