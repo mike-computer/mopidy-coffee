@@ -85,6 +85,43 @@ export const MutedIcon = () => (
   </Icon>
 );
 
+export const SearchIcon = () => (
+  <Icon>
+    <path d="M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.300 15.300 20 20" />
+  </Icon>
+);
+
+export const ClearIcon = () => (
+  <Icon>
+    <path d="m6.500 6.500 11 11m0-11-11 11" />
+  </Icon>
+);
+
+export const BackIcon = () => (
+  <Icon>
+    <path d="M19 12H5.500m6-6.500L5 12l6.500 6.500" />
+  </Icon>
+);
+
+export const OpenIcon = () => (
+  <Icon>
+    <path d="m9 5.500 6.500 6.500L9 18.500" />
+  </Icon>
+);
+
+export const PlayNextIcon = () => (
+  <Icon>
+    <path d="M4 6h16M11 12h9M11 18h9" />
+    <path d="m4 11.500 4 3-4 3z" fill="currentColor" />
+  </Icon>
+);
+
+export const AddIcon = () => (
+  <Icon>
+    <path d="M12 5v14M5 12h14" />
+  </Icon>
+);
+
 /* The queue. */
 
 export const RemoveIcon = () => (

@@ -1,5 +1,5 @@
 /** The only content of a template's place `notice`. */
-import { useLayoutEffect, useRef } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 
 import { useCommand } from "../core/commands";
 import { dismissNotice, useNotice } from "../core/notice";
@@ -14,6 +14,9 @@ const problems: Record<Exclude<AppStatus, "live">, string> = {
   reconnecting: "Reconnecting…",
 };
 
+/** Gets the focus when a focused "Undo" goes, instead of the queue's heading. */
+type Heir = RefObject<HTMLElement | null> | undefined;
+
 /*
  * In pixels, like the frame: the plate's place does not grow with the root
  * font, so neither may what it holds.
@@ -21,17 +24,21 @@ const problems: Record<Exclude<AppStatus, "live">, string> = {
 const button =
   "min-h-[44px] min-w-[44px] shrink-0 px-[8px] text-[15px] font-semibold underline focus-visible:outline-3 focus-visible:-outline-offset-3";
 
-function UndoButton() {
+function UndoButton({ heir }: { heir: Heir }) {
   const ref = useRef<HTMLButtonElement>(null);
   const pending = useCommand("undo")?.status === "pending";
   useLayoutEffect(() => {
     const element = ref.current!;
+    // Attached already: it stands before the messages.
+    const next = heir?.current;
     // However it goes: a removed element gets neither `blur` nor `pointerleave`.
     return () => {
       holdOffer(false);
-      if (document.activeElement === element) focusQueueHeading();
+      if (document.activeElement !== element) return;
+      if (next) next.focus({ preventScroll: true });
+      else focusQueueHeading();
     };
-  }, []);
+  }, [heir]);
   return (
     <button
       ref={ref}
@@ -61,7 +68,7 @@ function UndoButton() {
  * A problem of the connection, else the newest failed command, else the offer to
  * undo: the problem explains the failure. Empty, it draws nothing.
  */
-export function Messages() {
+export function Messages({ heir }: { heir?: Heir }) {
   const status = useAppStatus();
   const notice = useNotice();
   const step = useOffer();
@@ -80,7 +87,7 @@ export function Messages() {
       <p role="status" className="line-clamp-2 flex-1 text-[14px]/[19px]">
         {text}
       </p>
-      {offer && <UndoButton />}
+      {offer && <UndoButton heir={heir} />}
       {failure !== null && (
         <button type="button" className={button} onClick={dismissNotice}>
           Dismiss

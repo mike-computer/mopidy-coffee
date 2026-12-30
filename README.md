@@ -2,7 +2,7 @@
 
 A shared jukebox web client for [Mopidy](https://mopidy.com) 4: several people control one queue from their phones.
 
-> Early development. You can control playback, volume and the queue, but not yet search; see the [roadmap](https://github.com/mike-computer/mopidy-coffee/blob/main/openspec/ROADMAP.md).
+> Early development. You can control playback, volume and the queue, search your sources and add music; see the [roadmap](https://github.com/mike-computer/mopidy-coffee/blob/main/openspec/ROADMAP.md).
 
 On every device that has the page open:
 

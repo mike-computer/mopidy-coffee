@@ -1,4 +1,39 @@
-/** The search popup, which `add-search-ui` draws here. */
+/** Line's search popup: the head in the colour of the line on air. */
+import { type Look, SearchPopup } from "../../shared/SearchPopup";
+import { Badge } from "./Badge";
+import { Cover } from "./Cover";
+import {
+  BackIcon,
+  CrossIcon,
+  DoneIcon,
+  EndIcon,
+  NowIcon,
+  OpenIcon,
+  PlayNextIcon,
+  SearchIcon,
+} from "./icons";
+import { lines } from "./schemes";
+import { sourceOf } from "./sources";
+
+const look: Look = {
+  className: "line-find",
+  icons: {
+    search: SearchIcon,
+    clear: CrossIcon,
+    close: CrossIcon,
+    back: BackIcon,
+    open: OpenIcon,
+    now: NowIcon,
+    next: PlayNextIcon,
+    end: EndIcon,
+    done: DoneIcon,
+  },
+  Cover,
+  words: { now: "Now", next: "Next", end: "End" },
+  Badge,
+  sourceColour: (id) => lines[sourceOf(`${id}:`).line]!.colour,
+};
+
 export function Search() {
-  return null;
+  return <SearchPopup look={look} />;
 }

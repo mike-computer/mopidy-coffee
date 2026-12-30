@@ -624,3 +624,58 @@ async def test_a_stopped_player_keeps_its_current_track(mopidy: FakeMopidy) -> N
     assert playback["state"] == "stopped"
     assert playback["current"]["uri"] == "fake:song"
     assert playback["positionMs"] == 0
+
+
+@pytest.mark.parametrize(
+    ("position", "ending"), [(93_000, False), (94_001, True), (99_999, True)]
+)
+def test_a_song_is_ending_in_its_last_seconds(position: int, ending: bool) -> None:
+    @in_event_loop
+    async def check() -> None:
+        with running_mopidy() as mopidy:
+            hub, _, _, advance = await play(mopidy)
+            assert not hub.is_ending()
+
+            # Nothing is read again: the position runs on with the clock.
+            advance(position / 1000, position / 1000)
+
+            assert hub.is_ending() is ending
+
+    check()
+
+
+@in_event_loop
+async def test_a_paused_song_ends_only_near_its_end(mopidy: FakeMopidy) -> None:
+    hub, client, clock, advance = await play(mopidy)
+    advance(95, 95)
+    mopidy.core.playback.pause().get(timeout=LIMIT)
+    hub.on_core_event("playback_state_changed")
+    await client.until("playback")
+
+    clock.now += 60
+
+    assert hub.is_ending()
+
+
+@in_event_loop
+async def test_a_stopped_song_is_not_ending(mopidy: FakeMopidy) -> None:
+    hub, client, _, advance = await play(mopidy)
+    advance(95, 95)
+    mopidy.core.playback.stop().get(timeout=LIMIT)
+    hub.on_core_event("playback_state_changed")
+    await client.until("playback")
+
+    assert not hub.is_ending()
+
+
+@in_event_loop
+async def test_a_song_without_a_length_is_never_ending(mopidy: FakeMopidy) -> None:
+    mopidy.add("fake:endless")
+    mopidy.play()
+    clock = Clock()
+    hub = start_hub(mopidy, clock=clock)
+    await Client(hub).state()
+
+    clock.now += 10_000
+
+    assert not hub.is_ending()

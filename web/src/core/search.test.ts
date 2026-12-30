@@ -1,0 +1,419 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import {
+  album,
+  answered,
+  artist,
+  complete,
+  fakeSources,
+  start,
+  track,
+} from "../test/search";
+import {
+  clearSearch,
+  groupsOf,
+  type Level,
+  noteOf,
+  openSubject,
+  retry,
+  search,
+  searchStore,
+  stopSearch,
+} from "./search";
+
+let server: ReturnType<typeof fakeSources>;
+
+beforeEach(() => {
+  server = fakeSources();
+});
+
+afterEach(() => {
+  clearSearch();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+const state = () => searchStore.getState();
+const level = (): Level => state().levels.at(-1)!;
+const request = (index = -1) => server.requests.at(index)!;
+
+/** Until everything that was sent has been read. */
+const settled = () =>
+  new Promise((resolve) => {
+    setTimeout(resolve);
+  });
+
+async function send(index: number, ...lines: unknown[]) {
+  for (const line of lines) request(index).send(line);
+  await settled();
+}
+
+/** The sources of the blocks, in their order. */
+const blocks = () =>
+  groupsOf(level(), { kind: "all", source: null }).map(
+    ({ source, type }) => `${source.name} ${type}`,
+  );
+
+const songs = (...uris: string[]) => ({
+  tracks: uris.map((uri) => track(uri)),
+});
+
+test("A text of spaces is not searched", () => {
+  search("   ");
+  search("");
+
+  expect(server.requests).toEqual([]);
+  expect(state().levels).toEqual([]);
+});
+
+test("a search is asked for the trimmed text", () => {
+  search("  mua  ");
+
+  expect(request().path).toBe("search");
+  expect(request().body).toEqual({
+    session: expect.any(String) as string,
+    text: "mua",
+  });
+  expect(state().draft).toBe("mua");
+});
+
+test("Late results never appear", async () => {
+  search("one");
+  await send(0, start(["a"]));
+
+  search("two");
+  expect(request(0).aborted).toBe(true);
+  await send(1, start(["a"]), answered("a", songs("a:2")), complete);
+
+  expect(state().levels).toHaveLength(1);
+  expect(level().sources[0]!.tracks.map(({ uri }) => uri)).toEqual(["a:2"]);
+  expect(level().status).toBe("done");
+});
+
+test("Submitting the same text again keeps the running search", async () => {
+  search("mua");
+  await send(0, start(["a", "b"]), answered("a", songs("a:1")));
+  openSubject(
+    { kind: "album", source: "a", uri: "a:x", name: "X", artists: [] },
+    1,
+  );
+  const before = state().levels[0];
+
+  search("mua ");
+
+  expect(server.requests.map(({ path }) => path)).toEqual(["search", "open"]);
+  expect(request(1).aborted).toBe(true);
+  expect(state().levels).toEqual([before]);
+});
+
+test("a finished search is asked again", async () => {
+  search("mua");
+  await send(0, start(["a"]), answered("a"), complete);
+
+  search("mua");
+
+  expect(server.requests).toHaveLength(2);
+});
+
+test("sources that cannot search are not listed", async () => {
+  search("mua");
+  const message = start(["a", "b"]);
+  message.sources[1]!.status = "not_supported";
+
+  await send(0, message);
+
+  expect(level().sources.map(({ id }) => id)).toEqual(["a"]);
+});
+
+test("A source that answers at the second attempt comes last", async () => {
+  search("mua");
+  await send(
+    0,
+    start(["a", "b"]),
+    answered("a", {}, "failed"),
+    answered("b", songs("b:1")),
+    complete,
+  );
+
+  retry(level().id);
+  await send(1, start(["a"]), answered("a", songs("a:1")), complete);
+
+  expect(blocks()).toEqual(["b tracks", "a tracks"]);
+});
+
+test("a source that answered partly keeps its place when asked again", async () => {
+  search("mua");
+  await send(
+    0,
+    start(["a", "b"]),
+    answered("a", songs("a:1"), "timed_out"),
+    answered("b", songs("b:1")),
+    complete,
+  );
+
+  retry(level().id);
+  expect(blocks()).toEqual(["a tracks", "b tracks"]);
+  await send(1, start(["a"]), answered("a", songs("a:2")), complete);
+
+  expect(blocks()).toEqual(["a tracks", "b tracks"]);
+});
+
+test("Only the sources that failed are asked again", async () => {
+  search("mua");
+  await send(
+    0,
+    start(["a", "b", "c"]),
+    answered("a", songs("a:1")),
+    answered("b", {}, "failed"),
+    answered("c", {}, "timed_out"),
+    complete,
+  );
+
+  retry(level().id);
+
+  expect(server.requests).toHaveLength(2);
+  expect(request().body).toMatchObject({ text: "mua", sources: ["b", "c"] });
+  expect(level().sources.map(({ status }) => status)).toEqual([
+    "done",
+    "searching",
+    "searching",
+  ]);
+  expect(level().status).toBe("searching");
+  // The first line of a retry says nothing new.
+  await send(1, start(["b", "c"]));
+  expect(level().sources.map(({ id }) => id)).toEqual(["a", "b", "c"]);
+  await send(1, answered("b"), answered("c"), complete);
+  expect(level().sources[0]!.tracks).toHaveLength(1);
+});
+
+test.each(["breaking off", "ending early"])(
+  "A stream that breaks off keeps its results (%s)",
+  async (how) => {
+    search("mua");
+    await send(0, start(["a", "b"]), answered("a", songs("a:1")));
+
+    if (how === "breaking off") request().breakOff();
+    else request().end();
+    await settled();
+
+    expect(level().sources.map(({ status }) => status)).toEqual([
+      "done",
+      "failed",
+    ]);
+    expect(level().sources[0]!.tracks).toHaveLength(1);
+    expect(noteOf(level())).toEqual({
+      text: "b did not answer.",
+      action: "retry",
+    });
+  },
+);
+
+test("A search can be stopped", async () => {
+  search("mua");
+  await send(0, start(["a", "b"]), answered("a", songs("a:1")));
+
+  stopSearch(level().id);
+  await settled();
+
+  expect(request().aborted).toBe(true);
+  expect(level().sources.map(({ status }) => status)).toEqual([
+    "done",
+    "stopped",
+  ]);
+  expect(level().sources[0]!.tracks).toHaveLength(1);
+  expect(noteOf(level())).toEqual({
+    text: "Stopped before b answered.",
+    action: "retry",
+  });
+});
+
+test("A search can be stopped before its sources are known", async () => {
+  search("mua");
+
+  stopSearch(level().id);
+  await settled();
+
+  expect(request().aborted).toBe(true);
+  expect(noteOf(level())).toEqual({ text: "Stopped.", action: "retry" });
+  retry(level().id);
+  expect(request().body).not.toHaveProperty("sources");
+  await send(1, start(["a"]), answered("a", songs("a:1")), complete);
+  expect(noteOf(level())).toEqual({ text: "1 result", action: null });
+});
+
+test("an opened item is asked of its source and keeps the search running", async () => {
+  search("mua");
+  await send(0, start(["a"]));
+
+  openSubject({ kind: "artist", source: "a", uri: null, name: "Muse" }, 1);
+  openSubject(
+    { kind: "album", source: "a", uri: "a:x", name: "X", artists: [] },
+    2,
+  );
+
+  expect(request(1).body).toMatchObject({
+    source: "a",
+    type: "artist",
+    name: "Muse",
+  });
+  expect(request(1).body).not.toHaveProperty("uri");
+  expect(request(2).body).toMatchObject({ type: "album", uri: "a:x" });
+  expect(request(0).aborted).toBe(false);
+  expect(state().levels.map(({ id }) => id)).toHaveLength(3);
+  // Opening from a lower level drops those above, and what they asked for.
+  openSubject(
+    { kind: "album", source: "a", uri: "a:y", name: "Y", artists: [] },
+    1,
+  );
+  expect(request(1).aborted).toBe(true);
+  expect(request(2).aborted).toBe(true);
+  expect(state().levels).toHaveLength(2);
+});
+
+test("an opened item that failed is asked again as a whole", async () => {
+  search("mua");
+  openSubject(
+    { kind: "album", source: "a", uri: "a:x", name: "X", artists: [] },
+    1,
+  );
+  await send(1, start(["a"]), answered("a", {}, "failed"), complete);
+
+  retry(level().id);
+
+  expect(request().body).toEqual(request(1).body);
+});
+
+test.each([
+  ["a text that cannot be searched", "invalid"],
+  ["a server that cannot be reached", "lost"],
+] as const)("%s is explained", async (_, status) => {
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(
+      new Response("{}", { status: status === "invalid" ? 400 : 503 }),
+    ),
+  );
+
+  search("(");
+  await settled();
+
+  expect(level().status).toBe(status);
+  expect(noteOf(level())).toEqual(
+    status === "invalid"
+      ? {
+          text: "There is nothing to search for in this text.",
+          action: null,
+        }
+      : { text: "No connection to Mopidy Coffee.", action: "retry" },
+  );
+});
+
+test("a note says what is being searched", async () => {
+  search("mua");
+  expect(noteOf(level())).toEqual({ text: "Searching…", action: "stop" });
+
+  await send(0, start(["local", "Spotify", "YouTube"]));
+  expect(noteOf(level()).text).toBe("Searching local, Spotify and YouTube…");
+  await send(0, answered("local", {}, "failed"), answered("Spotify"));
+  expect(noteOf(level())).toEqual({
+    text: "Searching YouTube…",
+    action: "stop",
+  });
+  await send(0, answered("YouTube", {}, "timed_out"), complete);
+  expect(noteOf(level())).toEqual({
+    text: "local and YouTube did not answer.",
+    action: "retry",
+  });
+});
+
+test("a note counts what was found", async () => {
+  search("mua");
+  await send(
+    0,
+    start(["a"]),
+    answered("a", {
+      ...songs("a:1", "a:2"),
+      artists: [artist("Muse")],
+      albums: [album("X")],
+    }),
+    complete,
+  );
+  expect(noteOf(level())).toEqual({ text: "4 results", action: null });
+
+  openSubject(
+    { kind: "album", source: "a", uri: "a:x", name: "X", artists: [] },
+    1,
+  );
+  await send(1, start(["a"]), answered("a", songs("a:1", "a:2")), complete);
+  expect(noteOf(level()).text).toBe("2 songs");
+
+  search("https://youtu.be/x");
+  await send(2, start(["a"], true), answered("a", songs("a:1")), complete);
+  expect(noteOf(level()).text).toBe("1 song");
+});
+
+test("a note says that nothing was found", async () => {
+  search("mua");
+  await send(0, start(["a"]), answered("a"), complete);
+  expect(noteOf(level()).text).toBe("Nothing was found.");
+
+  search("https://youtu.be/x");
+  await send(1, start([], true), complete);
+  expect(noteOf(level()).text).toBe("Nothing was found at this link.");
+
+  openSubject({ kind: "artist", source: "a", uri: null, name: "Muse" }, 1);
+  await send(2, start(["a"]), answered("a"), complete);
+  expect(noteOf(level()).text).toBe("Nothing is listed here.");
+});
+
+test("lists are cut under All, and filters and an opened item are not", async () => {
+  const many = Array.from({ length: 7 }, (_, i) => track(`a:${String(i)}`));
+  const names = ["1", "2", "3", "4"];
+  search("mua");
+  await send(
+    0,
+    start(["a", "b"]),
+    answered("a", {
+      tracks: many,
+      artists: names.map((name) => artist(name)),
+      albums: names.map((name) => album(name)),
+    }),
+    answered("b", songs("b:1")),
+    complete,
+  );
+  const sizes = (filters: Parameters<typeof groupsOf>[1]) =>
+    groupsOf(level(), filters).map(
+      ({ source, type, rows, total }) =>
+        `${source.id} ${type} ${String(rows.length)}/${String(total)}`,
+    );
+
+  expect(sizes({ kind: "all", source: null })).toEqual([
+    "a tracks 5/7",
+    "a artists 3/4",
+    "a albums 3/4",
+    "b tracks 1/1",
+  ]);
+  expect(sizes({ kind: "tracks", source: null })).toEqual([
+    "a tracks 7/7",
+    "b tracks 1/1",
+  ]);
+  expect(sizes({ kind: "artists", source: "b" })).toEqual([]);
+  expect(sizes({ kind: "all", source: "b" })).toEqual(["b tracks 1/1"]);
+
+  openSubject(
+    { kind: "album", source: "a", uri: "a:x", name: "X", artists: [] },
+    1,
+  );
+  await send(1, start(["a"]), answered("a", { tracks: many }), complete);
+  expect(sizes({ kind: "artists", source: "b" })).toEqual(["a tracks 7/7"]);
+});
+
+test("a new search keeps the type and shows every source", async () => {
+  const { setKind, setSource } = await import("./search");
+  setKind("albums");
+  setSource("a");
+
+  search("mua");
+
+  expect(state().kind).toBe("albums");
+  expect(state().source).toBeNull();
+});

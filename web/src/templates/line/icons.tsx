@@ -56,6 +56,45 @@ export const LookIcon = () => (
   </svg>
 );
 
+export const SearchIcon = () => (
+  <Glyph>
+    <circle cx="10.500" cy="10.500" r="6.500" />
+    <path d="M15.500 15.500 21 21" />
+  </Glyph>
+);
+
+export const CrossIcon = () => (
+  <Glyph>
+    <path d="m5.500 5.500 13 13m0-13-13 13" />
+  </Glyph>
+);
+
+export const BackIcon = () => (
+  <Glyph>
+    <path d="M20 12H5m7-7-7 7 7 7" />
+  </Glyph>
+);
+
+export const OpenIcon = () => (
+  <Glyph>
+    <path d="m9 5 7 7-7 7" />
+  </Glyph>
+);
+
+export const NowIcon = () => <Glyph>{solid("M7 4v16l13-8z")}</Glyph>;
+
+export const PlayNextIcon = () => (
+  <Glyph>
+    <path d="M8 4v16M20 12H9m5-5-5 5 5 5" />
+  </Glyph>
+);
+
+export const EndIcon = () => (
+  <Glyph>
+    <path d="M12 3v12m-6-5 6 6 6-6M5 21h14" />
+  </Glyph>
+);
+
 /*
  * The queue. A station on a line has a hole, in the colour of what is behind it.
  */
