@@ -170,7 +170,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
         (
             absolute_rule(base + r"/api/queue/add"),
             AddHandler,
-            {"sources": sources, "hub": hub, **commands},
+            {"sources": sources, "hub": hub, "memory": memory, **commands},
         ),
         (absolute_rule(player + "play"), PlayHandler, commands),
         (absolute_rule(player + "pause"), PauseHandler, commands),
