@@ -89,7 +89,7 @@ def with_details(found: Answer, known: Iterable[Track]) -> Answer:
         detail = details.get(track.uri)
         if detail is None:
             return track
-        return detail.replace(name=detail.name or track.name)
+        return detail.model_copy(update={"name": detail.name or track.name})
 
     return replace(found, tracks=tuple(better(track) for track in found.tracks))
 
@@ -129,7 +129,7 @@ def by_artist(answer: Answer, name: str, uri: str | None) -> Answer:
 
     tracks = tuple(track for track in answer.tracks if is_theirs(track.artists))
     of_tracks = [
-        track.album.replace(artists=track.album.artists or track.artists)
+        track.album.model_copy(update={"artists": track.album.artists or track.artists})
         for track in tracks
         if track.album
     ]
@@ -274,7 +274,7 @@ def _derive_albums(tracks: Iterable[Track], query: str) -> Iterator[Album]:
         artists = album.artists or track.artists
         context = [fold(name) for name in names_of(artists)]
         if rank(query, fold(album.name), context) < 4:
-            yield album.replace(artists=artists)
+            yield album.model_copy(update={"artists": artists})
 
 
 def _track_rows(tracks: Iterable[Track], *, alike: bool = False) -> list[Json]:

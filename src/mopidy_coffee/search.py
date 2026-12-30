@@ -188,8 +188,9 @@ class Question:
             # Only a source with a lookup of its own for many is quicker with them,
             # and a running call cannot be stopped: so others get their turn.
             size = BROWSED_TRACKS if owner.can("lookup_many") else 1
-            try:
-                for part in batched(uris, size, strict=False):
+            failed = False
+            for part in batched(uris, size, strict=False):
+                try:
                     details = await Question(owner)._lookup(part)
                     # Of a song that is gone, `file` still gives the file's
                     # name and mopidy-youtube "Unknown": not better than the
@@ -197,15 +198,18 @@ class Question:
                     details = tuple(filter(says_more, details))
                     if len(part) == 1:
                         # Some sources answer with another address than asked.
-                        details = tuple(d.replace(uri=Uri(part[0])) for d in details)
+                        address = {"uri": Uri(part[0])}
+                        details = tuple(d.model_copy(update=address) for d in details)
                     found.extend(details)
                     self.found = with_details(self.found, details)
-            except Exception as error:
-                logger.warning(
-                    "Mopidy Coffee: %s could not give details of songs: %r",
-                    owner.name,
-                    error,
-                )
+                except Exception as error:
+                    if not failed:  # A broken source fails for every song.
+                        logger.warning(
+                            "Mopidy Coffee: %s could not give details of songs: %r",
+                            owner.name,
+                            error,
+                        )
+                    failed = True
 
         with suppress(TimeoutError):
             async with asyncio.timeout(DETAILS_LIMIT):

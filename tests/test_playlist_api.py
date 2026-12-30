@@ -41,6 +41,7 @@ class Stored(backend.PlaylistsProvider):
     silent: bool  # Answers None, as a provider may.
     write_gate: Gate  # In the way of `save` only.
     refuses: str | None  # "create", "save", or "raise" for a save that raises.
+    sticks: bool  # Its playlists cannot be deleted.
 
     def as_list(self) -> list[Ref]:
         self._asked("as_list")
@@ -73,6 +74,12 @@ class Stored(backend.PlaylistsProvider):
         self.stored[str(playlist.uri)] = playlist
         return playlist
 
+    def delete(self, uri: Uri) -> bool:
+        self._asked(f"delete {uri}")
+        if self.sticks:
+            raise RuntimeError("stuck")
+        return self.stored.pop(str(uri), None) is not None
+
     def _asked(self, call: str) -> None:
         self.calls.append(call)
         self.gate.pass_through()
@@ -94,6 +101,7 @@ def stored(*playlists: Playlist) -> type[Stored]:
         "silent": False,
         "write_gate": Gate(),
         "refuses": None,
+        "sticks": False,
     }
     return cast(type[Stored], type("Stored", (Stored,), attributes))
 
@@ -893,6 +901,16 @@ def test_an_unusable_name_is_rejected(tmp_path: Path, body: dict[str, Any]) -> N
     assert files(tmp_path) == {}
 
 
+@pytest.mark.parametrize("name", ["\ud800", "Mix \udc80"])
+def test_a_name_that_cannot_be_written_is_rejected(tmp_path: Path, name: str) -> None:
+    with serving(tmp_path) as (mopidy, server):
+        mopidy.add("fake:1")
+
+        error_of(save(server, name), 400, "invalid_request")
+
+    assert files(tmp_path) == {}
+
+
 def test_an_empty_queue_is_not_saved(tmp_path: Path) -> None:
     with serving(tmp_path) as (_, server):
         error_of(save(server), 400, "invalid_request")
@@ -904,8 +922,8 @@ def test_an_empty_queue_is_not_saved(tmp_path: Path) -> None:
     ("refuses", "asked"),
     [
         ("create", ["as_list", "create Friday"]),
-        ("save", ["as_list", "create Friday", "save"]),
-        ("raise", ["as_list", "create Friday", "save"]),
+        ("save", ["as_list", "create Friday", "save", "delete m3u:Friday"]),
+        ("raise", ["as_list", "create Friday", "save", "delete m3u:Friday"]),
     ],
 )
 def test_a_failed_save_says_so(
@@ -925,6 +943,22 @@ def test_a_failed_save_says_so(
         "raise": "broken",
     }[refuses]
     assert reason in caplog.text
+    # Not the empty one that was made for it, or the name would be taken.
+    assert source.playlists.stored == {}
+
+
+def test_a_failed_save_that_cannot_be_undone_still_says_so(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    source = Extra(stored())
+    source.playlists.refuses, source.playlists.sticks = "save", True
+    with serving(tmp_path, m3u=False, sources={"m3u": source}) as (mopidy, server):
+        mopidy.add("fake:1")
+
+        error_of(save(server), 502, "mopidy_error")
+
+    assert "could not undo a failed change: RuntimeError('stuck')" in caplog.text
+    assert "could not be written" in caplog.text
 
 
 @pytest.mark.parametrize("m3u_songs", [False, True])
@@ -1192,3 +1226,21 @@ def test_a_saved_playlist_has_its_details_after_a_restart(tmp_path: Path) -> Non
         ("shelf:2", "Title of shelf:2", ["Ann"], 1000),
     ]
     assert library.lookups == []
+
+
+def test_a_song_that_cannot_be_looked_up_costs_only_itself(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    write_m3u(
+        tmp_path,
+        "Mix",
+        ("A", "tape:broken:1"),
+        ("B", "tape:broken:2"),
+        ("C", "tape:song:3"),
+    )
+    with tapes(tmp_path, tape=tape()) as (_, server):
+        message = open_playlist(server, "m3u:Mix.m3u8")
+
+    assert [row["artists"] for row in message["tracks"]] == [[], [], ["Bo"]]
+    # Once, however many songs a source fails for.
+    assert caplog.text.count("tape could not give details of songs") == 1

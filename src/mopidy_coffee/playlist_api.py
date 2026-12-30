@@ -16,7 +16,7 @@ from mopidy.core import CoreListener
 from mopidy.models import Playlist, Ref, Track
 
 from .api import ApiError, CommandHandler, invalid
-from .bridge import Library, MopidyFuture, then
+from .bridge import Library, MopidyFuture, or_undo, then
 from .search_api import read_text
 from .song_memory import SongMemory
 from .sources import Sources
@@ -38,29 +38,38 @@ def alike(name: str | None) -> str:
 
 def on_one_line(track: Track) -> Track:
     """The song with a title that `m3u` can write: a line break would add one."""
-    return track.replace(name=" ".join((track.name or "").split()) or None)
+    name = " ".join((track.name or "").split()) or None
+    # Not `replace`, which fails for a song that was parsed from JSON.
+    return track.model_copy(update={"name": name})
 
 
 def save(library: Library, name: str, tracks: Sequence[Track]) -> MopidyFuture[bool]:
     """A new playlist, as one lane call. False if the name is taken."""
     playlists = library.playlists
+    # Before anything is written: after `create`, little may go wrong.
+    songs = tuple(on_one_line(track) for track in tracks)
 
     def create(refs: Iterable[Ref] | None) -> MopidyFuture[bool] | bool:
         if any(alike(ref.name) == alike(name) for ref in refs or ()):
             return False  # `create` would empty it.
         return then(playlists.create(name), fill)
 
-    def fill(playlist: Playlist | None) -> MopidyFuture[bool]:
+    def fill(playlist: Playlist | None) -> bool:
         if playlist is None:
             raise NotSaved(f"{name!r} could not be created")
-        songs = tuple(on_one_line(track) for track in tracks)
-        return then(playlists.save(playlist.replace(tracks=songs)), report)
-
-    def report(saved: Playlist | None) -> bool:
-        if saved is None:
-            raise NotSaved(f"{name!r} could not be written")
+        filled = playlist.model_copy(update={"tracks": songs})
+        # The empty playlist is ours, and would keep the name from being used.
+        saved = or_undo(
+            lambda: then(playlists.save(filled), written),
+            lambda: playlists.delete(playlist.uri),
+        )
         CoreListener.send("playlist_changed", playlist=saved)  # As core does.
         return True
+
+    def written(saved: Playlist | None) -> Playlist:
+        if saved is None:
+            raise NotSaved(f"{name!r} could not be written")
+        return saved
 
     return then(playlists.as_list(), create)
 
@@ -78,6 +87,11 @@ class SaveHandler(CommandHandler):
         name = " ".join(read_text(self.read_body(), "name", MAX_NAME).split())
         if not name.strip(". "):
             raise invalid("name needs more than spaces and dots.")
+        try:
+            # JSON allows half a character, which would be written as another.
+            name.encode()
+        except UnicodeEncodeError:
+            raise invalid("name is not valid text.") from None
         sources = await self._sources.with_playlists()
         source = next((s for s in sources if s.id == PLACE), None)
         if not source:

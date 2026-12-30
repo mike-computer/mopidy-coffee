@@ -19,6 +19,15 @@ BRIDGE = "bridge.py"
 def find_violations(source: str, filename: str) -> Iterator[str]:
     for node in ast.walk(ast.parse(source)):
         match node:
+            # Only by keywords, unlike `str.replace` and `dataclasses.replace`.
+            case ast.Call(
+                func=ast.Attribute(attr="replace"), args=[], keywords=[_, *_] as given
+            ) if not any(keyword.arg == "count" for keyword in given):
+                yield (
+                    f"line {node.lineno}: a Mopidy model's replace() fails for one"
+                    " parsed from JSON; use model_copy(update={...})"
+                )
+                continue
             case (
                 ast.Attribute(value=ast.Name(id=owner), attr=("library" | "playlists"))
                 | ast.Attribute(
@@ -66,6 +75,9 @@ def test_source_respects_the_architecture(path: Path) -> None:
         "from mopidy.backend import Backend",
         "from mopidy import backend",
         "import mopidy.backend",
+        "track.replace(name=name)",
+        "track.album.replace(artists=artists)",
+        "detail.replace(**changes)",
     ],
 )
 def test_forbidden_mopidy_access_is_found(source: str) -> None:
@@ -80,6 +92,12 @@ def test_forbidden_mopidy_access_is_found(source: str) -> None:
         "core.playback.play()",
         "from mopidy import __version__",
         "from mopidy.core import CoreProxy",
+        'text.replace("(", " ")',
+        'text.replace("a", "b", count=1)',
+        "replace(found, tracks=tracks)",
+        "dataclasses.replace(found, more=True)",
+        "path.replace(target)",
+        "track.model_copy(update={'name': name})",
     ],
 )
 def test_allowed_mopidy_access_is_not_reported(source: str) -> None:

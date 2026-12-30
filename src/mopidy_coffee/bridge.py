@@ -5,6 +5,7 @@ happens in worker threads and never on the web server's event loop.
 """
 
 import asyncio
+import logging
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -24,6 +25,8 @@ from mopidy.backend import (
 from mopidy.core import CoreProxy
 from mopidy.types import TracklistId
 from pykka.messages import ProxyGetAttr
+
+logger = logging.getLogger(__name__)
 
 type MopidyFuture[T] = pykka.Future[T]
 
@@ -213,6 +216,23 @@ def then[T, U](
         return result.get() if isinstance(result, pykka.Future) else result
 
     return first.map(run)
+
+
+def or_undo[T, U](
+    call: Callable[[], MopidyFuture[T]], undo: Callable[[], MopidyFuture[U]]
+) -> T:
+    """For a `follow` of `then`: the answer of `call`.
+
+    If `call` raises, `undo` is called and waited for before the error goes on.
+    """
+    try:
+        return call().get()
+    except Exception:
+        try:
+            undo().get()
+        except Exception as error:
+            logger.warning("Mopidy Coffee: could not undo a failed change: %r", error)
+        raise
 
 
 def in_turn[T](
