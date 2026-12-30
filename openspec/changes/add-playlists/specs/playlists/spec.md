@@ -136,19 +136,12 @@ A name that a playlist of `m3u` already has SHALL be refused with 409 and code `
 - **THEN** one gets 204 and four get 409, and there is one complete playlist
 
 ### Requirement: Playlists are found in the search popup
-"Playlists" SHALL stand below "Browse folders" on the start page of the popup and below a finished search. It SHALL open the list of playlists one step deeper, asked for anew every time. Each playlist SHALL open one step deeper, and say how many songs it has. With 2 songs or more it SHALL offer play now, play next and add to end for all that are listed. If it is longer than what is listed, the line and the names of the buttons SHALL say that only its first songs are added. Everything else SHALL be as in the other pages of the popup: covers, marks for queued songs, keys, going back, stopping, trying again and the message for a lost connection.
+"Playlists" SHALL stand below "Browse folders" on the start page of the popup and below a finished search. It SHALL open the list of playlists one step deeper, asked for anew every time, and each playlist SHALL open one step deeper again. Everything else SHALL be as in the other pages of the popup: covers, marks for queued songs, keys, going back, stopping, trying again and the message for a lost connection.
 
-#### Scenario: A playlist is found and added
-- **WHEN** the user presses "Playlists", a playlist "Friday" with 12 songs, and "Add to end" above its songs
-- **THEN** the line says "Playlist · 12 songs", the button is named "Add to end: Friday, 12 songs", and one command is sent for the playlist
-
-#### Scenario: A cut playlist says what adding takes
-- **WHEN** a playlist is opened of which 500 songs are listed and there are more
-- **THEN** the popup says "Only the first 500 songs are listed." and "Playlist · adds its first 500 songs", and the last button is named "Add to end: Friday, its first 500 songs"
-
-#### Scenario: A playlist with one song or none offers nothing for all
-- **WHEN** an opened playlist has one song, or none
-- **THEN** the line says "Playlist · 1 song", or "Playlist", without buttons for all
+#### Scenario: Playlists stand below the folders
+- **WHEN** the start page is shown, or a search has finished with or without results
+- **THEN** "Playlists" stands right below "Browse folders", and pressing it shows the playlists of every source under its name
+- **AND** while a source has still to answer the search, neither row is shown
 
 #### Scenario: No playlists yet
 - **WHEN** no source has a playlist
@@ -162,8 +155,23 @@ A name that a playlist of `m3u` already has SHALL be refused with 409 and code `
 - **WHEN** an opened playlist has songs without artists and length
 - **THEN** no row says "Unknown artist", and an unfolded one says nothing about a missing length
 
+### Requirement: A whole playlist can be added from the popup
+An opened playlist SHALL say how many songs it has. With 2 songs or more it SHALL offer play now, play next and add to end for all that are listed. If it is longer than what is listed, the line and the names of the buttons SHALL say that only its first songs are added.
+
+#### Scenario: A playlist is found and added
+- **WHEN** the user presses "Playlists", a playlist "Friday" with 12 songs, and "Add to end" above its songs
+- **THEN** the line says "Playlist · 12 songs", the button is named "Add to end: Friday, 12 songs", and one command is sent for the playlist
+
+#### Scenario: A cut playlist says what adding takes
+- **WHEN** a playlist is opened of which 500 songs are listed and there are more
+- **THEN** the popup says "Only the first 500 songs are listed." and "Playlist · adds its first 500 songs", and the last button is named "Add to end: Friday, its first 500 songs"
+
+#### Scenario: A playlist with one song or none offers nothing for all
+- **WHEN** an opened playlist has one song, or none
+- **THEN** the line says "Playlist · 1 song", or "Playlist", without buttons for all
+
 ### Requirement: The queue is saved from the list of playlists
-The list of playlists SHALL have a field for a name and a button "Save" above the playlists, also while these are loading, failed or absent. While the queue is empty, the button SHALL be shown as unavailable and the line above the field SHALL say why. After saving, the field SHALL be empty, a message SHALL say so, and the new playlist SHALL be in the list without the others going away meanwhile. A name that is taken SHALL be said above the field, where a phone's keyboard does not cover it, and what was typed SHALL stay.
+The list of playlists SHALL have a field for a name and a button "Save" above the playlists, also while these are loading, failed or absent. After saving, a message SHALL say so, and the new playlist SHALL be in the list without the others going away meanwhile. What prevents saving SHALL be said above the field, where a phone's keyboard does not cover it, and what was typed SHALL stay.
 
 #### Scenario: The queue is saved from the page
 - **WHEN** the user types "Friday" and presses Enter, or "Save"

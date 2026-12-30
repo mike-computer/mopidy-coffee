@@ -171,7 +171,7 @@ New rules in `search.css`: `.search-save` (padding `0 20px 12px`, 15 px, `max-wi
 | --- | --- |
 | Loading | "Searching m3u…" with "Stop", the form, grey rows |
 | Empty, failed, stopped, offline | "There are no playlists yet.", and the notes of the popup with "Try again"; the form stays |
-| Saving, adding | The button pulses; reconnecting as in the search |
+| Saving, adding, reconnecting | The button pulses; the rest as in the search |
 
 ## 6. Failure modes
 
@@ -190,20 +190,19 @@ New rules in `search.css`: `.search-save` (padding `0 20px 12px`, 15 px, `max-wi
 
 ## 7. Tests
 
-These existing tests change; all others passed unchanged with the prototype (640 Python, 740 web), and must:
+These existing tests change; all others passed unchanged with the prototype (Python, web, and the three layout files below at every size), and must:
 - `library.contract.test.tsx`, "A search that found nothing offers the folders" and "Browse folders does not move under a finger": two rows at the end instead of one.
 - `shortcuts.contract.test.tsx`, "Enter runs a recent search": one more Down.
-- `make layout` was not run with the prototype. Where a test of `web/layout/` counts rows at the end of results, it changes in the same way, and nothing else may.
+- `web/layout/` as of commit `8e0beff`, with "Playlists" as one more row at the end: `library.spec.ts`, "Browse folders does not move under a finger": the text of the last element is "Browse foldersPlaylists". `search.spec.ts`, "Results on the screen stay where they are": the filter also leaves "Playlists" out. `shortcuts.spec.ts`, "Going back returns to an album that was clicked": 10 rows, in a window 488 px high instead of 420, so that the album clicked is as far from the end as before. `templates.spec.ts` passed as it is.
 
 Support: in Python the real `m3u` backend on `tmp_path`, without a running Mopidy. Load it like `http` in `tests/mopidy_http.py`: `entry_points(group="mopidy.ext")["m3u"].load()().setup(registry)`, then `registry["backend"][0].start(config=..., audio=None)` with `{"core": {"data_dir"}, "m3u": {"playlists_dir", "base_dir": None, "default_encoding": "utf-8", "default_extension": ".m3u8"}}`, inside `running_mopidy()` and before `running_server()`. For slow, failing and Spotify-like sources a fake `PlaylistsProvider` with a `Gate`. `web/layout/search.ts` must also answer `api/playlists/save`.
 
 ## 8. What was tried, and what was not
 
-On the dev Mopidy with 200 playlists, one of them with 1,000 songs of files and YouTube, in both looks at 320, 360, 740 x 360 and 1280 px: listing, a taken name, saving, opening, adding, Esc back to the same row, closing; saving by touch and going on with keys at `#/queue`; the queue of 60 YouTube songs saved and opened after a restart; a full queue of 10,000 saved; six saves at once; the names of the spec; dead stations, missing files and removed videos; the event as another client gets it.
+On the dev Mopidy with 200 playlists, one of them with 1,000 songs of files and YouTube, in both looks at 320, 360, 740 x 360 and 1280 px: listing, a taken name, saving, opening, adding, Esc back to the same row, closing; saving by touch and going on with keys at `#/queue`; "Playlists" below the results of a search, closing from there, and the same results again; the queue of 60 YouTube songs saved and opened after a restart; a full queue of 10,000 saved; six saves at once; the names of the spec; dead stations, missing files and removed videos; the event as another client gets it.
 
-Not tried: Spotify, a network disk, a real phone and its keyboard, iOS Safari and Firefox, a screen reader, "Playlists" below real results, two sources of playlists at once.
+Not tried: Spotify, a network disk, a real phone and its keyboard, iOS Safari and Firefox, a screen reader, two sources of playlists at once, and the odd names in every place and size of `make layout`.
 
 ## Later
 
-- Playlists: songs beyond the first 500; a filter or natural order ("Evening 10" before "Evening 2") for hundreds of playlists; a new playlist scrolled into view; saving when `m3u` is disabled, with words of its own.
-- Playlists: another program that creates the same name in the milliseconds between our look and our write; an empty playlist that stays after the disk was full; entries that are albums or folders; a song whose tags changed keeps the remembered ones; names with control characters.
+- Playlists: songs beyond the first 500; a filter or natural order ("Evening 10" before "Evening 2") for hundreds of playlists; a new playlist scrolled into view; saving when `m3u` is disabled, with words of its own; another program that creates the same name in the milliseconds between our look and our write; an empty playlist that stays after the disk was full; entries that are albums or folders; a song whose tags changed keeps the remembered ones; names with control characters.

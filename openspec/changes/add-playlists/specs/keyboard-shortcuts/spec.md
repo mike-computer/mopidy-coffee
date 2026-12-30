@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Search results can be used with the keyboard
-In the search popup, Down and Up SHALL move through everything that can be chosen in the list: results, folders, playlists, recent searches, "Browse folders" and "Playlists". Enter SHALL add a song to the end, open an artist, album, folder or playlist, or run the recent search; Shift+Enter SHALL play a song next; Ctrl+Enter and Cmd+Enter SHALL play it now. The digits 1 to 4 SHALL show all, songs, artists or albums. `/` SHALL put the focus into the search field. While the name of a new playlist is typed, only Down and Esc SHALL be shortcuts.
+In the search popup, Down and Up SHALL move through everything that can be chosen in the list: results, folders, playlists, recent searches, "Browse folders" and "Playlists". Enter SHALL add a song to the end, open an artist, album, folder or playlist, or run the recent search; Shift+Enter SHALL play a song next; Ctrl+Enter and Cmd+Enter SHALL play it now. The digits 1 to 4 SHALL show all, songs, artists or albums. `/` SHALL put the focus into the search field.
 
 #### Scenario: A song is added without the mouse
 - **WHEN** the user presses `/`, types a text, presses Enter, and after the results have arrived presses Down twice and Enter
@@ -39,3 +39,4 @@ In the search popup, Down and Up SHALL move through everything that can be chose
 - **GIVEN** the list of playlists, with the focus in the field for a name
 - **WHEN** the user types "1 / 2 -" with a space, and then presses Down
 - **THEN** the field has this text, nothing was played, filtered or changed in volume, and the first playlist that can be seen has the focus
+- **AND** Esc in the field goes back to the page before

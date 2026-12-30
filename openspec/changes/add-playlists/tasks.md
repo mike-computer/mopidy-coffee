@@ -21,13 +21,13 @@ Start only when `add-library-pages` is merged. Test first in every task: write t
 ## 3. The popup, in both looks
 
 - [ ] 3.1 **Finding, opening and adding.** `BrowseRow`, `FolderItem`, `PlaylistHead`, `List`, `AlbumItem`, the icons (section 5).
-  - Contract tests in the new `templates/playlists.contract.test.tsx` with `describeTemplates`: all scenarios of "Playlists are found in the search popup" and "The phone's back button leaves one step at a time". Change the tests that section 7 names.
+  - Contract tests in the new `templates/playlists.contract.test.tsx` with `describeTemplates`: all scenarios of "Playlists are found in the search popup", "A whole playlist can be added from the popup" and "The phone's back button leaves one step at a time". Change the contract tests that section 7 names.
 - [ ] 3.2 **Saving.** `SaveQueue` and the styles (section 5).
   - Contract tests in the same file: the other scenarios of "The queue is saved from the list of playlists", "Typing a name is not a shortcut", and `findAxeViolations` for "Every playlist page is readable and accessible".
 
 ## 4. Real browser
 
-- [ ] 4.1 **Layout checks** in the new `web/layout/playlists.spec.ts`, for both looks: the first three scenarios of "Playlists work with any mix of touch, mouse and keys" with real taps, clicks and keys, and 200 playlists; "No odd name breaks a playlist page" and "Every control of a playlist page can be tapped" (both `@edge`); "The form does not move"; the contrast. In `layout/search.spec.ts`: playlists in "Every shortened text of a search result is readable in full".
+- [ ] 4.1 **Layout checks** in the new `web/layout/playlists.spec.ts`, for both looks: the first three scenarios of "Playlists work with any mix of touch, mouse and keys" with real taps, clicks and keys, and 200 playlists; "No odd name breaks a playlist page" and "Every control of a playlist page can be tapped" (both `@edge`); "The form does not move"; the contrast. On pages with hundreds of rows wait with `locator.waitFor()`, not `expect(locator)`, and run the new file once with `--repeat-each=20`. Change the layout tests that section 7 names, and in `layout/search.spec.ts` add playlists to "Every shortened text of a search result is readable in full".
   - `make layout` passes. Look at the start page, the list with each of the three lines above the field, an opened playlist with 12 songs, with titles only and with 500, at 320, 360, 740 x 360 and 1280 px in both looks.
 
 ## 5. Smoke run and docs
