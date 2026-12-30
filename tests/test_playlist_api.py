@@ -1008,6 +1008,45 @@ def test_the_queue_is_saved_to_a_source_that_answers_nothing_to_its_list(
         assert save(server).status == 204
 
 
+@pytest.mark.parametrize(
+    ("method", "request_of"),
+    [
+        ("recall", "open"),
+        ("remember", "open"),
+        ("remember", "save"),
+    ],
+)
+def test_a_slow_memory_holds_up_nobody(
+    tmp_path: Path, method: str, request_of: str
+) -> None:
+    disk = Gate()
+    real = getattr(SongMemory, method)
+
+    def slow(memory: SongMemory, songs: Any) -> Any:
+        disk.pass_through()
+        return real(memory, songs)
+
+    write_m3u(tmp_path, "Mix", ("A", "fake:1"))
+    with serving(tmp_path) as (mopidy, server):
+        mopidy.add("fake:1")
+        disk.close()
+        with (
+            mock.patch.object(SongMemory, method, slow),
+            ThreadPoolExecutor(1) as person,
+        ):
+            if request_of == "open":
+                waiting = person.submit(open_playlist, server, "m3u:Mix.m3u8")
+            else:
+                waiting = person.submit(save, server)
+            try:
+                disk.wait_until_reached()
+
+                assert server.get("/api/version").status == 200
+            finally:
+                disk.open()
+            waiting.result(timeout=LIMIT)
+
+
 # Saving never replaces a playlist.
 
 
