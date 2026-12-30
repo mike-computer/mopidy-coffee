@@ -35,7 +35,7 @@ Each change delivers the shared logic once and its UI in both Pour and Line.
 | Change | Scope | Status |
 | --- | --- | --- |
 | `add-player-controls` | Now playing with artwork and progress; play, pause, next, previous, seek. Volume and mute, in sync across clients | merged |
-| `add-queue` | View the queue; play an entry, remove, reorder, clear, shuffle; repeat, random, single and consume modes. Undo after removing, clearing, moving or shuffling. Waiting time per upcoming song ("in 7 min"), hidden when it cannot be known (random on, unknown length) | spec |
+| `add-queue` | View the queue; play an entry, remove, reorder, clear, shuffle; repeat, random, single and consume modes. Undo after removing, clearing, moving or shuffling. Waiting time per upcoming song ("in 7 min"), hidden when it cannot be known (random on, unknown length) | merged |
 | `add-search-engine` | Server side of search, see "Search" below. Needs only `add-app-foundation`, so it can run alongside `add-templates` | merged |
 | `add-search-ui` | Shared search session in the frontend core and the search popup in Pour and Line, see "Search" below. After `add-search-engine` and `add-templates` | todo |
 | `add-keyboard-shortcuts` | See "Keyboard shortcuts" below. After the other Wave 2 changes | todo |
@@ -113,6 +113,9 @@ Rare cases left out on purpose. They end in the generic message or in Mopidy's o
 - Player: a mixer that is slow or refuses a change.
 - Player: "previous" restarting a song after some seconds, or going back past a song that cannot be played.
 - Player: a song that needs more than 5 s to start, when next is pressed again: one more is skipped.
+- Queue: a change in the last seconds of a song, when Mopidy has already chosen the next one. Seeking to the current position made it choose again.
+- Queue: undoing the removal of the playing song starts it from the beginning; a command that timed out but still happened has no undo; two people who remove neighbouring songs and undo in the same order get them back in swapped places.
+- Queue: undo when the queue has become full; another client that changes the queue between our read and write; a dragged song that starts to play; redo.
 - Sliders: lifting a second finger ends the drag early.
 
 ## Not planned
