@@ -37,7 +37,7 @@ Each change delivers the shared logic once and its UI in both Pour and Line.
 | `add-player-controls` | Now playing with artwork and progress; play, pause, next, previous, seek. Volume and mute, in sync across clients | merged |
 | `add-queue` | View the queue; play an entry, remove, reorder, clear, shuffle; repeat, random, single and consume modes. Undo after removing, clearing, moving or shuffling. Waiting time per upcoming song ("in 7 min"), hidden when it cannot be known (random on, unknown length) | todo |
 | `add-search-engine` | Server side of search, see "Search" below. Needs only `add-app-foundation`, so it can run alongside `add-templates` | merged |
-| `add-search-ui` | Shared search session in the frontend core and the search popup in Pour and Line, see "Search" below. After `add-search-engine` and `add-templates` | todo |
+| `add-search-ui` | Shared search session in the frontend core and the search popup in Pour and Line, see "Search" below. After `add-search-engine` and `add-templates` | spec |
 | `add-keyboard-shortcuts` | See "Keyboard shortcuts" below. After the other Wave 2 changes | todo |
 
 ### Search

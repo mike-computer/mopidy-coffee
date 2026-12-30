@@ -1,0 +1,288 @@
+# Design
+
+## Context
+
+`api/search` and `api/open` stream their answers (`search-engine`), `CommandHandler`, `Source.ask` and `runCommand` exist, and both templates have an empty `Search.tsx` and `SearchButton.tsx`. Mopidy 4.0.5, Pykka 4.6.0, mopidy-youtube 4.0.4 and mopidy-local 4.0.1 were tried with a throwaway prototype, on the dev Mopidy and in Chromium. Section 8 says what could not be tried.
+
+Keep it to normal use. What is left out is listed under "Later"; do not add it.
+
+## 1. Adding to the queue: `add_api.py`
+
+`POST <path>/api/queue/add` with `{"uri": "...", "at": "now" | "next" | "end"}`, `uri` 1 to 2,000 characters. It shares the checks of `api-requests` (403, 413, 415).
+
+| Case | Answer |
+| --- | --- |
+| Done | 204 |
+| Invalid `uri` or `at` | 400 `invalid_request` |
+| No source owns the URI, or it finds nothing | 404 `not_found` |
+| The lookup or Mopidy raises | 502 `mopidy_error` |
+| The lookup takes more than 10 s | 504 `mopidy_timeout`, `sent: false`. The late answer goes into the cache, so the next attempt works |
+| Core is too slow | 504 `mopidy_timeout` with `sent`, from `run_command` |
+
+```python
+COMMAND_LIMIT = 15.0  # For everything, below the browser's 20 s.
+LOOKUP_LIMIT = 10.0
+
+type Place = Literal["now", "next", "end"]
+
+def add(core: CoreProxy, tracks: Sequence[Track], place: Place, *, ending: bool) -> MopidyFuture[Any]:
+    tracklist = core.tracklist
+    if place == "end":
+        return tracklist.add(tracks)
+
+    def insert(current: int | None) -> MopidyFuture[Any]:
+        # Without a current song, the first of the queue is the next one.
+        position = 0 if current is None else current + 1
+        if place == "next" and current is not None and ending:
+            position += 1  # Mopidy has already chosen the song after this one.
+        added = tracklist.add(tracks, at_position=position)
+        if place == "next":
+            return added
+        return then(added, lambda new: core.playback.play(tlid=new[0].tlid))
+
+    # Without arguments: the index of the current song.
+    return then(tracklist.index(), insert)
+
+async def find_tracks(source: Source, uri: str) -> Sequence[Track]:
+    known = source.find_track(uri)
+    if known:
+        return [known]
+    if not can_open_uri(source, uri):
+        return []
+    question = Question(source)
+    try:
+        async with asyncio.timeout(LOOKUP_LIMIT) as limit:
+            await question.open_uri(uri)
+    except Exception as error:
+        if limit.expired():
+            raise ApiError(HTTPStatus.GATEWAY_TIMEOUT, "mopidy_timeout",
+                f"{source.name} did not answer in time. Nothing was added.", sent=False) from None
+        logger.warning("Mopidy Coffee: %s could not look up a song: %r", source.name, error)
+        raise not_done() from error
+    return question.found.tracks
+
+class AddHandler(CommandHandler):
+    def initialize(self, *, sources: Sources, hub: StateHub, **options: Any) -> None:  # ty: ignore[incompatible-method-override]
+        super().initialize(**options)
+        self._sources, self._hub = sources, hub
+
+    async def post(self) -> None:
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        body = self.read_body()
+        text = read_text(body, "uri").strip()
+        place = body.get("at")
+        if not text or place not in ("now", "next", "end"):
+            raise invalid('uri must be a text, and at "now", "next" or "end".')
+        uri = to_uri(text) or text  # A pasted link, translated as in a search.
+        source = find_owner(await self._sources.ready(), uri)
+        tracks = await find_tracks(source, uri) if source else []
+        if not tracks:
+            raise ApiError(HTTPStatus.NOT_FOUND, "not_found", "There is no such song.")
+        ending = self._hub.is_ending()
+        left = COMMAND_LIMIT - (loop.time() - started)
+        await self.run_command(lambda core: add(core, tracks, place, ending=ending), left)
+        self.set_status(204)
+```
+
+Route in `web.py`: `(absolute_rule(base + "/api/queue/add"), AddHandler, {"sources": sources, "hub": hub, **commands})`.
+
+- **`Source.find_track(uri)`** in `sources.py` goes through the entries of `self._cache` whose key starts with this source's `id`. An entry is an `Answer` (use its `tracks`) or a tuple that may hold `Track`s (also `Names`, so check with `isinstance`). It returns the first `Track` with that URI, or `None`. A song from a search is therefore added in 1 ms, also while its source is stuck; asking again took as long as the source was busy. *Alternative:* always look up; needed anyway for albums and for songs that the cache has forgotten.
+- **`add(tracks)` and not `add(uris=...)`**: with `uris`, core looks them up itself and stands still meanwhile. Mopidy calls `tracks` deprecated, but 4.0.5 has no other way to add songs that were looked up already. Its warning is raised in Pykka's thread and does not trip pytest's filter.
+- **`StateHub.is_ending()`** in `hub.py`, constant `ENDING = 6_000` (ms): false without a current song, without a length, or when stopped; otherwise `length - self._playback.position_at(self._clock()) < ENDING`. No wait, only the cached state. Measured with 20 s tones: a song inserted straight after the current one was played with 4 s left and skipped with 3 s left. With this rule, songs added with 7 to 0.4 s left went in behind the chosen one, and "now" worked at each of these moments.
+- One request adds one URI, 500 songs at most (the lookup's own limit). Entries by others stay: `at_position` only inserts. Five "now" at once lost nothing. "Now" ends the current song; it is not resumed.
+
+**Waiting.** The lookup waits in `Source.ask`, in that source's own lane. The core call waits in the shared core lane, through `run_command`. Neither is on the IOLoop. `index`, `add` and `play` are one lane call, so no other command of this extension comes between them. As in every Mopidy client, `play` makes core wait for the song's backend: the first YouTube song took 12.5 s. Then other commands wait, but searches and the page do not.
+
+## 2. The stream: `api/search.ts`
+
+`askSources(path: "search" | "open", body, onAnswer): { stop, ended: Promise<"complete" | "replaced" | "invalid" | "lost"> }`. `ended` never rejects.
+
+- `fetch` with `POST` and JSON; read lines with one `TextDecoder` and `{ stream: true }`, keep the unfinished rest, and parse each line with a valibot `variant` on `type`. The fields are in `search_api.py` and `results.py`; `status` in `start` is `searching` or `not_supported`, in `source` it is `done`, `failed` or `timed_out`.
+- 400 is `invalid`. Any other error, an unreadable line, or an end without an `end` line is `lost`. Abort after 30 s without a chunk; the server's limit for a source is 20 s.
+
+## 3. The session: `core/search.ts`
+
+A zustand store of its own: `{ draft, levels, kind: "all" | "tracks" | "artists" | "albums", source: string | null, recent }`. A **level** is one list on the screen: `levels[0]` is the search, and each opened artist or album is one more.
+
+```ts
+type Level = {
+  id: number;            // Never reused, so late answers go nowhere.
+  subject: { kind: "search"; text } | { kind: "artist"; source; uri: string | null; name }
+         | { kind: "album"; source; uri; name; artists };
+  status: "searching" | "done" | "lost" | "invalid";   // lost: no answer at all
+  link: boolean;
+  sources: { id, name, status: "searching" | "done" | "failed" | "timed_out" | "stopped", tracks, artists, albums }[];
+  arrived: string[];     // Source ids in the order of their answers: the order of the blocks.
+  unfolded: string[];    // Whole lists and unfolded rows.
+};
+```
+
+- `const session = Math.random().toString(36).slice(2)`. Not `crypto.randomUUID`: it does not exist on a page served over plain HTTP, which is the normal case here.
+- `search(text)`: trims; nothing if empty. If `levels[0]` is a running search for the same text, drop only the levels above it. Otherwise stop every running request, make one new level, set `draft` and `source: null`, keep `kind`, and ask. The text goes into `recent` when the `start` line arrives, so a rejected one does not.
+- `openSubject(subject, depth)` keeps `levels.slice(0, depth)` and adds one. It does not stop the search below.
+- A `start` line leaves `not_supported` sources out. In a retry it is ignored.
+- `retry(level)`: `missing` are the sources whose status is not `done`. They become `searching`, and those without rows leave `arrived`, so that their blocks come last. For a search, one request with `sources: missing`; the server lets the first stream go on. Without any sources, or for an opened item, the whole request again.
+- When a request ends other than `complete`: sources still `searching` become `failed`; without any sources the level is `lost`. "Stop" makes them `stopped`.
+- `clearSearch()` (the cross in the field) stops everything and empties text, levels and filters.
+- `groupsOf(level, filters)` returns the lists to show: for each id in `arrived` tracks, artists, albums without the empty ones, 5, 3 and 3 rows under "All" unless unfolded. An opened item or a link is always shown whole and ignores the filters.
+- `noteOf(level)` returns the one line about the state with its action, in this order:
+
+| State | Text | Action |
+| --- | --- | --- |
+| `invalid` | There is nothing to search for in this text. | |
+| `lost` | No connection to Mopidy Coffee. | Try again |
+| searching | Searching YouTube and Spotify… ("Searching…" before `start`) | Stop |
+| some failed or too slow | YouTube did not answer. | Try again |
+| some stopped | Stopped before YouTube answered. | Try again |
+| results | 23 results; for an album or a link: 12 songs | |
+| nothing | Nothing was found. / Nothing was found at this link. / opened: Nothing is listed here. | |
+
+**Order.** One block per source, in the order of the answers. *Alternative:* one list per type over all sources, as drawn in the concepts. Then every later answer pushes artists and albums down, or gets inserted above what somebody is about to press.
+
+**`core/recent.ts`**: `readRecent()` and `writeRecent(texts)` with the key `mopidy-coffee.searches`; both survive storage that throws and a value that is not a list of texts.
+
+## 4. Open, closed and back: `core/search-page.ts`
+
+Each step into the popup is one entry in the browser's history **without a new address**, so the queue sheet's `#/queue` stays and no `hashchange` fires. The phone's back button then works by itself. *Alternative:* `#/search`, which would close the queue sheet below.
+
+```ts
+/** Going back takes a moment. A second Escape must not leave the page. */
+let leaving: number | undefined;
+
+export function searchDepth(): number { /* history.state.search if it is a number, else 0 */ }
+export const useSearchDepth = () => useSyncExternalStore(subscribe, searchDepth);   // listens to popstate
+
+function announce() { window.clearTimeout(leaving); leaving = undefined; /* call the listeners */ }
+
+function push(depth: number) {
+  window.history.pushState({ inApp: true, search: depth }, "");
+  announce();
+}
+export function openSearch() { if (!searchDepth() && !leaving) push(1); }
+export function openInSearch(subject: Subject) {
+  const depth = searchDepth();
+  if (!depth || leaving) return;
+  openSubject(subject, depth);
+  push(depth + 1);
+}
+function goBack(steps: number) {
+  if (leaving || steps < 1) return;
+  // If the browser does not go back, close anyway instead of getting stuck.
+  leaving = window.setTimeout(() => {
+    window.history.replaceState({ inApp: true }, "");
+    announce();
+  }, 500);
+  window.history.go(-steps);
+}
+export const closeSearch = () => goBack(searchDepth());
+export const backInSearch = () => goBack(Math.min(searchDepth(), 1));
+/** From an opened album, back to the results first: the history must not stay deeper than the levels. */
+export function submitSearch(text: string) { search(text); goBack(searchDepth() - 1); }
+```
+
+`popstate` calls `announce`. `inApp` is what `core/page.ts` looks for. The shown level is `levels[Math.min(depth, levels.length) - 1]`; without one the start page is shown. The `search` kind of `core/dialog.ts` goes, with its case in `Dialogs.tsx` and its test.
+
+## 5. Adding from the page: `core/add.ts`
+
+- `useAdd(uri, title, place)` returns `{ pending, added, disabled, onPress }`. The command name is `add <place> <uri>`; a press while it is pending does nothing. `added` shows a check mark for 2 s. `disabled` is "next" in random mode: Mopidy shuffles again after every change, so the promise could not be kept.
+- **One after another:** the presses form a chain. `runCommand(name, path, body, turn?: Promise<unknown>)` in `core/commands.ts` sets the command to pending and then awaits `turn` before it sends. So order is kept, and the 20 s of the browser count from the sending. `runCommand` never rejects, so the chain goes on after a failure.
+- `useAddedText()` for screen readers: "Playing X", "Playing next: X", "Added to the end: X".
+- `useInQueue(uri)`: whether the song is the current one or still to come, from `splitQueue`; in random mode or without a current entry any entry counts. Cache the set of URIs in a `WeakMap` by the `queue` array and the current `tlid`, or 100 rows search 1,000 entries each.
+
+## 6. The popup: `shared/SearchDialog.tsx`, `shared/SearchPopup.tsx`, `shared/search.css`
+
+Structure and behaviour are shared, the look is the template's: each `Search.tsx` is `<SearchPopup look={look} />` with `look: { icons, Cover, Badge?, words?, sourceColour? }`, and CSS under `.pour` or `.line`. *Alternative:* the whole popup in each template: twice the states and accessibility for two looks that differ in rows and surfaces. A later template with another composition can still build its own from `core/`. `Cover`, `artistsText` and `drawingIndex` take `Pick<Entry, ...>`, so that results fit.
+
+**`SearchDialog`** is a native `dialog` with `showModal()`, `aria-label="Search"`. Order matters here:
+
+1. On mount: `showModal()`, then the focus. With `(pointer: coarse)` and existing results the list gets it with `preventScroll`, otherwise the field, with its text selected.
+2. In a later layout effect with the level's id: `list.scrollTo({ top: remembered, behavior: "instant" })`. Before `showModal()` it does nothing. Do not assign `scrollTop`; ESLint rejects it. Remember the position in a module-level `Map` by level id, in `onScroll`.
+3. When the level changes and `document.activeElement` is `body`, focus the list: the pressed button is gone.
+4. `onCancel`: `preventDefault()` and `backInSearch()`. `onClose` while `searchDepth()` is not 0: `closeSearch()`, as some browsers close at the second Esc without asking. A click whose target is the dialog itself is beside it: `closeSearch()`. On unmount `close()`, which returns the focus.
+
+The list is a `div` with `tabIndex={-1}`, `role="region"`, `aria-label="Results"`. `<Messages />` lies at the bottom of the popup, because the plate of the page is inert behind it. Two `role="status"` texts for screen readers: the note, and what was added.
+
+**Parts, from the top**
+
+- Head: a form with `role="search"`; the field (`type="text"`, `inputMode` and `enterKeyHint` `"search"`, `maxLength` 2000, label "Song, artist, album or link"), "Clear search" when there is text, "Search", and "Close search" beside it. On submit the focus goes to the list, which also puts the phone's keyboard away.
+- Start page: the hint "Search all your music sources at once, or paste a link to a song, album or playlist.", or "Recent searches" with "Clear" and one button per text.
+- Filters, only for a search that is not a link: buttons with `aria-pressed`, All, Songs, Artists, Albums, and from two sources on All sources and one per source with a second line: Searching, 23 found, Nothing, Failed, Too slow, Stopped.
+- The note with its action, always 48 px high, so that a change of state moves nothing.
+- An opened item: "Back", the name and "Artist" or "Album by …", never shortened. An album, and a link with more than one song, has the three actions for all its songs: `uri` is the album's, or the text of the link.
+- Blocks with headings "Songs · YouTube". Write the heading as **one** string, ``{`${word} · ${name}`}``: as three text nodes axe leaves the contrast undecided.
+- A song: drawing, a button with title (2 lines) and by-line (artists, length, "In queue") that unfolds the row, and the actions, named "Play now: Title", "Play next: Title", "Add to end: Title". Unfolded, nothing is shortened, and album, source and address are added, and without a length "No length: a live stream, or an address that does not play." Use `MusicText` for every text of music.
+- An artist or album: one button for the whole row, with an arrow.
+- While something is searching, three grey rows below the results, `aria-hidden`.
+
+| | Pour | Line |
+| --- | --- | --- |
+| Opened with | the accent-coloured button "Find a song", from 1200 px "Find a song, artist or album" | "Search": in the bar on desktop, in the dock otherwise; only the icon in landscape |
+| Surface | paper, round field and buttons, no lines | head in the colour of the current line, square white field with a 3 px ink edge, a thin line under each row |
+| Close icon | chevron down | cross |
+| Row, phone | 68 px: drawing 48, text, "+" for the end. Unfolded: the three labelled buttons below | 92 px, no drawing: title, artist, badge and length on lines of their own, and always "Now", "Next", "End", 46 x 56 px each |
+| Row from 560 px | the same | 80 px, with the drawing |
+| Row on desktop | three round buttons without words | as from 560 px |
+| Source filter | 48 px | 52 px, with a 6 px lower edge in the source's colour (`lines[sourceOf(id + ":").line]`) |
+
+Icons follow each concept's line weight; the concepts have search, cross and play.
+
+**Sizes for both**
+
+- Phone: `width: 100%; height: 100dvh`; field 52 px, type filters 44 px in 4 columns, source filters in columns of at least 104 px, headings 36 px (Line 44), artist and album rows 68 px.
+- Desktop, `(min-width: 900px) and (min-height: 560px)`: `min(1080px, 100vw - 64px)` by `min(820px, 100dvh - 64px)`; type and source filters in one row; in each block songs left (3fr), artists and albums right (2fr). A block with one kind takes the whole width.
+- `display: flex` only for `[open]`, or the closed dialog shows. `overscroll-behavior: contain` on dialog and list, `overflow-anchor: none` on the list. Rows have `content-visibility: auto` with `contain-intrinsic-size`, and `visible` when unfolded.
+- `z-index: 10` on the dialog, although it is in the top layer: axe does not know that layer and otherwise takes the player's fixed parts for being above it.
+- Below 560 px "In queue" takes the place of the length. Below 360 px the action buttons have a 16 px icon, a 13 px font and a 3 px gap, or "Add to end" is wider than its button.
+
+| State | What both looks show |
+| --- | --- |
+| Nothing searched | hint or recent searches |
+| Searching | note, "Stop", grey rows; results so far can be used |
+| Empty, failed, stopped, offline | the note of section 3, with its action |
+| Adding | the icon pulses after 0.4 s, `aria-busy`; without motion only the latter |
+| Added | check mark for 2 s, then "In queue" stays |
+| Adding failed, busy, reconnecting | the message plate at the bottom of the popup; the search keeps working when the server can be reached |
+
+## 7. Failure modes
+
+| Case | Outcome |
+| --- | --- |
+| Source slow | Others show at once; "Too slow" after 20 s with "Try again". Adding a listed song does not wait for it; an unknown one gives up after 10 s, and nothing is added |
+| Source fails or is missing | "Failed" and "Try again" for it alone; adding: "That did not work. Try again." |
+| Source cannot search | Not listed |
+| Core busy | Searches go on; adding is pending, then the plate says that it was not done or may still happen |
+| Page leaves during a search | The request is aborted and the server drops queued work (`search-engine`). An addition is still carried out |
+| Push connection lost | Results stay; the plate says "Reconnecting…"; the marks "In queue" are the last known |
+| Several people | Each page has its own session. Additions run one after another in the core lane, and nothing is lost |
+| Empty or partial results | Notes of section 3; missing names and lengths as in the queue |
+| The browser does not go back | Closed after 500 ms anyway |
+
+## 8. What was tried, and what was not
+
+Tried on the dev Mopidy: all of section 1, except a lookup that fails or exceeds its limit; YouTube playlists of 12 to 20 songs (0.2 to 2.4 s) added as "next" while others pressed "next" and "now"; five quick presses while another client pressed play. In Chromium with both looks: history, focus and scroll positions, results arriving late, offline and broken streams, touch scrolling, and the odd music on all nine screens of `make layout`, without a finding at the end.
+
+Only partly: the unshortened names in the opened view, and the running search kept on a second submit (320 and 360 px only). Not tried: the block that moves to the end after a retry, an on-screen keyboard, iOS Safari, Firefox, Android's back gesture (it may arrive as `cancel`, which goes one step back too). The smoke run looks at a real phone if one is at hand.
+
+## 9. Working beside `add-queue`
+
+- This change owns `api/queue/add` in `add_api.py` and `core/add.ts`. `add-queue` owns every other path below `api/queue/`, in a file of its own such as `queue_api.py`.
+- It reads `player.queue`, `splitQueue` and `options.random`, and needs their shape to stay.
+- Adding has no undo here. An undo there must cope with entries that somebody has added since.
+- `Messages` is now also shown in the popup, without an `action`.
+- The `turn` of `runCommand` is there for both. Whoever merges second adapts `web.py` and `contract.tsx`.
+
+## 10. Test support
+
+- Python: `running_mopidy(libraries={"shop": Shop})` with a small library that has `search` and `lookup`, and `Gate` for a stuck one. For "last seconds": give the fake tracks a length, `mopidy.play()`, set `controls.position_ms`, then start the server and read one state from `server.events()`, so that the hub knows it.
+- `web/src/test/search.ts`: `fakeSources()` stubs `fetch` and keeps each request to `api/search` and `api/open` with `path`, `body`, `aborted`, `send(line)`, `end()` and `breakOff()`, on a `ReadableStream`; aborting makes the stream fail, as in a browser.
+- `test/contract.tsx`: before each test `clearSearch()`, `clearRecent()`; `localStorage` and the history state are reset there already. `test/setup.ts`: jsdom has no `Element.prototype.scrollTo`; let it set `scrollTop`. History works in jsdom, but goes back asynchronously: use `waitFor`. Its `dialog` does not return the focus, so focus is checked in `web/layout`.
+- The buttons that open the search have `data-opens="search"`. Line has two; CSS hides one.
+- `web/layout/search.ts`: `installSources(page)` replaces `fetch` for `api/search` and `api/open` in the page, like `installPlayer`, and `answer(page, line)` sends a line. Playwright's `route.fulfill` can only send the whole answer at once.
+
+## Later
+
+Left out on purpose; each gets the generic message or Mopidy's own behaviour:
+
+- Search: highlighting the matching letters; removing one recent search; the browser's forward button after a new search.
+- Adding: a queue that is full (Mopidy adds what fits, without telling anybody), or that ends in the seconds in which a song is added; "play next" while a slow song has not started yet or with single mode; asking before adding a playlist of hundreds of songs.
