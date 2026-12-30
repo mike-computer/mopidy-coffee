@@ -33,6 +33,16 @@ window.matchMedia = (media) =>
 // jsdom has no object URLs.
 let objects = 0;
 URL.createObjectURL = () => `blob:test/${String(++objects)}`;
+URL.revokeObjectURL = () => {};
+
+// jsdom watches nothing: no element comes into sight or changes its size.
+class Inert {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+window.IntersectionObserver = Inert as unknown as typeof IntersectionObserver;
+window.ResizeObserver = Inert;
 
 // jsdom has no layout to scroll, or to find anything at a point of.
 Element.prototype.scrollIntoView = function () {};
