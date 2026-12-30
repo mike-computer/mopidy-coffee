@@ -340,6 +340,7 @@ function SourceFilter({
 /** The head of an opened artist or album, and of a link to several songs. */
 function Opened({ look, level }: { look: Look; level: Level }) {
   const { subject } = level;
+  const tooltip = useTooltip();
   if (subject.kind === "search") {
     const songs = level.sources.reduce(
       (total, source) => total + source.tracks.length,
@@ -354,7 +355,12 @@ function Opened({ look, level }: { look: Look; level: Level }) {
   }
   return (
     <div className="search-opened">
-      <button type="button" className="search-back" onClick={backInSearch}>
+      <button
+        type="button"
+        className="search-back"
+        title={tooltip("close", "Back")}
+        onClick={backInSearch}
+      >
         <look.icons.back />
         Back
       </button>
@@ -410,12 +416,15 @@ function AddButton({
   uri,
   title,
   word,
+  keyed = false,
 }: {
   look: Look;
   place: Place;
   uri: string;
   title: string;
   word: string;
+  /** A button of a result, which a shortcut stands for. */
+  keyed?: boolean;
 }) {
   const { pending, added, disabled, onPress } = useAdd(uri, title, place);
   const tooltip = useTooltip();
@@ -426,7 +435,7 @@ function AddButton({
       className="search-add"
       data-place={place}
       aria-label={`${names[place]}: ${title}`}
-      title={tooltip(keysOf[place], names[place])}
+      title={keyed ? tooltip(keysOf[place], names[place]) : undefined}
       aria-busy={pending || undefined}
       // Not `disabled`: it keeps the focus when random mode is switched on.
       aria-disabled={disabled || undefined}
@@ -711,6 +720,7 @@ function SongRow({
             uri={row.uri}
             title={row.title}
             word={look.words?.[place] ?? names[place]}
+            keyed
           />
         ))}
       </div>

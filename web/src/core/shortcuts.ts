@@ -140,7 +140,12 @@ const fromPlace = ({ code, shiftKey }: KeyboardEvent) =>
 /** The key by the name that the list uses, such as `+` or `Shift+Enter`. */
 export function readKey(event: KeyboardEvent): string {
   let { key } = event;
-  if (/^(Process|Dead|Unidentified|[^ -~])$/.test(key)) key = fromPlace(event);
+  // A letter such as "ß" stands where a US keyboard has a sign, and is none.
+  const letter =
+    /^\p{Script=Latin}$/u.test(key) && !event.code.startsWith("Digit");
+  if (/^(Process|Dead|Unidentified|[^ -~])$/.test(key) && !letter) {
+    key = fromPlace(event);
+  }
   if (key === " ") key = "Space";
   if (key === "=") key = "+"; // The same key, without Shift.
   if (key === "Backspace") key = "Delete"; // "Delete" on a Mac's keyboard.

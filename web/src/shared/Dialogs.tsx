@@ -14,6 +14,7 @@ import {
   shortcuts,
   shortcutsOf,
   useSigns,
+  useTooltip,
 } from "../core/shortcuts";
 import type { Entry } from "../core/store";
 import { chooseTemplate, templates, useTemplates } from "../core/template";
@@ -91,6 +92,7 @@ function Modal({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const tooltip = useTooltip();
   // As when it opened: the dialog keeps its subject.
   const fallback = useRef(orphaned);
   useLayoutEffect(() => {
@@ -129,6 +131,7 @@ function Modal({
       <button
         type="button"
         className={`${button} mt-3 w-full`}
+        title={tooltip("close", "Close")}
         onClick={closeDialog}
       >
         Close

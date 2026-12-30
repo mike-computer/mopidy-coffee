@@ -42,6 +42,17 @@ test.each<[string, KeyboardEventInit, string]>([
   expect(readKey(press(init))).toBe(name);
 });
 
+test.each<[string, KeyboardEventInit]>([
+  ["German ß on the key of -", { key: "ß", code: "Minus" }],
+  ["Hungarian ü on the key of -", { key: "ü", code: "Minus" }],
+  ["Hungarian ó on the key of +", { key: "ó", code: "Equal" }],
+])("a letter is never a sign: %s", (_, init) => {
+  const key = readKey(press(init));
+
+  expect(key).toBe(init.key);
+  expect(find(key)).toBeUndefined();
+});
+
 test.each<[string, KeyboardEventInit, string]>([
   ["Cmd +", { key: "+", metaKey: true }, "Mod++"],
   ["Ctrl +", { key: "=", ctrlKey: true }, "Mod++"],

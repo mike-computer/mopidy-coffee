@@ -73,7 +73,8 @@ function pick(list: Element | null, by: 1 | -1, first: Find): void {
   const row =
     at === -1 ? (rows.find(first) ?? rows[0]) : (rows[at + by] ?? rows[at]);
   if (!row) return;
-  pressing = false;
+  // Also for the row that has the focus already, which gets no `focusin`.
+  pressing = pressed = false;
   row.focus({ preventScroll: true });
   row.scrollIntoView({ block: "nearest", behavior: "instant" });
 }

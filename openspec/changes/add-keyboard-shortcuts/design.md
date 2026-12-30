@@ -45,7 +45,11 @@ const fromPlace = ({ code, shiftKey }: KeyboardEvent) =>
 /** The key by the name that the list uses, such as `+` or `Shift+Enter`. */
 export function readKey(event: KeyboardEvent): string {
   let { key } = event;
-  if (/^(Process|Dead|Unidentified|[^ -~])$/.test(key)) key = fromPlace(event);
+  const letter =
+    /^\p{Script=Latin}$/u.test(key) && !event.code.startsWith("Digit");
+  if (/^(Process|Dead|Unidentified|[^ -~])$/.test(key) && !letter) {
+    key = fromPlace(event);
+  }
   if (key === " ") key = "Space";
   if (key === "=") key = "+"; // The same key, without Shift.
   if (key === "Backspace") key = "Delete"; // "Delete" on a Mac's keyboard.
@@ -58,6 +62,7 @@ export function readKey(event: KeyboardEvent): string {
 }
 ```
 
+- A Latin letter outside the digit row is not looked up by place: German `ß` would lower the volume, Hungarian `ü` lower and `ó` raise it, and no shortcut is a letter (found by the verification).
 - With VNI the digits are tone keys and may arrive as `Process`; the Vietnamese layout types "ă", "â", "ê", "ô" on them. Both end up as digits. `keyCode` 229 with a real `key` needs nothing. This was tried with made-up events, not with a real input method.
 - Modifiers are part of the name, so Cmd `+` (zoom), Ctrl+Option+arrow (VoiceOver) or Alt+Left (back) match nothing and stay with the browser.
 - `capsOf(key)` gives the words on the keys: Left, Right, Up, Down, Esc; `Mod` is "Cmd" and `Alt` is "Option" when `navigator.userAgent` matches `/Mac|iPhone|iPad/`, else "Ctrl" and "Alt". The key `+` itself must not be split at `+`.
@@ -110,7 +115,7 @@ function isOwn(event: KeyboardEvent, key: string): boolean {
   | --- | --- |
   | `pointerdown`, with `capture` | `pressing = true` |
   | `keydown` of Tab, with `capture`, also with Shift or Option | `pressing = false`, and `clicked` becomes an empty `WeakSet` |
-  | `pick()`, just before its `focus()` | `pressing = false` |
+  | `pick()`, just before its `focus()` | `pressing = false` and `pressed = false`, as the row may have the focus already and get no `focusin` |
   | `focusin` | while `pressing`, add the target to `clicked` unless it is a `[data-pick]` row; `pressed = pressing \|\| clicked.has(target)` |
 
   **No other key may clear `pressing`.** A dialog that closes gives the focus back to the clicked button, and so does a return to the window. Had `/`, Esc or Cmd cleared it, the next Space would press the button. Rows that other code focuses afterwards (after Delete, or back from an album) stay chosen, because `pick()` came before.
@@ -128,7 +133,7 @@ function isOwn(event: KeyboardEvent, key: string): boolean {
 
 **The row itself gets the focus.** Queue rows (`li` in both `QueueRow.tsx`), songs, artists, albums and recent searches (`li` in `SearchPopup.tsx`) get `data-pick` and `tabIndex={-1}`. The focus works in Safari without Tab, a screen reader reads the row, and React keeps it when the row moves. *Alternative:* focus a button in the row; then Enter would press that button instead of playing the song.
 
-- `pick(list, by, first)`: the row that contains the focus decides where Down and Up go; at the ends they stay. Without one, start in the queue at `aria-current="true"`, and in the results at the first row whose top is not above the top of `.search-list`; else at the first row. Then `pressing = false`, `focus({ preventScroll: true })` and `scrollIntoView({ block: "nearest", behavior: "instant" })`.
+- `pick(list, by, first)`: the row that contains the focus decides where Down and Up go; at the ends they stay. Without one, start in the queue at `aria-current="true"`, and in the results at the first row whose top is not above the top of `.search-list`; else at the first row. Then `pressing = false`, `pressed = false`, `focus({ preventScroll: true })` and `scrollIntoView({ block: "nearest", behavior: "instant" })`.
 - **Into the queue.** Down and Up work on the page wherever the focus is, except on a slider that was reached with Tab. This replaces the browser's scrolling by arrow keys; Page Up, Page Down, Home, End and the wheel still scroll. In a small window Pour hides its queue: find it by `[data-queue-heading]`, and do nothing while its computed `visibility` is `hidden`. There it is opened by its link, which has no key. In Line's rows of a large screen, Down goes to the next song, which stands to the right.
 - **`picked()`**: the focused element, if it has `data-pick` and `pressed` is false. On macOS, Safari does not focus a clicked button but the nearest element around it that can be focused, which is now the row. Without this check, Delete after a click would remove a song that is not marked.
 - **Results** press the row's own button with `.click()`: `[data-place="end"]`, `next` or `now`, and `data-enter` on the button of artists, albums and recent searches. So the button shows pending and done as always. Pour hides two of the three in small windows; when `getClientRects()` is empty, say the button's `aria-label`. Filters get `data-kind`: press the one of that number and focus `.search-list`, because the row may be gone.
@@ -151,7 +156,7 @@ While a text is said, the "Undo" button gets the class `sr-only` instead of its 
 
 **Ways to open it:** `?`, and a button "Keyboard shortcuts" at the end of the dialog "Choose a look", on every device. *Alternative:* a button of its own on the player: one more icon beside the search, for something that is needed once.
 
-**Tooltips** are the native `title`, as on the mode buttons. `useTooltip()` returns `tooltip(id, text, nth?)`: "Pause (Space)", or undefined when `(any-hover: hover) and (any-pointer: fine)` does not match (read with `window.matchMedia` while rendering) or a sign is turned off. On: play, both sliders, search, close queue, close search, the four types, the three buttons of a result, and "Play", "Remove" and "Move" of an entry. *Alternative:* own tooltips: more code and one more thing that can cover a control.
+**Tooltips** are the native `title`, as on the mode buttons. `useTooltip()` returns `tooltip(id, text, nth?)`: "Pause (Space)", or undefined when `(any-hover: hover) and (any-pointer: fine)` does not match (read with `window.matchMedia` while rendering) or a sign is turned off. On: play, both sliders, search, close queue, close search, "Back" in the search and "Close" of the dialogs (both do what Esc does), the four types, the three buttons of a result (not those that add all of an album or link, where the keys do nothing), and "Play", "Remove" and "Move" of an entry. *Alternative:* own tooltips: more code and one more thing that can cover a control.
 
 | State | What both looks show |
 | --- | --- |
@@ -189,5 +194,4 @@ No new wait on Mopidy: keys send the commands of the buttons, whose waits are in
 - A row that was clicked with the mouse shows the ring at the next key press, but ignores Enter and Delete until Down or Up.
 - `-` while muted turns the sound on.
 - Said texts are dimmed and not announced while a small dialog is open.
-- Down on the last or only row, after that same row was clicked, leaves Enter and Delete ignored.
 - On some European keyboards a dead accent key stands in the place of `=` or `-`, and changes the volume.

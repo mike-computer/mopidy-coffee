@@ -264,6 +264,10 @@ describeTemplates("keyboard shortcuts", (show) => {
       "playback/pause",
       "playback/seek",
     ]);
+    // The song plays on while the test runs.
+    const to = bodyOf("playback/seek")!["positionMs"] as number;
+    expect(Math.floor(to / 1000)).toBe(55);
+    expect(bodyOf("mixer/volume")).toEqual({ volume: 45 });
     expect(dialog()).toBeTruthy();
     expect(within(dialog()).getByText("Title of local:1")).toBeTruthy();
   });
@@ -316,14 +320,63 @@ describeTemplates("keyboard shortcuts", (show) => {
   test("A held key goes on for volume and seeking only", async () => {
     await ready({ state: "playing" });
 
+    // Far enough apart that the pace lets a repeating key pass.
+    const at = vi.spyOn(Event.prototype, "timeStamp", "get");
+    at.mockReturnValue(1_000);
     press({ key: " " });
     // Answered, so that another command could be sent.
     await answer(0, 204);
+    at.mockReturnValue(1_200);
     const repeated = press({ key: " ", repeat: true });
 
     // Prevented all the same, or the page would scroll.
     expect(repeated).toBe(false);
     expect(paths()).toEqual(["playback/pause"]);
+  });
+
+  test.each<[string, Partial<State["playback"]>, Partial<State>, string[]]>([
+    [
+      "an empty queue",
+      { current: null, state: "stopped" },
+      { queue: [] },
+      [" ", "ArrowLeft", "ArrowRight"],
+    ],
+    ["no mixer", {}, { mixer: { volume: null, mute: null } }, ["+", "-"]],
+  ])(
+    "Keys that can do nothing send nothing and say nothing: %s",
+    async (_, playback, values, keys) => {
+      await ready(playback, values);
+
+      keys.forEach((key) => press(key));
+      await act(settled);
+
+      expect(paths()).toEqual([]);
+      expect(messages().replaceAll("|", "")).toBe("");
+    },
+  );
+
+  test("Esc with nothing open is left to the browser", async () => {
+    await ready();
+
+    expect(press("Escape")).toBe(true);
+  });
+
+  test("Esc beside the search does not close the queue below it", async () => {
+    await ready();
+    window.location.hash = "#/queue";
+    await act(settled);
+    openSearchByClick();
+    act(() => {
+      (document.activeElement as HTMLElement).blur();
+    });
+    expect(document.activeElement).toBe(document.body);
+
+    const passed = press("Escape");
+    await act(settled);
+
+    // The browser then closes the modal dialog, and only that.
+    expect(passed).toBe(true);
+    expect(window.location.hash).toBe("#/queue");
   });
 
   test("the slash opens the search and stays out of the field", async () => {
@@ -492,6 +545,20 @@ describeTemplates("keyboard shortcuts", (show) => {
     press("Delete");
 
     expect(sent()).toEqual([["queue/remove", { tlid: 3 }]]);
+  });
+
+  test("Down after a click on the last row chooses it", async () => {
+    await ready({}, { queue: [song(1), song(2)] });
+    const row = rowOf(2);
+    fireEvent.pointerDown(row);
+    act(() => {
+      row.focus();
+    });
+
+    press("ArrowDown");
+    press("Delete");
+
+    expect(sent()).toEqual([["queue/remove", { tlid: 2 }]]);
   });
 
   test("A song is added without the mouse", async () => {
@@ -783,6 +850,24 @@ describeTemplates("keyboard shortcuts", (show) => {
     );
     expect(titleOf(inPopup("Play now: Title of local:1"))).toBe(
       "Play now (Ctrl+Enter)",
+    );
+
+    // The keys do nothing for a whole album.
+    fireEvent.click(within(dialog()).getByRole("button", { name: /^Origin/ }));
+    await act(async () => {
+      server.requests.at(-1)!.send(start(["local"]));
+      server.requests.at(-1)!.send(found);
+      server.requests.at(-1)!.send(complete);
+      await settled();
+    });
+    for (const place of ["Play now", "Play next", "Add to end"]) {
+      expect(titleOf(inPopup(`${place}: Origin`))).toBeNull();
+    }
+    expect(titleOf(inPopup("Back"))).toBe("Back (Esc)");
+
+    press("?");
+    expect(titleOf(within(help()).getByRole("button", { name: "Close" }))).toBe(
+      "Close (Esc)",
     );
   });
 

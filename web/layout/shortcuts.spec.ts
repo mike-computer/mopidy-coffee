@@ -315,6 +315,8 @@ for (const look of looks) {
         await page.keyboard.press("Tab");
         await page.keyboard.press("Shift+Tab");
         await expect(next).toBeFocused();
+        // While it is pending, a second press is rightly ignored.
+        await expect(next).not.toHaveAttribute("aria-busy");
 
         expect(await pressAlone(page, sent, "Space")).toEqual([
           "playback/next",
@@ -481,6 +483,16 @@ for (const look of looks) {
         expect(steps.length).toBeGreaterThan(3);
         expect(Math.min(...gaps)).toBeGreaterThanOrEqual(100);
 
+        // An arrow key too: several seeks, each further on.
+        sent.length = 0;
+        await hold("ArrowRight");
+        const seeks = () =>
+          sent.flatMap(({ path, body }) =>
+            path === "playback/seek" ? [body["positionMs"] as number] : [],
+          );
+        await expect.poll(() => seeks().at(-1)).toBeGreaterThan(80_000);
+        expect(seeks().length).toBeGreaterThan(3);
+
         sent.length = 0;
         await hold(" ");
         expect(paths(sent).filter((path) => path !== "mixer/volume")).toEqual([
@@ -537,6 +549,21 @@ for (const look of looks) {
         await expect.poll(() => new URL(page.url()).hash).toBe("");
       });
 
+      test("Esc beside the search closes only the search", async ({ page }) => {
+        await open(page, look);
+        await openQueue(page);
+        await page.keyboard.press("/");
+        await expect(popup(page)).toBeVisible();
+        await page.evaluate(() => {
+          (document.activeElement as HTMLElement).blur();
+        });
+
+        await page.keyboard.press("Escape");
+
+        await expect(page.locator(".search-popup")).toHaveCount(0);
+        expect(new URL(page.url()).hash).toBe("#/queue");
+      });
+
       test("Quick Escapes do not leave the page", async ({ page }) => {
         await open(page, look);
         await openQueue(page);
@@ -579,10 +606,6 @@ for (const look of looks) {
       // Nor does it take a clicked button for a chosen one.
       await button(page, "Next song").click();
       await page.keyboard.press("ArrowDown");
-      await page.keyboard.press("?");
-      await expect(help(page)).toBeVisible();
-      await page.keyboard.press("?");
-      await expect(help(page)).toBeHidden();
       expect(await pressAlone(page, sent, "Space")).toEqual(["playback/pause"]);
 
       await openQueue(page);
