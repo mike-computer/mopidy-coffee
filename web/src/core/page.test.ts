@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { snapshot } from "../test/messages";
 import { closePage, usePage, useShowCurrent } from "./page";
@@ -86,4 +86,29 @@ test("the queue shows the current song again after the state was lost", () => {
   send();
 
   expect(shown).toBe(2);
+});
+
+test("two calls to close the page in a row go back once", async () => {
+  const { result } = renderHook(() => usePage());
+  await follow(result, "queue");
+  const back = vi.spyOn(window.history, "back");
+
+  act(() => {
+    closePage();
+    closePage();
+  });
+
+  expect(back).toHaveBeenCalledTimes(1);
+  await waitFor(() => {
+    expect(result.current).toBe("");
+  });
+
+  // Once it has arrived, a page can be closed again.
+  await follow(result, "queue");
+  act(closePage);
+  expect(back).toHaveBeenCalledTimes(2);
+  await waitFor(() => {
+    expect(result.current).toBe("");
+  });
+  back.mockRestore();
 });

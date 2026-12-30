@@ -1,3 +1,6 @@
+import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
+
 import { dismissCommand } from "./commands";
 import { type CommandState, store, useAppState } from "./store";
 
@@ -23,3 +26,26 @@ export function useNotice(): string | null {
 export function dismissNotice(): void {
   Object.keys(store.getState().commands).forEach(dismissCommand);
 }
+
+/** How long the page says what a key did. */
+const SAID = 1_500;
+
+const saidStore = createStore<{ text: string | null }>(() => ({ text: null }));
+let timer: number | undefined;
+
+/** Say what a key did, as its control may be out of sight. */
+export function say(text: string): void {
+  window.clearTimeout(timer);
+  saidStore.setState({ text });
+  timer = window.setTimeout(() => {
+    saidStore.setState({ text: null });
+  }, SAID);
+}
+
+/** For tests, so that no text of one of them is shown in the next. */
+export function forgetSaid(): void {
+  window.clearTimeout(timer);
+  saidStore.setState({ text: null });
+}
+
+export const useSaid = () => useStore(saidStore, ({ text }) => text);

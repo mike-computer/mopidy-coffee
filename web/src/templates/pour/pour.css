@@ -743,6 +743,14 @@
     }
   }
 
+  /* Picked with the keys. Inside the row: all outside of it is cut off. */
+  .pour-row:focus-visible {
+    outline-offset: -3px;
+  }
+  .pour .pour-row[data-state="current"]:focus-visible {
+    outline-color: var(--pour-accent);
+  }
+
   .pour-row-in {
     display: flex;
     align-items: center;

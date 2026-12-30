@@ -180,6 +180,11 @@
     }
   }
 
+  /* Picked with the keys. Inside the row: all outside of it is cut off. */
+  .search-popup [data-pick]:focus-visible {
+    outline-offset: -3px;
+  }
+
   .search-empty {
     padding: 16px 20px;
     font-size: 17px;

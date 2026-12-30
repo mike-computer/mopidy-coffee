@@ -45,6 +45,8 @@ export const QueueRow = memo(
     return (
       <li
         data-tlid={entry.tlid}
+        data-pick
+        tabIndex={-1}
         data-state={state}
         aria-current={state === "current" ? "true" : undefined}
         className="pour-row"

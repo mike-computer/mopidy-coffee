@@ -2,6 +2,7 @@
 import type { RefObject } from "react";
 
 import { closePage } from "../../core/page";
+import { useTooltip } from "../../core/shortcuts";
 import { CloseIcon } from "./icons";
 import { Modes } from "./Modes";
 import { QueueList } from "./QueueList";
@@ -12,6 +13,7 @@ export function Queue({
 }: {
   heading: RefObject<HTMLHeadingElement | null>;
 }) {
+  const tooltip = useTooltip();
   return (
     <section className="pour-queue" aria-labelledby="pour-queue-heading">
       <div className="pour-edge" aria-hidden="true" />
@@ -30,6 +32,7 @@ export function Queue({
           type="button"
           className="pour-close"
           aria-label="Close queue"
+          title={tooltip("close", "Close queue")}
           onClick={closePage}
         >
           <CloseIcon />

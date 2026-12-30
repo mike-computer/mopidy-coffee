@@ -40,6 +40,7 @@ import {
   useSearchDepth,
 } from "../core/search-page";
 import { formatTime } from "../core/position";
+import { type ShortcutId, useTooltip } from "../core/shortcuts";
 import { type Entry, useAppState } from "../core/store";
 import { Messages } from "./Messages";
 import { artistsText } from "./music";
@@ -152,6 +153,7 @@ function Head({
   list: RefObject<HTMLDivElement | null>;
 }) {
   const draft = useSearch(({ draft }) => draft);
+  const tooltip = useTooltip();
   return (
     <form
       role="search"
@@ -199,6 +201,7 @@ function Head({
         type="button"
         className="search-tap search-close"
         aria-label="Close search"
+        title={tooltip("close", "Close search")}
         onClick={closeSearch}
       >
         <icons.close />
@@ -225,6 +228,7 @@ function Filters({
 }) {
   const kind = useSearch(({ kind }) => kind);
   const wanted = useSearch(({ source }) => source);
+  const tooltip = useTooltip();
   // Another list is read from its start.
   const toTheTop = () => {
     list.current?.scrollTo({ top: 0, behavior: "instant" });
@@ -237,11 +241,13 @@ function Filters({
     // At a low height the two groups are one row that scrolls sideways.
     <div className="search-filters" data-scrolls-sideways>
       <div role="group" aria-label="Show" className="search-kinds">
-        {kinds.map(([id, name]) => (
+        {kinds.map(([id, name], nth) => (
           <button
             key={id}
             type="button"
             className="search-filter"
+            data-kind={id}
+            title={tooltip("filter", name, nth)}
             aria-pressed={kind === id}
             onClick={() => {
               if (id !== kind) toTheTop();
@@ -334,6 +340,7 @@ function SourceFilter({
 /** The head of an opened artist or album, and of a link to several songs. */
 function Opened({ look, level }: { look: Look; level: Level }) {
   const { subject } = level;
+  const tooltip = useTooltip();
   if (subject.kind === "search") {
     const songs = level.sources.reduce(
       (total, source) => total + source.tracks.length,
@@ -348,7 +355,12 @@ function Opened({ look, level }: { look: Look; level: Level }) {
   }
   return (
     <div className="search-opened">
-      <button type="button" className="search-back" onClick={backInSearch}>
+      <button
+        type="button"
+        className="search-back"
+        title={tooltip("close", "Back")}
+        onClick={backInSearch}
+      >
         <look.icons.back />
         Back
       </button>
@@ -382,6 +394,12 @@ const names: Record<Place, string> = {
   end: "Add to end",
 };
 
+const keysOf: Record<Place, ShortcutId> = {
+  now: "addNow",
+  next: "addNext",
+  end: "addEnd",
+};
+
 function AddAll(props: { look: Look; uri: string; title: string }) {
   return (
     <div className="search-acts">
@@ -398,14 +416,18 @@ function AddButton({
   uri,
   title,
   word,
+  keyed = false,
 }: {
   look: Look;
   place: Place;
   uri: string;
   title: string;
   word: string;
+  /** A button of a result, which a shortcut stands for. */
+  keyed?: boolean;
 }) {
   const { pending, added, disabled, onPress } = useAdd(uri, title, place);
+  const tooltip = useTooltip();
   const Icon = added ? icons.done : icons[place];
   return (
     <button
@@ -413,6 +435,7 @@ function AddButton({
       className="search-add"
       data-place={place}
       aria-label={`${names[place]}: ${title}`}
+      title={keyed ? tooltip(keysOf[place], names[place]) : undefined}
       aria-busy={pending || undefined}
       // Not `disabled`: it keeps the focus when random mode is switched on.
       aria-disabled={disabled || undefined}
@@ -472,9 +495,10 @@ function StartPage({ list }: { list: RefObject<HTMLDivElement | null> }) {
       </div>
       <ul role="list">
         {recent.map((text) => (
-          <li key={text}>
+          <li key={text} data-pick tabIndex={-1}>
             <button
               type="button"
+              data-enter
               onClick={() => {
                 submit(text, list);
               }}
@@ -654,7 +678,12 @@ function SongRow({
   const { Cover, Badge } = look;
   const artists = artistsText(row);
   return (
-    <li className="search-song" data-open={unfolded || undefined}>
+    <li
+      className="search-song"
+      data-pick
+      tabIndex={-1}
+      data-open={unfolded || undefined}
+    >
       <Cover entry={row} size="row" />
       <button
         type="button"
@@ -691,6 +720,7 @@ function SongRow({
             uri={row.uri}
             title={row.title}
             word={look.words?.[place] ?? names[place]}
+            keyed
           />
         ))}
       </div>
@@ -737,9 +767,10 @@ function ArtistItem({
   source: string;
 }) {
   return (
-    <li className="search-item">
+    <li className="search-item" data-pick tabIndex={-1}>
       <button
         type="button"
+        data-enter
         onClick={() => {
           openInSearch({
             kind: "artist",
@@ -774,9 +805,10 @@ function AlbumItem({
 }) {
   const { uri, name, artists } = row;
   return (
-    <li className="search-item">
+    <li className="search-item" data-pick tabIndex={-1}>
       <button
         type="button"
+        data-enter
         onClick={() => {
           openInSearch({ kind: "album", source, uri, name, artists });
         }}

@@ -10,6 +10,9 @@ import { createWish } from "./wishes";
 /** The server's position may differ so much from a wished one that it shows. */
 const NEAR = 1_500;
 
+/** So near the end of a song no key seeks. */
+const END = 1_000;
+
 export type ButtonState = {
   label: string;
   pending: boolean;
@@ -50,11 +53,13 @@ const hasSong = ({ player }: AppState) => Boolean(player?.playback.current);
 const isMuted = ({ player, wishes }: AppState) =>
   !wishes.volume && player?.mixer.mute === true;
 
-export function playOrPause(): void {
+/** Whether it has sent something. */
+export function playOrPause(): boolean {
   const app = store.getState();
-  if (isPending("play") || !canPlay(app)) return;
+  if (isPending("play") || !canPlay(app)) return false;
   const playing = app.player?.playback.state === "playing";
   void runCommand("play", playing ? "playback/pause" : "playback/play");
+  return true;
 }
 
 /** Leave the current entry, which the request names. */
@@ -86,6 +91,16 @@ export function setVolume(
   volumeWish.set({ value, held }, { send });
 }
 
+/** One step from what the slider shows. Null when it cannot be set. */
+export function changeVolume(by: number): number | null {
+  const { player, wishes } = store.getState();
+  const from = wishes.volume?.value ?? player?.mixer.volume ?? null;
+  if (from === null) return null;
+  const to = Math.min(Math.max(from + by, 0), 100);
+  setVolume(to, { held: false, send: true });
+  return to;
+}
+
 export function dropVolume(): void {
   volumeWish.drop();
 }
@@ -103,6 +118,27 @@ export function setPosition(
     return;
   }
   positionWish.set({ value: ms, held, tlid }, { send });
+}
+
+/** One step from what the slider shows. Null when it cannot be done. */
+export function seekBy(by: number): number | null {
+  const { player, wishes } = store.getState();
+  const current = player?.playback.current;
+  if (!player || !current?.lengthMs || player.playback.state === "stopped") {
+    return null;
+  }
+  const { playback, playbackReceivedAt } = player;
+  const from =
+    wishes.position?.tlid === current.tlid
+      ? wishes.position.value
+      : positionAt(playback, playbackReceivedAt, performance.now());
+  // At its very end, the song would be skipped.
+  const last = Math.max(current.lengthMs - END, 0);
+  if (by > 0 && from >= last) return null;
+  // The server takes whole milliseconds only.
+  const to = Math.round(Math.min(Math.max(from + by, 0), last));
+  setPosition(to, { held: false, send: true });
+  return to;
 }
 
 export function dropPosition(): void {
