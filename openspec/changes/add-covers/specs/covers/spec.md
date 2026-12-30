@@ -31,7 +31,7 @@
 - **THEN** the answer is 400 with the code `invalid_request`
 
 ### Requirement: Only covers of known music are found
-The server SHALL look up covers only for addresses that are in the queue, are playing, or were sent to a page as a search result, and answer all others with null. The page SHALL never send or receive the address of an image.
+The server SHALL look up covers only for addresses that are in the queue, are playing, or were sent to a page as a search result, and answer all others with null. The page SHALL never have to know or name the address of an image.
 
 #### Scenario: Covers of search results are found
 - **GIVEN** a search has found a song, an album and an artist that are not in the queue

@@ -261,6 +261,7 @@ void main() {
 - An image server: `ThreadingHTTPServer` on 127.0.0.1 that counts requests and has one path for each case of section 2. Patch `covers.LOAD_LIMIT` and `covers.FIND_LIMIT` only where a test waits for them.
 - jsdom has no `IntersectionObserver` and `ResizeObserver`: inert ones go into `web/src/test/setup.ts`. In `covers.test.ts` a fake observer reports what is in sight, and `core/image` is mocked.
 - `web/layout/covers.ts` answers `**/api/covers` and `**/api/cover/*` with PNG files of one colour and any size, made with `node:zlib` (`deflateSync`, `crc32`).
+- Headless Chromium has no WebGL by itself. Debian's gets it from `--use-angle=gl-egl --ignore-gpu-blocklist`. Playwright's own, which CI uses, should need `--use-angle=swiftshader --enable-unsafe-swiftshader`; this was not tried. Choose by `process.env.CI`, as `chromium.ts` does, and let the tests fail without WebGL rather than skip.
 
 ## Later
 
