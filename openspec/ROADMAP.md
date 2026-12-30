@@ -14,7 +14,7 @@ Status values: `todo`, `spec`, `approved`, `impl`, `review`, `merged`, `on hold`
 | `add-quality-standards` | Written standards in `.claude/rules/`, lint and test tools that enforce them at medium strictness, and automatic recording of mistakes | merged |
 | `add-app-foundation` | Configurable web path (`coffee/path`, default `/`) that leaves other web clients reachable. Worker-thread bridge to Mopidy, server push of state with reconnect, and the shared frontend core: state, actions and hooks with no visual design | merged |
 | `add-templates` | Template registry, lazy loading, switcher, choice remembered per device, default from `mopidy.conf` (`pour`). Shells for the first two templates, **Pour** and **Line**, with a drawing in place of covers. Contract test suite and layout checks that every template must pass, including the "Odd music" set below | merged |
-| `add-covers` | Covers served through the extension so the browser can read their pixels, contrast-checked palettes derived from them, Pour's moving ink, and tracks whose cover is missing or broken. After `add-templates`; can run beside Wave 2 | todo |
+| `add-covers` | Covers served through the extension so the browser can read their pixels, contrast-checked palettes derived from them, Pour's moving ink, and tracks whose cover is missing or broken. After `add-templates`; can run beside Wave 2 | spec |
 
 ### Odd music
 
