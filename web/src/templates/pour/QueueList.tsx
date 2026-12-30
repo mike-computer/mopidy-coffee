@@ -2,8 +2,9 @@
 import { useRef } from "react";
 
 import { useShowCurrent } from "../../core/page";
-import { groupQueue } from "../../core/queue";
+import { groupQueue, useQueue } from "../../core/queue";
 import { useAppState } from "../../core/store";
+import { useWaits } from "../../core/waits";
 import { QueueRow } from "./QueueRow";
 
 /** Put the current entry at the top, below the heading that names it. */
@@ -18,9 +19,10 @@ function showCurrent(list: HTMLElement): void {
 }
 
 export function QueueList() {
-  const queue = useAppState(({ player }) => player?.queue);
+  const queue = useQueue();
   const current = useAppState(({ player }) => player?.playback.current) ?? null;
   const random = useAppState(({ player }) => player?.options.random) ?? false;
+  const waits = useWaits(queue);
   const list = useRef<HTMLDivElement>(null);
   useShowCurrent(() => {
     showCurrent(list.current!);
@@ -37,7 +39,12 @@ export function QueueList() {
               <h3 className="pour-group">{title}</h3>
             </li>,
             ...rows.map(({ entry, state }) => (
-              <QueueRow key={entry.tlid} entry={entry} state={state} />
+              <QueueRow
+                key={entry.tlid}
+                entry={entry}
+                state={state}
+                wait={waits.get(entry.tlid)}
+              />
             )),
           ])}
         </ol>

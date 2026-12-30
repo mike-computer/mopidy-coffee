@@ -15,7 +15,7 @@ type FakeRequest = {
 type FakeCommand = {
   path: string;
   body: Record<string, unknown>;
-  answer: (status: number) => void;
+  answer: (status: number, json?: unknown) => void;
 };
 
 /** Replace `fetch` for the length of a test; `vi.unstubAllGlobals` undoes it. */
@@ -27,8 +27,12 @@ export function fakeSources() {
     const body = JSON.parse(init.body as string) as Record<string, unknown>;
     if (path !== "search" && path !== "open") {
       return new Promise<Response>((resolve) => {
-        const answer = (status: number) => {
-          resolve(new Response(null, { status }));
+        const answer = (status: number, json?: unknown) => {
+          resolve(
+            json === undefined
+              ? new Response(null, { status })
+              : Response.json(json, { status }),
+          );
         };
         commands.push({ path, body, answer });
       });

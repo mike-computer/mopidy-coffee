@@ -427,3 +427,46 @@ def test_an_addition_that_never_reached_a_busy_core_did_not_happen(
     mopidy.unblock_core()
     added(server, "shop:song:7")
     assert queued(mopidy) == ["fake:a1", "fake:a2", "fake:a3", "fake:shop"]
+
+
+def test_play_next_right_after_play_now_comes_after_the_new_song(
+    shopping: tuple[FakeMopidy, Server, Any],
+) -> None:
+    mopidy, server, _ = shopping
+    play_two(mopidy)
+
+    with mopidy.loading_slowly():
+        added(server, "fake:8", "now")
+        added(server, "fake:9", "next")
+
+    assert queued(mopidy) == ["fake:1", "fake:8", "fake:9", "fake:2"]
+    assert playing(mopidy) == ("playing", "fake:8")
+
+
+def test_clear_right_after_play_now_keeps_the_new_song(
+    shopping: tuple[FakeMopidy, Server, Any],
+) -> None:
+    mopidy, server, _ = shopping
+    play_two(mopidy)
+
+    with mopidy.loading_slowly():
+        added(server, "fake:9", "now")
+        assert server.post("/api/queue/clear", {}).status == 200
+
+    assert queued(mopidy) == ["fake:9"]
+    assert playing(mopidy) == ("playing", "fake:9")
+
+
+@pytest.mark.parametrize("change", ["move", "shuffle"])
+def test_play_next_after_a_change_of_the_queue_comes_after_the_current_song(
+    shopping: tuple[FakeMopidy, Server, Any], change: str
+) -> None:
+    mopidy, server, _ = shopping
+    ids = mopidy.add("fake:1", "fake:2", "fake:3")
+    mopidy.play()
+    body = {"tlid": ids[2], "after": ids[0]} if change == "move" else {}
+    assert server.post(f"/api/queue/{change}", body).status in (200, 204)
+
+    added(server, "fake:9", "next")
+
+    assert queued(mopidy)[:2] == ["fake:1", "fake:9"]

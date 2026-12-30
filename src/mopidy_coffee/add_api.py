@@ -6,15 +6,15 @@ it never waits for a lookup.
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from http import HTTPStatus
 from typing import Any, Literal
 
 from mopidy.core import CoreProxy
-from mopidy.models import Track
+from mopidy.models import TlTrack, Track
 
 from .api import ApiError, CommandHandler, invalid, not_done
-from .bridge import MopidyFuture, then
+from .bridge import MopidyFuture, switched, then
 from .hub import StateHub
 from .links import to_uri
 from .results import Answer, make_rows
@@ -37,7 +37,8 @@ def add(
     if place == "end":
         return tracklist.add(tracks)
 
-    def insert(current: int | None) -> MopidyFuture[Any]:
+    def insert(seen: Iterable[Any]) -> MopidyFuture[Any]:
+        current, playing = seen  # The current song's index, and its ID.
         # Without a current song, the first of the queue is the next one.
         position = 0 if current is None else current + 1
         if place == "next" and current is not None and ending:
@@ -45,10 +46,15 @@ def add(
         added = tracklist.add(tracks, at_position=position)
         if place == "next":
             return added
-        return then(added, lambda new: core.playback.play(tlid=new[0].tlid))
 
-    # Without arguments: the index of the current song.
-    return then(tracklist.index(), insert)
+        def start(new: list[TlTrack]) -> MopidyFuture[None]:
+            # Or the next command would still act on the song that was left.
+            return switched(core, core.playback.play(tlid=new[0].tlid), playing)
+
+        return then(added, start)
+
+    # Without arguments, `index` is that of the current song.
+    return then(tracklist.index().join(core.playback.get_current_tlid()), insert)
 
 
 async def find_tracks(source: Source, uri: str) -> Sequence[Track]:

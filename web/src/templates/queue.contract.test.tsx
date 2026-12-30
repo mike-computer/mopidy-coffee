@@ -38,6 +38,10 @@ const rows = (container: Element) => [
   ...container.querySelectorAll<HTMLElement>("[data-tlid]"),
 ];
 
+/** The button of an entry that opens the song's details. */
+const details = (row: Element) =>
+  row.querySelector<HTMLElement>("[data-details]")!;
+
 /** The heading that the entry stands below. */
 function groupOf(row: Element): string {
   let node: Element | null = row;
@@ -197,7 +201,7 @@ describeTemplates("the queue is shown in order", (show) => {
     const { container } = await show();
     live(songs(3), null);
 
-    fireEvent.click(within(rows(container)[2]!).getByRole("button"));
+    fireEvent.click(details(rows(container)[2]!));
 
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText("Track 3")).toBeTruthy();
@@ -218,7 +222,7 @@ describeTemplates("the queue changes in two steps", (show) => {
     const queue = songs(5);
     live(queue, queue[0]!);
     const kept = rows(container).slice(1);
-    const focused = within(kept[2]!).getByRole("button");
+    const focused = details(kept[2]!);
     focused.focus();
 
     // Consume mode: the new queue first, without the track that still plays.
@@ -251,7 +255,7 @@ describeTemplates("the queue changes in two steps", (show) => {
 describeTemplates("the focus returns from the song details", (show) => {
   /** Open the details of an entry, as with the keyboard. */
   function open(row: HTMLElement): void {
-    const button = within(row).getByRole("button");
+    const button = details(row);
     button.focus();
     fireEvent.click(button);
   }
@@ -283,9 +287,7 @@ describeTemplates("the focus returns from the song details", (show) => {
     live(queue, queue[0]!);
     close();
 
-    expect(document.activeElement).toBe(
-      within(rows(container)[1]!).getByRole("button"),
-    );
+    expect(document.activeElement).toBe(details(rows(container)[1]!));
   });
 });
 
@@ -339,5 +341,29 @@ describeTemplates("long queues stay fast", (show) => {
     expect(within(progress).getByText("0:05")).toBeTruthy();
     expect(rows(container)).toHaveLength(1000);
     expect([...changed].filter((tlid) => tlid !== "1")).toEqual([]);
+  });
+
+  test("after a minute only the waiting times have changed", async () => {
+    vi.useFakeTimers({
+      toFake: ["setInterval", "clearInterval", "performance"],
+    });
+    const { container } = await show();
+    const queue = songs(20);
+    live(queue, queue[0]!, { playing: true });
+    /** The entries as text, without their waiting times. */
+    const texts = () =>
+      rows(container)
+        .slice(1)
+        .map((row) => row.textContent.replace(/in \d+ (min|h)/, "in ?"));
+    const before = texts();
+    const waited = () => rows(container)[2]!.textContent;
+    expect(waited()).toContain("in 7 min");
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(waited()).toContain("in 6 min");
+    expect(texts()).toEqual(before);
   });
 });

@@ -10,15 +10,24 @@ const TIMEOUT = 20_000;
  * - `not-done`: Mopidy was busy and never got it.
  * - `uncertain`: it may have happened, or may still happen.
  */
-export type CommandResult = "done" | "failed" | "not-done" | "uncertain";
+type CommandResult = "done" | "failed" | "not-done" | "uncertain";
+
+export type Answer = {
+  result: CommandResult;
+  /** The name of the step, if the command made one that can be undone. */
+  undo: string | null;
+};
 
 const timeoutSchema = v.object({ sent: v.boolean() });
+const stepSchema = v.object({ undo: v.string() });
+
+const ended = (result: CommandResult): Answer => ({ result, undo: null });
 
 /** Never rejects. */
 export async function postCommand(
   path: string,
   body: Record<string, unknown>,
-): Promise<CommandResult> {
+): Promise<Answer> {
   const abort = new AbortController();
   const timer = setTimeout(() => {
     abort.abort();
@@ -30,14 +39,25 @@ export async function postCommand(
       body: JSON.stringify(body),
       signal: abort.signal,
     });
-    if (response.ok) return "done";
-    if (response.status !== 504) return "failed";
-    return readTimeout(await response.text());
+    if (response.status === 200) {
+      // Done, whatever the body says.
+      const step = await response.text().then(readStep, () => null);
+      return { result: "done", undo: step };
+    }
+    if (response.ok) return ended("done");
+    if (response.status !== 504) return ended("failed");
+    return ended(readTimeout(await response.text()));
   } catch {
-    return "uncertain";
+    return ended("uncertain");
   } finally {
     clearTimeout(timer);
   }
+}
+
+function readStep(text: string): string | null {
+  const parser = v.pipe(v.string(), v.parseJson(), stepSchema);
+  const result = v.safeParse(parser, text);
+  return result.success ? result.output.undo : null;
 }
 
 function readTimeout(text: string): CommandResult {

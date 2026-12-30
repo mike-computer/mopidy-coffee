@@ -3,8 +3,9 @@
 A function here sends what a command needs, as one lane call.
 """
 
+import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -12,7 +13,7 @@ from mopidy.core import CoreProxy
 from mopidy.types import DurationMs, Percentage, PlaybackState, TracklistId
 
 from .api import CommandHandler, invalid, not_done
-from .bridge import MopidyFuture, in_turn, then
+from .bridge import MopidyFuture, in_turn, switched, then
 
 # So long after the answer, the next song has started or never will.
 STUCK_AFTER = 5.0
@@ -37,6 +38,12 @@ def make_play(core: CoreProxy) -> MopidyFuture[None]:
     )
 
 
+def other_than(ids: Sequence[TracklistId], tlid: TracklistId) -> TracklistId | None:
+    """An entry by chance that is not `tlid`, or None if there is none."""
+    others = [other for other in ids if other != tlid]
+    return random.choice(others) if others else None
+
+
 def go_play(core: CoreProxy) -> MopidyFuture[None]:
     playback = core.playback
 
@@ -44,7 +51,8 @@ def go_play(core: CoreProxy) -> MopidyFuture[None]:
         first, current = answers
         if current is None:
             # A plain `play()` would do nothing, ever, after a late pause.
-            return playback.play(tlid=first)
+            change = playback.play(tlid=first)
+            return change if first is None else switched(core, change, None)
         return make_play(core)
 
     reads = [core.tracklist.get_next_tlid, playback.get_current_tlid]
@@ -54,6 +62,11 @@ def go_play(core: CoreProxy) -> MopidyFuture[None]:
 def go_next(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
     playback = core.playback
 
+    def go_to(target: TracklistId) -> MopidyFuture[None]:
+        change = then(playback.play(tlid=target), lambda _: note(last, left))
+        # The same song again, where there is no other: no change is to come.
+        return change if target == left else switched(core, change, TracklistId(left))
+
     def follow(answers: list[TracklistId | None]) -> MopidyFuture[None] | None:
         target, current = answers
         if current != left:
@@ -61,16 +74,29 @@ def go_next(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
         stuck = last.tlid == left and time.monotonic() - last.at > STUCK_AFTER
         if target is None or stuck:
             last.tlid = None
+            change = playback.next()
+            # Without a target the queue ends, and no song follows.
+            if target not in (None, left):
+                change = switched(core, change, TracklistId(left))
             # Mopidy's `next` keeps a pause, and `last` may be from long ago.
             return then(
-                playback.next(),
+                change,
                 lambda _: then(
                     playback.get_current_tlid(),
                     # Without a current song playback has ended, and stays so.
                     lambda now: None if now is None else make_play(core),
                 ),
             )
-        return then(playback.play(tlid=target), lambda _: note(last, left))
+        if target != left:
+            return go_to(target)
+        # Random mode shuffles after every change of the queue, this song included.
+        return then(
+            core.tracklist.get_tl_tracks(),
+            lambda entries: go_to(
+                other_than([entry.tlid for entry in entries], TracklistId(left))
+                or target
+            ),
+        )
 
     # The target first: a change in between must not skip one song more.
     reads = [core.tracklist.get_next_tlid, playback.get_current_tlid]
@@ -86,7 +112,9 @@ def go_back(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
             return None
         last.tlid = None
         if target != current:
-            return playback.play(tlid=target or current)
+            change = playback.play(tlid=target or current)
+            # Without a previous song the current one starts again.
+            return change if target is None else switched(core, change, current)
         # `play` would count the song as played, and consume mode remove it.
         return then(playback.previous(), lambda _: make_play(core))
 

@@ -5,6 +5,7 @@
 import {
   type ComponentProps,
   type CSSProperties,
+  type MouseEvent,
   type ReactNode,
   useEffect,
   useRef,
@@ -29,9 +30,17 @@ export function ControlButton({
   onPress,
   className,
   children,
-}: ButtonState & { className: string; children: ReactNode }) {
+  ...rest
+}: Omit<ButtonState, "onPress"> &
+  Pick<ComponentProps<"button">, "title" | "onPointerDown"> & {
+    onPress: (event: MouseEvent) => void;
+    className?: string;
+    children: ReactNode;
+  }) {
   return (
     <button
+      // `title`, `onPointerDown` and data attributes.
+      {...rest}
       type="button"
       className={className}
       aria-label={label}

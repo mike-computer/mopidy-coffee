@@ -108,6 +108,30 @@ const pressEscape = async (page: Page) => {
   await page.keyboard.press("Escape");
 };
 
+/** Scrolled to the end, the last row lies above what floats over the list. */
+async function expectLastRowAbovePlate(page: Page): Promise<void> {
+  const toTheEnd = () =>
+    list(page).evaluate((element) => {
+      element.scrollTo({ top: element.scrollHeight, behavior: "instant" });
+    });
+  await toTheEnd();
+  await drawn(page);
+  // Rows that were not laid out change the height when they are.
+  await toTheEnd();
+  await drawn(page);
+
+  const last = (await popup(page)
+    .locator(".search-list li")
+    .last()
+    .boundingBox())!;
+  const plate = (await popup(page)
+    .locator(".search-notice > *")
+    .first()
+    .boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual(plate.y + 0.5);
+  expect(await layoutProblems(page)).toEqual([]);
+}
+
 for (const look of looks) {
   test(`${look}: The popup does not move the page`, async ({
     page,
@@ -798,26 +822,35 @@ for (const look of looks) {
       .click();
     const message = popup(page).getByText("That did not work. Try again.");
     await expect(message).toBeVisible();
-    await list(page).evaluate((element) => {
-      element.scrollTo({ top: element.scrollHeight, behavior: "instant" });
-    });
-    await drawn(page);
-    // Rows that were not laid out change the height when they are.
-    await list(page).evaluate((element) => {
-      element.scrollTo({ top: element.scrollHeight, behavior: "instant" });
-    });
-    await drawn(page);
+    await expectLastRowAbovePlate(page);
+  });
 
-    const last = (await popup(page)
-      .locator(".search-list li")
-      .last()
-      .boundingBox())!;
-    const plate = (await popup(page)
-      .locator(".search-notice > *")
-      .first()
-      .boundingBox())!;
-    expect(last.y + last.height).toBeLessThanOrEqual(plate.y + 0.5);
-    expect(await layoutProblems(page)).toEqual([]);
+  test(`${look}: An offer to undo does not cover the last row`, async ({
+    page,
+  }) => {
+    await open(page, look, "#/");
+    const queue = [entry(1), entry(2), entry(3)];
+    await push(page, playing(queue[0], { queue }));
+    await page.route("**/api/queue/remove", (route) =>
+      route.fulfill({ json: { undo: "1" } }),
+    );
+    // Pour has its queue in a sheet on a small screen.
+    const link = page.getByRole("link", { name: /^Queue/ });
+    const sheet = await link.isVisible();
+    if (sheet) await link.click();
+    await page.getByRole("button", { name: "Remove Song 3" }).click();
+    await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+    if (sheet) {
+      await page.getByRole("button", { name: "Close queue" }).click();
+    }
+
+    await searched(page);
+    await showAll(page);
+
+    await expect(
+      popup(page).getByRole("button", { name: "Undo" }),
+    ).toBeVisible();
+    await expectLastRowAbovePlate(page);
   });
 }
 

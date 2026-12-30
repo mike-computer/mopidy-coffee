@@ -111,7 +111,7 @@ function Popup({ look, depth }: { look: Look; depth: number }) {
       </div>
       {/* The plate of the page is inert behind the dialog. */}
       <div className="search-notice" data-layer>
-        <Messages />
+        <Messages heir={list} />
       </div>
       <p role="status" className="sr-only">
         {note?.text}

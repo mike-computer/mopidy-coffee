@@ -122,8 +122,64 @@ export const AddIcon = () => (
   </Icon>
 );
 
+/* The queue. */
+
+export const RemoveIcon = () => (
+  <Icon>
+    <path d="m6 6 12 12M18 6 6 18" />
+  </Icon>
+);
+
+export const MoveIcon = () => (
+  <Icon>
+    <path d="M5 9h14M5 15h14" />
+  </Icon>
+);
+
+export const FrontIcon = () => (
+  <Icon>
+    <path d="M6 3.500h12M12 21V8.500m-6 6 6-6 6 6" />
+  </Icon>
+);
+
+export const EarlierIcon = () => (
+  <Icon>
+    <path d="M12 19V5m-6 6 6-6 6 6" />
+  </Icon>
+);
+
+export const LaterIcon = () => (
+  <Icon>
+    <path d="M12 5v14m-6-6 6 6 6-6" />
+  </Icon>
+);
+
 export const DoneIcon = () => (
   <Icon>
     <path d="m5 12.500 4.500 4.500L19 7.500" />
+  </Icon>
+);
+
+export const RepeatIcon = () => (
+  <Icon>
+    <path d="M4 11V9.500a3 3 0 0 1 3-3h12m-3-3 3 3-3 3M20 13v1.500a3 3 0 0 1-3 3H5m3 3-3-3 3-3" />
+  </Icon>
+);
+
+export const RandomIcon = () => (
+  <Icon>
+    <path d="M4 7h2.500c4.500 0 6 10 10.500 10h2.500m-2.500-2.500 2.500 2.500-2.500 2.500M4 17h2.500c1.300 0 2.400-.8 3.300-2M13.500 9c1-1.200 2-2 3.500-2h2.500M17 4.500 19.500 7 17 9.500" />
+  </Icon>
+);
+
+export const SingleIcon = () => (
+  <Icon>
+    <path d="M9.500 8.500 12.500 6v12M18.500 5v14" />
+  </Icon>
+);
+
+export const ConsumeIcon = () => (
+  <Icon>
+    <path d="M12 4c3.500 4.200 5.500 7 5.500 9.800a5.500 5.500 0 0 1-11 0C6.500 11 8.500 8.200 12 4zM9.500 14h5" />
   </Icon>
 );

@@ -701,6 +701,31 @@ describeTemplates("search", (show) => {
     });
   });
 
+  test("A step can be undone while searching", async () => {
+    await ready();
+    const queue = [entry(1), entry(2)];
+    act(() => {
+      applyMessage(snapshot({ state: state({ queue }) }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Remove Song 2" }));
+    await act(async () => {
+      server.commands[0]!.answer(200, { undo: "a-step" });
+      await settled();
+    });
+    await searched(answered("local", songs("local:1")), complete);
+
+    const undo = button("Undo");
+    undo.focus();
+    // A key press on a button is a click.
+    fireEvent.click(undo);
+    await answer(1, 204);
+
+    expect(server.commands[1]!.path).toBe("queue/undo");
+    expect(server.commands[1]!.body).toEqual({ undo: "a-step" });
+    expect(inDialog().queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(document.activeElement).toBe(list());
+  });
+
   test("Another look shows the same search", async () => {
     await ready();
     await mixed();

@@ -2,8 +2,9 @@
 import { useRef } from "react";
 
 import { useShowCurrent } from "../../core/page";
-import { groupQueue } from "../../core/queue";
+import { groupQueue, useQueue } from "../../core/queue";
 import { useAppState } from "../../core/store";
+import { useWaits } from "../../core/waits";
 import { QueueRow } from "./QueueRow";
 import { Buffer, Through } from "./route";
 import { sourceOf } from "./sources";
@@ -33,9 +34,10 @@ function showCurrent(list: HTMLElement, opened: boolean): void {
 }
 
 export function QueueList() {
-  const queue = useAppState(({ player }) => player?.queue);
+  const queue = useQueue();
   const current = useAppState(({ player }) => player?.playback.current) ?? null;
   const random = useAppState(({ player }) => player?.options.random) ?? false;
+  const waits = useWaits(queue);
   const list = useRef<HTMLDivElement>(null);
   useShowCurrent((opened) => {
     showCurrent(list.current!, opened);
@@ -78,6 +80,7 @@ export function QueueList() {
                         before={lines[at - 1] ?? null}
                         after={lines[at + 1] ?? null}
                         headed={shown && at === first}
+                        wait={waits.get(entry.tlid)}
                       />
                     );
                   }),
