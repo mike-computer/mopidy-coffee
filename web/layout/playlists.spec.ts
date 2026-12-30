@@ -304,6 +304,10 @@ for (const look of looks) {
       });
       await expect(line(page)).toHaveText("Save the queue as a playlist");
       const first = await places();
+      // The sizes of design.md: one row of 52 px, "Save" 72 px wide or more.
+      expect(first.field.height).toBeLessThanOrEqual(52);
+      expect(first.save.height).toBe(52);
+      expect(first.save.width).toBeGreaterThanOrEqual(72);
       // One line of 15 px text: longer words would push the field down.
       expect(first.line).toBeLessThan(30);
 
