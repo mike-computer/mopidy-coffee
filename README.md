@@ -18,6 +18,9 @@ On every device that has the page open:
 - see the covers of songs, albums and artists where your sources have them; the others get a drawing
 - browse the folders of your sources, and add an album or a whole folder of songs
 - go from a song to its artists and its album, and back with the browser's back button
+- save the queue as a playlist, and open or add the playlists that your sources have
+
+Saved playlists are the files of Mopidy's own `m3u` extension, in its `playlists_dir` or, when that is not set, in the `m3u` folder of Mopidy's data folder: `~/.local/share/mopidy/m3u` for a user, `/var/lib/mopidy/m3u` for the system service. A playlist that exists is never overwritten.
 
 It has two looks, and each user picks one on their own device while everyone shares the same queue:
 
