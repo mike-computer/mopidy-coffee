@@ -58,8 +58,7 @@ def release_notes(changelog: str, release: Release) -> str:
 
 
 def check_dist(directory: Path, release: Release) -> None:
-    """setuptools-scm chooses the version from Git, and two tags on one commit can
-    make it choose the other one."""
+    """What is published has the version of the tag, and nothing else goes along."""
     expected = {
         f"mopidy_coffee-{release.version}-py3-none-any.whl",
         f"mopidy_coffee-{release.version}.tar.gz",

@@ -93,7 +93,7 @@ def test_the_files_must_carry_the_version_of_the_tag(tmp_path):
 @pytest.mark.parametrize(
     "names",
     [
-        # setuptools-scm took another version than the tag.
+        # The build took another version than the tag.
         [
             "mopidy_coffee-0.1.0rc1-py3-none-any.whl",
             "mopidy_coffee-0.1.0rc1.tar.gz",
