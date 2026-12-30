@@ -198,7 +198,7 @@ export function resetSearch() { clearSearch(); goBack(searchDepth() - 1); }
 ## 5. Adding from the page: `core/add.ts`
 
 - `useAdd(uri, title, place)` returns `{ pending, added, disabled, onPress }`. The command name is `add <place> <uri>`; a press while it is pending does nothing. `added` shows a check mark for 2 s. `disabled` is "next" in random mode: Mopidy shuffles again after every change, so the promise could not be kept.
-- **One after another:** the presses form a chain. `runCommand(name, path, body, turn?: Promise<unknown>)` in `core/commands.ts` sets the command to pending and then awaits `turn` before it sends. So order is kept, and the 20 s of the browser count from the sending. `runCommand` never rejects, so the chain goes on after a failure.
+- **One after another:** the presses form a chain. `runCommand(name, path, body, turn?: Promise<unknown>)` sets the command to pending and then awaits `turn` before it sends (in `sendCommand`, see section 9). So order is kept, and the 20 s of the browser count from the sending. `runCommand` never rejects, so the chain goes on after a failure.
 - `useAddedText()` for screen readers: "Playing X", "Playing next: X", "Added to the end: X".
 - `queuedUris(queue, current, random)`: the `Set` of the URIs that are playing or still to come, from `splitQueue`; in random mode or without a current entry, of all entries. `SearchPopup` builds it once with `useMemo` and passes it to the rows, or 100 rows search 1,000 entries each.
 
@@ -218,7 +218,7 @@ Structure and behaviour are shared, the look is the template's: each `Search.tsx
 
 Points 2 and 4 to 6 belong together. Chromium lets a page refuse `cancel` only after a click or key press of the user since the last time. With `preventDefault()` in `onCancel` alone, Esc after a pause closed the dialog, the history stayed one step deep, and the search could not be opened again. Without the depth in point 2 the same happened after a reload with an album open, because the start page has the same level before and after.
 
-The list is a `div` with `tabIndex={-1}`, `role="region"`, `aria-label="Results"`. `<Messages />` lies at the bottom of the popup, because the plate of the page is inert behind it. Two `role="status"` texts for screen readers: the note, and what was added.
+The list is a `div` with `tabIndex={-1}`, `role="region"`, `aria-label="Results"`. `<Messages heir={list} />` lies at the bottom of the popup, because the plate of the page is inert behind it (`heir`: section 9). The list ends with 72 px of free room plus the safe area, so that its last row can be scrolled above the plate, and the plate's place lets presses through where it is empty. Two `role="status"` texts for screen readers: the note, and what was added.
 
 **Parts, from the top**
 
@@ -262,6 +262,7 @@ Icons follow each concept's line weight; the concepts have search, cross and pla
 | Adding | the icon pulses after 0.4 s, `aria-busy`; without motion only the latter |
 | Added | check mark for 2 s, then "In queue" stays |
 | Adding failed, busy, reconnecting | the message plate at the bottom of the popup; the search keeps working when the server can be reached |
+| An offer to undo | the same plate, after any problem or failure |
 
 ## 7. Failure modes
 
@@ -287,13 +288,13 @@ Only partly: the unshortened names in the opened view, and the running search ke
 
 ## 9. Working beside `add-queue`
 
-- This change owns `api/queue/add` in `add_api.py` and `core/add.ts`. `add-queue` owns every other path below `api/queue/`, in a file of its own such as `queue_api.py`.
-- It reads `player.queue`, `splitQueue` and `options.random`, and needs their shape to stay.
-- Adding has no undo here. An undo there must cope with entries that somebody has added since.
-- **Commands.** There, `postCommand` and the new `sendCommand` return `{ result, undo }`, and `runCommand` stays a wrapper that resolves to a boolean. `core/add.ts` uses only `runCommand` and its boolean; `queue/add` answers 204, so there is no `undo`. `turn` is the last, optional parameter of `runCommand`; once there is a `sendCommand`, it belongs there and `runCommand` passes it on.
-- **Messages.** The popup shows connection problems and failed commands, but no offer to undo: it would cover the lowest results for 20 s, and afterwards send the focus to the queue's heading, which is inert behind the popup. Today `<Messages />` makes no offers. Whoever merges second gives it a prop `offers` that is true by default, and the popup passes `offers={false}`. The offer stays on the page's own plate, and its time runs on.
-- `useQueue()` there is for showing the queue; the marks "In queue" read `player.queue`.
-- Whoever merges second also adapts `web.py`, `Dialogs.tsx` and `contract.tsx`.
+`add-queue` (its section 8) is expected to merge first, and this section is written for that. If it has not when a task needs it, tell the lead.
+
+- **Who owns what.** This change: `api/queue/add` in `add_api.py`, and `core/add.ts`. `add-queue`: every other path below `api/queue/`, in `queue_api.py`. Both use the same core lane and `CommandHandler`. Adding has no undo; "Remove" is one press. Undo there keeps songs that were added since.
+- **`turn` moves into `sendCommand`.** `core/commands.ts` then has `sendCommand(name, path, body, turn?)`, which resolves to `{ result, undo }`, and `runCommand` as a wrapper that resolves to a boolean. Give both the optional `turn`: `sendCommand` sets the command to pending, awaits `turn` and then sends; `runCommand` hands it on, and its result stays a boolean. `core/add.ts` calls `runCommand` only; `queue/add` answers 204, so there is no `undo`. Moves have an order of their own and need no `turn`.
+- **The popup shows the offer to undo**, because it shows `Messages`: whoever removes a song and opens the search at once can still undo it there. The offer goes by itself 20 s after the last step. When its button goes while it has the focus, `Messages` gives the focus to the queue's heading, which is inert behind the popup. So `Messages` gets an optional prop `heir: RefObject<HTMLElement | null>`: the element that gets the focus instead, with `preventScroll`. The popup passes its list; the templates pass nothing and keep the heading. `holdOffer(false)` stays as it is there.
+- **The queue.** The marks "In queue" read `player.queue` with `splitQueue`, not `useQueue()`, which is only for showing the queue.
+- **When rebasing:** the routes in `web.py`; `Dialogs.tsx`, where only the `search` kind goes and their `data-details` stays; the resets in `contract.tsx`, theirs and those of section 10; the lists of places in `web/layout/templates.spec.ts` (task 4.1). `core/store.ts` needs nothing from this change.
 
 ## 10. Test support
 

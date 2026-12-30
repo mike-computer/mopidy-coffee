@@ -37,6 +37,6 @@ The server can search every source, but the page has no search and nobody can ad
 ## Impact
 
 - **Python**: new `add_api.py`; `Source.find_track` in `sources.py`; `StateHub.is_ending` in `hub.py`; one route in `web.py`.
-- **Web**: new `api/search.ts`; `core/search.ts`, `core/search-page.ts`, `core/recent.ts`, `core/add.ts`; `shared/SearchDialog.tsx`, `shared/SearchPopup.tsx`, `shared/search.css`. `runCommand` gets an optional parameter. `Search.tsx`, `SearchButton.tsx`, `Cover.tsx`, icons and CSS of both templates. The unused `search` kind goes from `core/dialog.ts` and `shared/Dialogs.tsx`.
+- **Web**: new `api/search.ts`; `core/search.ts`, `core/search-page.ts`, `core/recent.ts`, `core/add.ts`; `shared/SearchDialog.tsx`, `shared/SearchPopup.tsx`, `shared/search.css`. `sendCommand` and `runCommand` get an optional parameter, and `Messages` an optional prop. `Search.tsx`, `SearchButton.tsx`, `Cover.tsx`, icons and CSS of both templates. The unused `search` kind goes from `core/dialog.ts` and `shared/Dialogs.tsx`.
 - **Existing APIs used** (installed versions): this extension's `api/search` and `api/open`; Mopidy 4.0.5 `core.tracklist.index`, `core.tracklist.add`, `core.playback.play`; Pykka 4.6.0; React 19.3, zustand 5.1.1, valibot 1.6.
 - **New dependencies**: none.

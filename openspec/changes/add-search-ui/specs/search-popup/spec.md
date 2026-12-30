@@ -172,7 +172,7 @@ Choosing an artist or album SHALL show its songs, and an artist's albums, in pla
 - **THEN** the popup is closed and the page has the address it had before
 
 ### Requirement: Results can be added to the queue
-Every song SHALL offer play now, play next and add to end. An opened album and a link to more than one song SHALL offer the same for all their songs. Adding SHALL NOT close the popup, scroll it or move the focus.
+Every song SHALL offer play now, play next and add to end. An opened album and a link to more than one song SHALL offer the same for all their songs. Adding SHALL NOT close the popup, scroll it or move the focus. The popup SHALL show the page's messages, with the offer to undo the user's own steps in the queue.
 
 #### Scenario: Songs are added without losing the place
 - **WHEN** the user adds three songs one after another
@@ -198,6 +198,11 @@ Every song SHALL offer play now, play next and add to end. An opened album and a
 #### Scenario: A failed addition is explained in the popup
 - **WHEN** adding a song fails
 - **THEN** the popup shows the message for failed commands without moving the list, and the song can be added again
+
+#### Scenario: A step can be undone while searching
+- **GIVEN** the user has removed a song from the queue and then opened the search
+- **WHEN** they press "Undo" in the popup with the keyboard
+- **THEN** the step is undone, the offer goes, and the focus is on the list of the popup
 
 ### Requirement: Recent searches stay on the device
 The page SHALL remember the last 8 texts that were searched, newest first and each once whatever its case, and offer them when nothing is searched. It SHALL work when the browser refuses storage.
