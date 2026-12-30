@@ -41,7 +41,19 @@ export function usePage(): string {
   return useSyncExternalStore(subscribe, read);
 }
 
+const isPageOpen = () => read() !== "";
+
+/** Going back takes a moment. A second Escape must not leave the page. */
+let leaving = false;
+for (const arrived of ["popstate", "hashchange"]) {
+  window.addEventListener(arrived, () => {
+    leaving = false;
+  });
+}
+
 export function closePage(): void {
+  if (leaving || !isPageOpen()) return;
+  leaving = true;
   if (isMarked()) window.history.back();
   else window.location.replace("#/");
 }
