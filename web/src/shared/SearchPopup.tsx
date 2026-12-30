@@ -6,6 +6,7 @@ import {
   type ComponentType,
   type CSSProperties,
   type RefObject,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -32,7 +33,8 @@ import {
   type Level,
   levelAt,
   noteOf,
-  refresh,
+  outdate,
+  refreshOutdated,
   retry,
   setDraft,
   setKind,
@@ -665,6 +667,10 @@ function SaveQueue({
   const field = useRef<HTMLInputElement>(null);
   const empty = useAppState(({ player }) => !player?.queue.length);
   const pending = useCommand(SAVE)?.status === "pending";
+  // Also of a save that was answered while something else was shown.
+  useEffect(() => {
+    refreshOutdated(level.id);
+  }, [level.id, level.outdated]);
 
   const save = async () => {
     if (empty || pending) return;
@@ -685,7 +691,7 @@ function SaveQueue({
     }
     if (result === "done") {
       setName("");
-      refresh(level.id);
+      outdate(level.id);
     }
     // A phone's keyboard would cover the message.
     if (here) list.current?.focus({ preventScroll: true });

@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Folders are browsed in the search popup
-"Browse folders" SHALL list the sources that have folders, even when only one has. It SHALL be on the start page of the popup, also beside recent searches, and below a finished search, whatever it found and whatever the filter. Only "Playlists" SHALL follow it. Each folder SHALL be one step deeper, and going back SHALL lead one step up to the same place without asking again. Searching, empty, failed, stopped and cut folders SHALL be said in words, with the way out that a search has.
+"Browse folders" SHALL list the sources that have folders, even when only one has. It SHALL be on the start page of the popup, also beside recent searches, and, whatever was found or filtered, below a finished search, where only "Playlists" SHALL follow it. Each folder SHALL be one step deeper, and going back SHALL lead one step up to the same place without asking again. Searching, empty, failed, stopped and cut folders SHALL be said in words, with the way out that a search has.
 
 #### Scenario: Browsing leads from the start page to an album and back
 - **WHEN** the user presses "Browse folders", a source, a folder and an album in it, and goes back five times

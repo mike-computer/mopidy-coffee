@@ -63,6 +63,8 @@ export type Level = {
   arrived: string[];
   /** Lists shown whole, and unfolded rows. */
   unfolded: string[];
+  /** What it lists has changed since it was asked for. */
+  outdated: boolean;
 };
 
 type SearchState = {
@@ -196,8 +198,19 @@ export function retry(id: number): void {
   ask(id, level.subject.kind === "search" ? missing : []);
 }
 
-/** Ask again for all of a level. Its rows stay until the answer replaces them. */
-export function refresh(id: number): void {
+/** What a level lists has changed. It is asked again once it is shown. */
+export function outdate(id: number): void {
+  patch(id, () => ({ outdated: true }));
+}
+
+/**
+ * For the view that shows a level. Not sooner: the server takes a request for
+ * what is opened in place of the one before, so this would end that of a level
+ * above. The rows stay until the answer replaces them.
+ */
+export function refreshOutdated(id: number): void {
+  if (!find(id)?.outdated) return;
+  patch(id, () => ({ outdated: false }));
   drop(id);
   ask(id);
 }
@@ -362,6 +375,7 @@ function newLevel(subject: Subject): Level {
     sources: [],
     arrived: [],
     unfolded: [],
+    outdated: false,
   };
 }
 

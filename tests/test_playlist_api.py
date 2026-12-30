@@ -21,7 +21,7 @@ from mopidy.core import CoreListener
 from mopidy.models import Artist, Playlist, Ref, SearchResult, Track
 from mopidy.types import DurationMs, Uri, UriScheme
 
-from mopidy_coffee import playlist_api, search
+from mopidy_coffee import playlist_api, search, search_api
 from mopidy_coffee.hub import StateHub
 from mopidy_coffee.song_memory import SongMemory
 from mopidy_coffee.sources import Source
@@ -1244,3 +1244,28 @@ def test_a_song_that_cannot_be_looked_up_costs_only_itself(
     assert [row["artists"] for row in message["tracks"]] == [[], [], ["Bo"]]
     # Once, however many songs a source fails for.
     assert caplog.text.count("tape could not give details of songs") == 1
+
+
+def test_the_lookups_stop_when_the_page_leaves_a_playlist(tmp_path: Path) -> None:
+    write_m3u(tmp_path, "Mix", ("A", "tape:song:1"), ("B", "tape:song:2"))
+    write_m3u(tmp_path, "Next", ("C", "tape:song:3"))
+    library = tape()
+    left = threading.Event()
+    stop = search_api.Request.stop
+
+    def noting(request: search_api.Request) -> None:
+        stop(request)
+        left.set()
+
+    with tapes(tmp_path, tape=library) as (_, server):
+        library.gate.close()
+        with mock.patch.object(search_api.Request, "stop", noting):
+            with server.stream(OPEN, open_mix("m3u:Mix.m3u8")) as stream:
+                stream.next()
+                library.gate.wait_until_reached()
+            assert left.wait(LIMIT), "the request was not stopped"
+        library.gate.open()
+        # Waits its turn behind whatever is still to be looked up.
+        open_playlist(server, "m3u:Next.m3u8", session="b")
+
+    assert library.calls == ["tape:song:1", "tape:song:3"]

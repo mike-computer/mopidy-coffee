@@ -132,7 +132,7 @@ def save(library: Library, name: str, tracks: Sequence[Track]) -> MopidyFuture[b
 **Where.** "Playlists" is a second `FolderItem` in `BrowseRow`, after "Browse folders", so it stands on the start page and below finished results in both looks, and `/`, Down still leads to the folders. `FolderItem` gets `icon`, and `Look.icons` gets `playlist`: Pour's `QueueIcon`, and in Line a new `PlaylistIcon` (`<path d="M3 6h18M3 12h9M3 18h9" />` and `solid("M15 10.500v10l7-5z")`).
 **Saving** stands at the head of that list. *Alternatives:* a third button beside "Shuffle" and "Clear": a new place in two layouts for a rare action, and the name would still need a dialog. One level deeper among the folders: harder to find, and playlists have no folder.
 
-**`core/search.ts`**: `Subject` gets `{ kind: "playlists" }` and `{ kind: "playlist"; source; uri; name }`; `openBody` sends `{ type: "playlists" }` and the type `playlist`. `noteOf`: "3 playlists", "12 songs", "There are no playlists yet.", and with `more` "Only the first 500 songs are listed." `refresh(id)` is `drop(id); ask(id);`: the rows stay until the answer replaces them.
+**`core/search.ts`**: `Subject` gets `{ kind: "playlists" }` and `{ kind: "playlist"; source; uri; name }`; `openBody` sends `{ type: "playlists" }` and the type `playlist`. `noteOf`: "3 playlists", "12 songs", "There are no playlists yet.", and with `more` "Only the first 500 songs are listed." `outdate(id)` marks a level whose list has changed, and `refreshOutdated(id)`, which `SaveQueue` calls in an effect, asks again: only while the list is shown, as the server takes a request for what is opened in place of the one before. The rows stay until the answer replaces them.
 **`core/add.ts`**: `folder?: boolean` becomes `list?: "folder" | "playlist"`, sent as `[list]: true`.
 **`api/commands.ts`**: 409 gives the result `taken`. In `core/commands.ts` it leaves no failed command, like `done`.
 **`core/playlists.ts`**, new: `SAVE = "save-playlist"` and `saveQueue(name)`, the only place that sends the command; after `done` it calls `say("Playlist saved")`.
@@ -154,7 +154,7 @@ const save = async () => {
     if (here) { field.current?.focus(); field.current?.select(); }
     return;
   }
-  if (result === "done") { setName(""); refresh(level.id); }
+  if (result === "done") { setName(""); outdate(level.id); }
   // A phone's keyboard would cover the message.
   if (here) list.current?.focus({ preventScroll: true });
 };
@@ -184,6 +184,9 @@ New rules in `search.css`: `.search-save` (padding `0 20px 12px`, 15 px, `max-wi
 | Source of the songs slow, failing, missing | After 5 s titles only, for listing and adding. Songs found by then are remembered, so it gets better each time |
 | Song that no longer exists | Listed and added with its title; Mopidy skips it when its turn comes |
 | `m3u` disabled, folder not writable, disk full | "That did not work. Try again." |
+| Writing the new playlist fails or raises | The empty one that the request made is deleted. If that fails too, or the call runs out of time, it stays, and its name counts as taken |
+| A song parsed from JSON (restored queue, cache of mopidy-youtube) | Copied with `model_copy`: `replace` fails for it |
+| A name with half a character (`\ud800`) | 400: it would be written as another name |
 | Core busy | Lists work; adding and saving are pending, then say what happened |
 | Page leaves | Opening: the rest is not asked for. Saving goes on |
 | Push connection lost | The pages stay, "Reconnecting…"; a save without an answer "may still happen", and a second try then says that the name is taken |
@@ -191,14 +194,19 @@ New rules in `search.css`: `.search-save` (padding `0 20px 12px`, 15 px, `max-wi
 | Empty playlist, or gone meanwhile | "Nothing is listed here."; adding: 404 |
 | `songs.db` damaged, or it or its folder not writable | A warning in the log, and titles until the source has answered |
 
+**Added while implementing:** the help sheet and the README name playlists among what Enter opens; a delta for `search-popup` (an opened playlist lasts as long as an opened album); the requirement of `library-pages` about "Browse folders" is shorter, to stay below 500 characters.
+
 ## 7. Tests
 
 These existing tests change; all others passed unchanged with the prototype (Python, web, and the three layout files below at every size), and must:
 - `library.contract.test.tsx`, "A search that found nothing offers the folders" and "Browse folders does not move under a finger": two rows at the end instead of one.
 - `shortcuts.contract.test.tsx`, "Enter runs a recent search": one more Down.
 - `web/layout/` as of commit `8e0beff`, with "Playlists" as one more row at the end: `library.spec.ts`, "Browse folders does not move under a finger": the text of the last element is "Browse foldersPlaylists". `search.spec.ts`, "Results on the screen stay where they are": the filter also leaves "Playlists" out. `shortcuts.spec.ts`, "Going back returns to an album that was clicked": 10 rows, in a window 488 px high instead of 420, so that the album clicked is as far from the end as before. `templates.spec.ts` passed as it is.
+- `shortcuts.contract.test.tsx`, "The help lists what works": the help names playlists.
+- `web/layout/search.spec.ts`, "Every shortened text of a search result is readable in full": also the names of playlists.
+- `tests/test_architecture.py`: `core.playlists` is banned as `core.library` is, and so is `replace()` of a Mopidy model.
 
-Support: in Python the real `m3u` backend on `tmp_path`, without a running Mopidy. Load it like `http` in `tests/mopidy_http.py`: `entry_points(group="mopidy.ext")["m3u"].load()().setup(registry)`, then `registry["backend"][0].start(config=..., audio=None)` with `{"core": {"data_dir"}, "m3u": {"playlists_dir", "base_dir": None, "default_encoding": "utf-8", "default_extension": ".m3u8"}}`, inside `running_mopidy()` and before `running_server()`. For slow, failing and Spotify-like sources a fake `PlaylistsProvider` with a `Gate`. `web/layout/search.ts` must also answer `api/playlists/save`.
+Support: in Python the real `m3u` backend on `tmp_path`, without a running Mopidy. Load it like `http` in `tests/mopidy_http.py`: `entry_points(group="mopidy.ext")["m3u"].load()().setup(registry)`, then `registry["backend"][0].start(config=..., audio=None)` with `{"core": {"data_dir"}, "m3u": {"playlists_dir", "base_dir": None, "default_encoding": "utf-8", "default_extension": ".m3u8"}}`, inside `running_mopidy()` and before `running_server()`. For slow, failing and Spotify-like sources a fake `PlaylistsProvider` with a `Gate`. `playlists.spec.ts` answers `api/playlists/save` itself, so `web/layout/search.ts` did not change.
 
 ## 8. What was tried, and what was not
 
@@ -208,4 +216,4 @@ Not tried: Spotify, a network disk, a real phone and its keyboard, iOS Safari an
 
 ## Later
 
-- Playlists: songs beyond the first 500; a filter or natural order ("Evening 10" before "Evening 2") for hundreds of playlists; a new playlist scrolled into view; saving when `m3u` is disabled, with words of its own; another program that creates the same name in the milliseconds between our look and our write; an empty playlist that stays after the disk was full; entries that are albums or folders; a song whose tags changed keeps the remembered ones; names with control characters.
+- Playlists: songs beyond the first 500; a filter or natural order ("Evening 10" before "Evening 2") for hundreds of playlists; a new playlist scrolled into view; saving when `m3u` is disabled, with words of its own; on a disk that ignores case, an existing `Friday.M3U8` is not listed and could be replaced; a damaged `songs.db` is not repaired; a save that runs out of time while the queue is read says "It may still happen"; another program that creates the same name in the milliseconds between our look and our write; an empty playlist that stays after the disk was full; entries that are albums or folders; a song whose tags changed keeps the remembered ones; names with control characters.

@@ -353,13 +353,41 @@ describeTemplates("saving the queue", (show) => {
       await answer(status);
 
       expect(document.activeElement).toBe(button("Back"));
-      // The list below is asked for again, to be there on the way back.
+      // Another request now would replace the one for what is opened.
+      expect(server.requests).toHaveLength(before);
+      await back(2);
+      // The list is asked for again when it is shown, only if it changed.
       const asked = server.requests.slice(before).map(({ body }) => body);
       expect(asked.map((body) => body["type"])).toEqual(
         status === 204 ? ["playlists"] : [],
       );
     },
   );
+
+  test("A late answer does not take the focus: the opened one loads", async () => {
+    await ready("Monday");
+    type("Friday");
+    await enter();
+    press(/^Monday/);
+    await reached(3);
+    const before = server.requests.length;
+
+    await answer(204);
+    await send(start(["m3u"]), answered("m3u", { tracks: songs(2) }), complete);
+
+    expect(server.requests).toHaveLength(before);
+    expect(facts()).toBe("Playlist · 2 songs");
+    await back(2);
+    expect(server.requests.at(-1)!.body).toMatchObject({ type: "playlists" });
+    // Once: not again each time the list comes into sight.
+    await listed("Friday", "Monday");
+    press(/^Monday/);
+    await reached(3);
+    await send(start(["m3u"]), answered("m3u", {}), complete);
+    const asked = server.requests.length;
+    await back(2);
+    expect(server.requests).toHaveLength(asked);
+  });
 
   test("Typing a name is not a shortcut", async () => {
     await ready("Monday", "Tuesday");
@@ -552,10 +580,13 @@ describeTemplates("playlists", (show) => {
 
     key("ArrowDown");
     expect(focused()).toContain("Friday");
-    fireEvent.keyDown(document.activeElement!, {
-      key: "Enter",
-      shiftKey: true,
-    });
+    // Shift+Enter plays next, Ctrl or Cmd+Enter now: a song, not a playlist.
+    for (const modifier of ["shiftKey", "ctrlKey", "metaKey"]) {
+      fireEvent.keyDown(document.activeElement!, {
+        key: "Enter",
+        [modifier]: true,
+      });
+    }
     await act(settled);
     expect(server.requests).toHaveLength(1);
     expect(server.commands).toEqual([]);

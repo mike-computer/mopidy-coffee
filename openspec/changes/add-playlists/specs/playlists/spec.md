@@ -7,7 +7,7 @@ Lets everyone find the stored playlists of all sources, put one into the queue, 
 ## ADDED Requirements
 
 ### Requirement: The stored playlists are listed
-`POST <path>/api/open` with the type `playlists` SHALL list the stored playlists of every source that has any to offer, as the same kind of stream as opening an album, each as an album with its name and address, in the order of the source. The playlists SHALL be read from the sources themselves and never through core. A source that has only playlists SHALL NOT appear in a search.
+`POST <path>/api/open` with the type `playlists` SHALL list the stored playlists of every source that has any to offer, as the same kind of stream as opening an album, each as an album with its name and address, in the order of the source, of each source the first 2,000, and say when there are more. The playlists SHALL be read from the sources themselves and never through core. A source that has only playlists SHALL NOT appear in a search.
 
 #### Scenario: The playlists of every source are listed
 - **GIVEN** two sources with playlists, one of which has no songs of its own, and a source without playlists
@@ -114,6 +114,7 @@ The details of every song in a saved queue, and those that a lookup for a playli
 #### Scenario: A failed save says so
 - **WHEN** the source cannot create or write the playlist, or raises
 - **THEN** the response is 502 with code `mopidy_error`
+- **AND** the empty playlist that this request made is removed, so that the name stays free
 
 #### Scenario: Without a place for playlists nothing is saved
 - **WHEN** there is no source with the scheme `m3u`
@@ -213,6 +214,7 @@ The list of playlists SHALL have a field for a name and a button "Save" above th
 - **GIVEN** a save that has not been answered
 - **WHEN** the user has moved the focus to a playlist, or opened one, and then the answer arrives
 - **THEN** the focus stays where the user put it
+- **AND** an opened playlist that was still loading is shown, and the list is asked for again when the user comes back to it
 
 ### Requirement: Playlists work with any mix of touch, mouse and keys
 A task SHALL NOT depend on doing all of it with one device. What was pressed with a finger or the mouse SHALL NOT be pressed again by a later key.

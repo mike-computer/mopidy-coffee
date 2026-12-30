@@ -747,6 +747,11 @@ def test_only_the_first_500_songs_of_a_playlist_are_added(tmp_path: Path) -> Non
         assert queued(mopidy) == [f"nobody:{n}" for n in range(500)]
 
 
+def test_the_songs_of_a_playlist_are_waited_for_less_than_adding_may_take() -> None:
+    # Or a stuck source would end the adding before it gives up on the details.
+    assert search.DETAILS_LIMIT < add_api.LOOKUP_LIMIT
+
+
 def test_a_playlist_is_added_although_a_source_is_stuck(tmp_path: Path) -> None:
     write_m3u(tmp_path, "Known", ("A", "shelf:1"))
     write_m3u(tmp_path, "Mix", ("Slow", "tape:song:1"), ("A", "shelf:1"))

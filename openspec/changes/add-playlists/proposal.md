@@ -37,5 +37,5 @@ A queue that took an evening to build is gone afterwards, and playlists that are
 ## Impact
 
 - Python: new `playlist_api.py` and `song_memory.py`; `bridge.py`, `sources.py`, `search.py`, `results.py`, `search_api.py`, `add_api.py`, `api.py` and `web.py`. New route `api/playlists/save`; `api/open` gets the types `playlists` and `playlist`, and `api/queue/add` the field `playlist`. New file `coffee/songs.db` in Mopidy's data directory.
-- Web: new `core/playlists.ts`; `api/`, `core/search.ts`, `core/add.ts`, `core/commands.ts`, the shared popup, and one icon in Line.
+- Web: new `core/playlists.ts`; `api/`, `core/search.ts`, `core/add.ts`, `core/commands.ts`, `core/shortcuts.ts`, the shared popup, and one icon in Line.
 - Existing APIs of Mopidy 4.0.5: `PlaylistsProvider.as_list`, `lookup`, `create` and `save`, `CoreListener.send`, `core.tracklist.get_tracks`, `Extension.get_data_dir`. `sqlite3` from the standard library. No new dependency.

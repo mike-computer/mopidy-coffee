@@ -17,7 +17,8 @@ import {
   levelAt,
   noteOf,
   openSubject,
-  refresh,
+  outdate,
+  refreshOutdated,
   retry,
   search,
   searchStore,
@@ -613,7 +614,10 @@ test("The list stays while it is asked for again", async () => {
   );
   const { id } = level();
 
-  refresh(id);
+  outdate(id);
+  refreshOutdated(id);
+  // Once, until it changes again.
+  refreshOutdated(id);
   await send(1, start(["m3u"]));
 
   expect(request().body).toMatchObject({ type: "playlists" });
@@ -621,13 +625,15 @@ test("The list stays while it is asked for again", async () => {
   expect(level().sources[0]!.albums).toHaveLength(200);
   await send(1, answered("m3u", { albums: albums(201) }), complete);
   expect(level().sources[0]!.albums).toHaveLength(201);
+  expect(server.requests).toHaveLength(2);
 });
 
 test("asking again drops the request that still runs", async () => {
   openSubject(playlists, 0);
   await send(0, start(["m3u"]));
 
-  refresh(level().id);
+  outdate(level().id);
+  refreshOutdated(level().id);
 
   expect(request(0).aborted).toBe(true);
   expect(server.requests).toHaveLength(2);
