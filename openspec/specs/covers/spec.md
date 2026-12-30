@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-covers. Update Purpose after archive.
+Shows the cover of every song, artist and album that has one, in the player, the queue and the search, and lets Pour take its colours from the cover of the current song. Covers never delay the player or a search, never move a layout, and a drawing stays where there is none.
 
 ## Requirements
 
