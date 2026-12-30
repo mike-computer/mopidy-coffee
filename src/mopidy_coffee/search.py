@@ -122,6 +122,19 @@ class Question:
             answer = in_album_order(answer)
         self.found = merge(self.found, answer)
 
+    async def list_playlists(self) -> None:
+        """The stored playlists of the source, listed like albums."""
+        library = self._source.library
+        refs = await self._source.ask(
+            ("playlists",),
+            # Cut before the event loop sees it, like a folder.
+            lambda: library.playlists.as_list().map(
+                lambda refs: tuple(refs or ())[: MAX_LISTED + 1]
+            ),
+            fresh=True,
+        )
+        self.found = from_refs(refs)
+
     async def show_root(self) -> None:
         """The source itself, as a folder. Asks nobody."""
         library = self._source.library

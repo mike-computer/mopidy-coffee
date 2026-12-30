@@ -211,18 +211,23 @@ class SearchHandler(SourceStreamHandler):
 
 
 class OpenHandler(SourceStreamHandler):
-    """An album, an artist, a folder, or the list of the sources with folders."""
+    """An album, an artist, a folder, the sources with folders, or the playlists."""
 
     async def post(self) -> None:
         body = self.read_body()
         key = (read_text(body, "session", MAX_SESSION), "open")
-        kind = body.get("type")  # Read before `source`, which "sources" has not.
+        kind = body.get("type")  # Read before `source`, which some types have not.
         if kind == "sources":
             await self._list_sources(key)
             return
+        if kind == "playlists":
+            await self._list_playlists(key)
+            return
         source_id = read_text(body, "source")
         if kind not in ("artist", "album", "folder"):
-            raise invalid('type must be "artist", "album", "folder" or "sources".')
+            raise invalid(
+                'type must be "artist", "album", "folder", "sources" or "playlists".'
+            )
         # Without a URI, an artist is opened by name.
         uri = None
         if kind != "artist" or body.get("uri") is not None:
@@ -248,6 +253,12 @@ class OpenHandler(SourceStreamHandler):
             ask = partial(Question.open_artist, name=name, uri=uri)
         request = Request((source.id, kind, uri, name))
         await self.stream(key, request, False, [(source, supported)], ask, render)
+
+    async def _list_playlists(self, key: tuple[str, str]) -> None:
+        listed = [(source, True) for source in await self._sources.with_playlists()]
+        show = Question.list_playlists
+        request = Request("playlists")
+        await self.stream(key, request, False, listed, show, make_folder_rows)
 
     async def _list_sources(self, key: tuple[str, str]) -> None:
         """Each source that has folders, as one folder. Waits for none of them."""

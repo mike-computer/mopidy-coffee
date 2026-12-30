@@ -20,12 +20,14 @@ def find_violations(source: str, filename: str) -> Iterator[str]:
     for node in ast.walk(ast.parse(source)):
         match node:
             case (
-                ast.Attribute(value=ast.Name(id=owner), attr="library")
-                | ast.Attribute(value=ast.Attribute(attr=owner), attr="library")
+                ast.Attribute(value=ast.Name(id=owner), attr=("library" | "playlists"))
+                | ast.Attribute(
+                    value=ast.Attribute(attr=owner), attr=("library" | "playlists")
+                )
             ) if owner.endswith("core"):
                 yield (
-                    f"line {node.lineno}: core.library blocks every core call;"
-                    " ask the backends through the bridge"
+                    f"line {node.lineno}: core.library and core.playlists block every"
+                    " core call; ask the backends through the bridge"
                 )
                 continue
             case ast.ImportFrom(module=str(module), names=aliases, level=0):
@@ -53,6 +55,9 @@ def test_source_respects_the_architecture(path: Path) -> None:
     [
         "core.library.search({})",
         "self.core.library.browse(None)",
+        "core.playlists.as_list()",
+        "self.core.playlists.lookup(uri)",
+        "playlists = self._core.playlists",
         "library = self._core.library",
         "from mopidy.core._library import LibraryController",
         "from mopidy.core import _library",
@@ -71,6 +76,7 @@ def test_forbidden_mopidy_access_is_found(source: str) -> None:
     "source",
     [
         "backend.library.search({})",
+        "self.backend.playlists.as_list()",
         "core.playback.play()",
         "from mopidy import __version__",
         "from mopidy.core import CoreProxy",
