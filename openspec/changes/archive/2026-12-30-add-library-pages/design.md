@@ -42,7 +42,8 @@ def with_details(found: Answer, known: Iterable[Track]) -> Answer:
 
 def make_folder_rows(found: Answer) -> Json:
     # "folders": [{"uri", "name"}] once per URI, _track_rows, _artist_rows and
-    # _album_rows without the limits of a search, and "more".
+    # _album_rows without the limits of a search, and "more". Songs are merged by
+    # URI only: a book in parts has one title, artist and length for every file.
 ```
 
 **`search.py`**, in `Question`. `_browse` takes its refs from `_list` too; both share the cache.
@@ -53,7 +54,7 @@ FOLDER_SONGS = 100  # So many are looked up, and can be added at once.
 async def open_folder(self, uri: str) -> None:
     refs = await self._list(uri)
     self.found = from_refs(refs)
-    songs = [ref.uri for ref in refs if ref.type == Ref.TRACK]
+    songs = list(dict.fromkeys(ref.uri for ref in refs if ref.type == Ref.TRACK))
     if len(songs) > FOLDER_SONGS:
         return
     # In parts, so that others can use the backend in between.
@@ -96,7 +97,7 @@ if kind == "sources":
 - `source` may be any scheme of the source: `source_id in s.library.schemes`. A page knows only the address of a song, and `yt:` belongs to the source `youtube`.
 - *Alternative for the list:* the entries at the top of all sources together, one level less to press. But the root of `file` is the music directory itself when `media_dirs` has one entry, so 500 folders of artists would bury the other sources, and songs at the top could not be added together.
 
-**`add_api.py`**: `folder = body.get("folder") is True`. Then `find_tracks` skips `find_track`, needs `source.can("browse")` instead of `can_open_uri`, and calls `open_folder` within the same `LOOKUP_LIMIT`. `listed_tracks` stays, so exactly the listed songs are added, and `if folder and len(tracks) > FOLDER_SONGS: raise invalid(...)` counts those, like the page. A folder that is open on somebody's page is in the cache and is added without asking its source.
+**`add_api.py`**: `folder = body.get("folder") is True`. Then `find_tracks` skips `find_track`, needs `source.can("browse")` instead of `can_open_uri`, and calls `open_folder` within the same `LOOKUP_LIMIT`. `listed_tracks` takes the rows of a folder for one, so exactly the listed songs are added, and `if folder and len(tracks) > FOLDER_SONGS: raise invalid(...)` counts those, like the page. A folder that is open on somebody's page is in the cache and is added without asking its source.
 
 **`state.py`**: `make_track_row` adds `albumUri` if the album has a name and an address, and `artistUris`, a list in the order of `artists` with None for those without, if any artist has one. Both are left out otherwise. *Cost:* 1,000 local songs grow from 186 to 315 kB per push, 1,000 files or streams not at all. *Alternative:* a request that looks the song up when its details open. It needs an endpoint, a pending state and a source that answers, to save bytes on a local network.
 
@@ -215,6 +216,7 @@ These existing tests change, because the behaviour does. All others passed uncha
 - `core/search-page.test.ts`, "nothing is opened while the popup is closed": now it opens the popup.
 - `Dialogs.test.tsx`, "the song details show every field in full": the artists are separate buttons, without a comma.
 - `shortcuts.contract.test.tsx`, "Enter runs a recent search": one more Down, past "Browse folders".
+- `shortcuts.contract.test.tsx`, "The player keys work on the page" and "The player keys work in the search popup": not because of the behaviour. A busy machine let the song play on, so they now hold `playbackReceivedAt` and check the exact position.
 - `layout/search.spec.ts`, "Recent searches are offered on the next visit": still the exact order, but of the buttons in the list below the heading "Recent searches".
 - `layout/search.spec.ts`, "Results on the screen stay where they are": leave out the new last row, like those of "tube". All others must still have exactly the same place.
 - `layout/shortcuts.spec.ts`, "Going back returns to an album that was clicked": 9 rows, and `rows.nth(7)` instead of 6: with a row below the albums, the seventh is partly hidden before it is clicked.
@@ -235,3 +237,6 @@ Not tried: Spotify; a network disk; a real phone, iOS Safari and Firefox; a fold
 - Browsing: opening the popup again at the folder where one was; jumping to a letter in a long folder; artists and lengths in folders with more than 100 songs; the end of the alphabet beyond 2,000 entries, which search still finds; sources whose names for the same song differ between folder and lookup.
 - Adding a folder with everything below it, or all songs of an artist.
 - "My Youtube artists" of a channel with very many playlists may need "Try again".
+- If the queue row that opened the details is removed while the album is open, closing leaves the focus on the page body.
+- A reload deep in folders shows the start page, and each step then needs its own Back.
+- A folder page that is open for more than 5 minutes is read again when it is added.

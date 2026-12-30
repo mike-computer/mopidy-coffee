@@ -1,6 +1,10 @@
-# library-pages
+# library-pages Specification
 
-## ADDED Requirements
+## Purpose
+
+Lets everyone browse the folders of the sources, and get from a song to its artists and album.
+
+## Requirements
 
 ### Requirement: The sources with folders are listed
 `POST <path>/api/open` with the type `sources` SHALL list every source that has folders, each as one folder with the source's name, as the same kind of stream as opening an album. No source and not core SHALL be asked for this. A source without folders SHALL NOT be listed.
@@ -36,6 +40,11 @@
 - **WHEN** it is opened
 - **THEN** every song has the title, artists and length that its lookup gave, in the order of the folder
 - **AND** the source was asked for 25, 25 and 10 songs
+
+#### Scenario: Songs that look alike are all listed
+- **GIVEN** a folder with three songs that have different addresses but the same title, artist and length
+- **WHEN** it is opened
+- **THEN** all three are listed
 
 #### Scenario: The songs of a large folder are listed by name
 - **GIVEN** a folder with 101 songs
@@ -102,6 +111,14 @@ The song details and an unfolded song in the popup SHALL offer each artist and t
 - **GIVEN** results with an unfolded song whose album has an address
 - **WHEN** the user presses the album, and then goes back
 - **THEN** the album is shown, and then the same results
+
+### Requirement: The page of an artist or album shows its cover
+The head of an opened artist or album SHALL show the cover of its address beside its name, and the drawing of the look while there is none.
+
+#### Scenario: An opened album and artist show their covers
+- **GIVEN** covers for an album and an artist
+- **WHEN** each is opened from the song details
+- **THEN** its cover stands beside its name
 
 ### Requirement: What was opened from the page leads back to it
 An artist or album that was opened from the song details SHALL be one step in the browser's history. "Back", Esc, the close button and the browser's back button SHALL lead back to the page, at the same address and with the focus where it was. An artist or album opened this way SHALL NOT replace the last search.

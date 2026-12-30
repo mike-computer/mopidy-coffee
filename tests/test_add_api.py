@@ -564,11 +564,14 @@ def test_a_folder_with_too_many_songs_is_refused(tmp_path: Path) -> None:
 
 def test_a_song_that_a_folder_lists_twice_counts_once(tmp_path: Path) -> None:
     entries = [*numbered(100), *track_refs("fake:0")]
-    with browsing(tmp_path, entries) as (mopidy, server, _):
+    with browsing(tmp_path, entries) as (mopidy, server, library):
         response = add_folder(server)
 
         assert response.status == 204, response.body
-        assert len(queued(mopidy)) == 100
+        tracks = mopidy.core.tracklist.get_tracks().get(timeout=LIMIT)
+        assert len(tracks) == 100
+        assert library.lookups == [25, 25, 25, 25]
+        assert tracks[0].length == 1000
 
 
 @pytest.mark.parametrize(
@@ -591,6 +594,16 @@ def test_a_folder_without_songs_is_not_found(
 
         error_of(response, 404, "not_found")
         assert queued(mopidy) == []
+
+
+def test_songs_of_a_folder_that_look_alike_are_all_added(tmp_path: Path) -> None:
+    with browsing(tmp_path, numbered(3)) as (mopidy, server, library):
+        library.title = "The Hobbit"
+
+        response = add_folder(server)
+
+        assert response.status == 204, response.body
+        assert queued(mopidy) == ["fake:0", "fake:1", "fake:2"]
 
 
 def test_a_folder_that_fails_adds_nothing(tmp_path: Path) -> None:

@@ -228,7 +228,7 @@ def make_folder_rows(found: Answer) -> Json:
         folders.setdefault(ref.uri, row)
     return {
         "folders": list(folders.values()),
-        "tracks": _track_rows(found.tracks),
+        "tracks": _track_rows(found.tracks, alike=True),  # Parts of an audio book.
         "artists": _artist_rows(found.artists),
         "albums": _album_rows(found.albums),
         "more": found.more,
@@ -268,14 +268,17 @@ def _derive_albums(tracks: Iterable[Track], query: str) -> Iterator[Album]:
             yield album.replace(artists=artists)
 
 
-def _track_rows(tracks: Iterable[Track]) -> list[Json]:
-    """One row per URI, and per title, artists and length if all are known."""
+def _track_rows(tracks: Iterable[Track], *, alike: bool = False) -> list[Json]:
+    """One row per URI, and per title, artists and length if all are known.
+
+    With `alike`, songs that look the same stay apart.
+    """
     rows: list[Json] = []
     seen: set[object] = set()
     for track in tracks:
         row = make_track_row(track)
         keys: list[object] = [track.uri]
-        if track.name and row["artists"] and track.length:
+        if not alike and track.name and row["artists"] and track.length:
             artists = tuple(sorted(fold(name) for name in row["artists"]))
             keys.append((fold(track.name), artists, track.length // 1000))
         if seen.isdisjoint(keys):

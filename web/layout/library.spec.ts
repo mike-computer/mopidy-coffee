@@ -71,7 +71,12 @@ async function open(page: Page, look: TemplateId, hash = ""): Promise<void> {
 
 const songs = (count: number) =>
   Array.from({ length: count }, (_, i) =>
-    track(`local:${String(i + 1)}`, { title: `Song ${String(i + 1)}` }),
+    track(`local:${String(i + 1)}`, {
+      title: `Song ${String(i + 1)}`,
+      album: "W",
+      albumUri: "local:album:w",
+      artistUris: ["local:artist:i"],
+    }),
   );
 
 const asked = (page: Page) => page.evaluate(() => window.searches!.length);
@@ -419,7 +424,15 @@ for (const look of looks) {
             folder(title, { uri: `s0:folder:${String(i)}` }),
           ),
           tracks: odd.map(({ uri, title, artists, album, lengthMs }) =>
-            track(uri, { title, artists, album, lengthMs }),
+            track(uri, {
+              title,
+              artists,
+              album,
+              lengthMs,
+              // So that an unfolded song has its ways, to be checked too.
+              albumUri: "local:album:x",
+              artistUris: artists.map((_, n) => `local:artist:${String(n)}`),
+            }),
           ),
           artists: odd.map(({ artists, title }, i) =>
             artist(artists.join(", ") || title, {
