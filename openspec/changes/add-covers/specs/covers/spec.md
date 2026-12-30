@@ -11,9 +11,9 @@
 - **THEN** the answer has an ID for the first and null for the second
 
 #### Scenario: A source that fails to find covers
-- **GIVEN** a source that raises an error, and one that cannot find images at all
-- **WHEN** a page asks for covers of both
-- **THEN** all are null, and the second source was not asked
+- **GIVEN** a source that raises an error, one that cannot find images at all, and an address that no source owns
+- **WHEN** a page asks for covers of all three
+- **THEN** all are null, and only the first source was asked
 
 #### Scenario: The smallest image that is wide enough is chosen
 - **GIVEN** a song with images 64, 300 and 640 px wide
@@ -29,18 +29,6 @@
 #### Scenario: A list of covers that is not valid is rejected
 - **WHEN** the list is missing, empty, longer than 10, or holds something other than texts of up to 2000 characters
 - **THEN** the answer is 400 with the code `invalid_request`
-
-### Requirement: Only covers of known music are found
-The server SHALL look up covers only for addresses that are in the queue, are playing, or were sent to a page as a search result, and answer all others with null. The page SHALL never have to know or name the address of an image.
-
-#### Scenario: Covers of search results are found
-- **GIVEN** a search has found a song, an album and an artist that are not in the queue
-- **WHEN** a page asks for their covers
-- **THEN** the answer has the IDs of those that have an image
-
-#### Scenario: An unknown address is not looked up
-- **WHEN** a page asks for a song that is neither in the queue nor was found, or for the web address of an image
-- **THEN** the answer is null, and no source was asked
 
 ### Requirement: Covers never hold up music
 A source SHALL be asked for covers only when nothing else waits for it, with at most 10 addresses in one call. Searches, adding songs, commands and other sources SHALL NOT wait for covers, except for the one call that a source is already answering.
@@ -85,8 +73,23 @@ A source SHALL be asked for covers only when nothing else waits for it, with at 
 - **THEN** the answer is 404 when the time limit is over
 
 #### Scenario: Redirects stay on the web and are limited
-- **WHEN** a cover redirects 3 times, 4 times, or to a `file:` address
-- **THEN** only the first is delivered
+- **WHEN** a cover redirects 3 times, 4 times, to a `file:` address, or once with a redirect with a huge body
+- **THEN** only the first and the last are delivered, and the huge body was not read
+
+#### Scenario: Scrolling past many covers breaks none
+- **GIVEN** a page has asked for hundreds of covers within a moment, more than can be fetched within the time limit
+- **WHEN** it loads the last ones
+- **THEN** they are delivered, only a few of the others were fetched, and none counts as broken
+
+#### Scenario: Covers in sight do not wait for others
+- **GIVEN** a page has asked for 10 covers whose server does not answer
+- **WHEN** it loads a cover from another server
+- **THEN** it is delivered at once
+
+#### Scenario: A proxy that cannot be used
+- **GIVEN** a proxy in Mopidy's settings of a kind that the server cannot use
+- **WHEN** a page is opened and loads a cover from another server
+- **THEN** the page works, and the cover is answered with 404
 
 #### Scenario: Pages share one download
 - **WHEN** two pages load the same cover at the same time
@@ -120,13 +123,18 @@ The page SHALL load covers of the current song and the one after it first, and t
 - **WHEN** 5 seconds have passed and the cover is still on the screen
 - **THEN** it is asked for again, and meanwhile the other covers were loaded
 
+#### Scenario: An address that is too long holds back no others
+- **GIVEN** a song on the screen whose address is longer than 2000 characters
+- **WHEN** the covers on the screen are loaded
+- **THEN** it keeps its drawing, and all others are loaded
+
 #### Scenario: Covers out of sight are forgotten
 - **GIVEN** 300 covers are held
 - **WHEN** another one is loaded
 - **THEN** the oldest one that is not on the screen is released
 
 ### Requirement: Every template shows covers
-Every template SHALL show the cover above the drawing in the player, in the queue and in search results of songs, artists and albums, wherever it shows a drawing. The middle square of the image SHALL be shown. A cover that arrives late SHALL NOT move or resize anything. Covers are decoration and SHALL be hidden from screen readers.
+Every template SHALL show the cover above the drawing in the player, in the queue and in search results of songs, artists and albums, wherever it shows a drawing. The middle square of the image SHALL be shown, without black bars above and below an image of 4:3. A cover that arrives late SHALL NOT move or resize anything. Covers are decoration and SHALL be hidden from screen readers.
 
 #### Scenario: Covers are shown everywhere
 - **GIVEN** covers for a current song, a queued one, and a song, an artist and an album among search results
@@ -145,6 +153,10 @@ Every template SHALL show the cover above the drawing in the player, in the queu
 #### Scenario: Odd covers fill their place
 - **WHEN** covers are wide, tall, 3 px small, white or black
 - **THEN** each fills the same place as the drawing, without breaking the layout
+
+#### Scenario: Black bars are cut off
+- **WHEN** a cover of 4:3 has black bars in its top and bottom eighth
+- **THEN** only the part between them is shown
 
 ### Requirement: Colours follow the cover and stay readable
 Pour SHALL take its colours from the cover of the current song, and those of the drawing until the cover is there or when there is none. Every pair of colours SHALL keep the contrast that the colour tables demand, whatever the cover. Line SHALL keep the colours of the sources.

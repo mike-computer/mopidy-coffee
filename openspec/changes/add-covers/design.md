@@ -7,7 +7,7 @@ Everything below was tried in a throwaway prototype: on fakes, on the dev Mopidy
 | Fact | Evidence |
 | --- | --- |
 | `LibraryProvider.get_images(uris)` returns `dict[Uri, list[Image]]`; an address without images may be missing. The default is `{}`. `Image` has `uri`, `width`, `height`; the last two are often `None` | Mopidy 4.0.5 source |
-| YouTube 4.0.4: 1 to 8 ms for songs, 0.3 s for a playlist it has not seen. One image per song, 1280 x 720, 100 to 270 KB. Nothing for channels | calls |
+| YouTube 4.0.4: 1 to 8 ms for songs, 0.3 s for a playlist it has not seen. Nothing for channels. One image per song: mostly `hq720.jpg`, reported as 720 x 404, really 1280 x 720 and 60 to 270 KB. About one in eight is `hqdefault.jpg`, reported as 480 x 270, really 480 x 360, often with black bars above and below | calls, 90 songs |
 | Local 4.0.1: 2 to 7 ms, addresses such as `/local/<hash>-1280x720.jpeg`. Nothing for artists | calls |
 | Spotify 5.0.1: three sizes, also for artists. Up to 10 songs cost one web request, which may take 10 s when Spotify is down | source only, not tried |
 | `mopidy-file` and streams have no images | source |
@@ -16,19 +16,20 @@ Everything below was tried in a throwaway prototype: on fakes, on the dev Mopidy
 
 `{"uris": ["youtube:video:1", ...]}` is answered with `{"covers": {"youtube:video:1": "<id>", "file:///a.ogg": null}}`. An address that is left out takes longer; the page asks again. It shares the checks of `api-requests` (403, 413, 415); an invalid list is 400 `invalid_request`. There is no other failure: a source that fails gives null.
 
-**`Source.ask(key, send, *, background=False)`** gets a second `OrderedDict`, `_background`. `_work` runs while either has calls and takes from `_background` only when `_waiting` is empty. A background answer is not cached there (it would push out search results), and `MAX_WAITING` does not count it: each known address is asked for once at a time. Add `"get_images"` to `METHODS` in `bridge.py`, so that `source.can("get_images")` works.
+**`Source.ask(key, send, *, background=False)`** gets a second `OrderedDict`, `_background`. `_work` runs while either has calls and takes from `_background` only when `_waiting` is empty. A background answer is not cached there (it would push out search results), and `MAX_WAITING` does not count it: a page has one request at a time, and an address is asked for once at a time. Add `"get_images"` to `METHODS` in `bridge.py`, so that `source.can("get_images")` works.
 
-**`covers.py`** has the class `Covers(sources, hub, client)`, one for all pages:
+**`covers.py`** has the class `Covers(sources, make_client)`, one for all pages:
 
 | Field | Kind | Holds |
 | --- | --- | --- |
-| `_listed` | `LRUCache(20_000)` | addresses sent as search rows |
 | `_found` | `TTLCache(10_000, 600)` | song -> address of its image, or `None` |
 | `_asking` | dict | song -> the task that asks its source |
 | `_addresses` | `LRUCache(10_000)` | ID -> address of the image |
 | `_broken` | `TTLCache(10_000, 600)` | IDs that could not be loaded |
 | `_loaded` | `LRUCache(32 MB, getsizeof=len(data))` | ID -> type and bytes |
 | `_loading` | dict | ID -> the task that downloads it |
+| `_slots` | `asyncio.Semaphore(12)` | downloads that may run at once |
+| `_client` | `httpx.AsyncClient` or `None` | made by the first download |
 
 ```python
 async def find(self, uris: list[str]) -> dict[str, str | None]:
@@ -43,8 +44,7 @@ async def find(self, uris: list[str]) -> dict[str, str | None]:
             waiting.add(self._asking[uri])
             continue
         owner = find_owner(sources, uri)
-        known = uri in self._listed or self._hub.is_playing_or_queued(uri)
-        if known and owner and owner.can("get_images"):
+        if owner and owner.can("get_images"):
             batches.setdefault(owner.id, (owner, []))[1].append(uri)
         else:
             ids[uri] = None
@@ -64,8 +64,8 @@ async def find(self, uris: list[str]) -> dict[str, str | None]:
 
 - `_ask` calls `source.ask(("images", uris), ..., background=True)`, stores one entry in `_found` for **every** address of the batch, `None` after an error (logged at debug), and removes them from `_asking` in `finally`.
 - `choose(images)`: only addresses that begin with `/`, `http://` or `https://`. Of those at least 300 px wide the smallest, else the widest; an unknown width counts as 0. The largest place is 180 px at two dots per px.
-- `_register(address)`: the ID is `sha256(address).hexdigest()[:32]`. It returns `None` for an ID in `_broken`, and starts the download of a remote image at once, because the page asks for it next. With that, 30 covers took 1.7 s instead of 4.2 s.
-- **Known addresses.** `search_api.py` calls `covers.list_rows(message)` for each source message before sending it, which notes the `uri` of its tracks, artists and albums. `StateHub.is_playing_or_queued(uri)` looks in a `frozenset` that `_read_queue` makes in the same thread as the JSON, and at the current song.
+- `_register(address)`: the ID is `sha256(address).hexdigest()[:32]`. It returns `None` for an ID in `_broken`, and else notes the address. It starts the download of a remote image early, because the page asks for it next, but only while `len(_loading) < EARLY` (10): someone who scrolls fast asks for hundreds of covers and looks at few. The others start when a page loads them.
+- An address that no source owns, or whose source has no images, gives null.
 
 *Alternatives:* one `GET api/cover?uri=` per song: no batches, and a busy source would hold the page's only cover connection. Addresses in the queue's JSON: covers for 1,000 songs that nobody looks at.
 
@@ -81,12 +81,27 @@ The route takes `[0-9a-f]{32}`.
 
 The first two get `Cache-Control: private, max-age=86400`, errors keep `no-store`.
 
-**Download.** One `httpx.AsyncClient`, made in `make_routes`: `follow_redirects=True`, `max_redirects=3`, `limits=httpx.Limits(max_connections=8)`, `timeout=None`, `proxy=format_proxy(config["proxy"])`, and the headers `Accept-Encoding: identity` and `User-Agent: format_user_agent("Mopidy-Coffee/<version>")` (both functions from `mopidy.httpclient`). The tests' config in `mopidy_http.py` needs `"proxy": {}`.
+**Download.** `make_routes` passes `make_client`, a `partial` of `httpx.AsyncClient` with `timeout=None`, `proxy=format_proxy(config["proxy"])`, and the headers `Accept-Encoding: identity` and `User-Agent: format_user_agent("Mopidy-Coffee/<version>")` (both functions from `mopidy.httpclient`). It is called by the first download, not in `make_routes`: httpx raises for a proxy it cannot use, such as `socks4`, and that would take the whole page away. The tests' config in `mopidy_http.py` needs `"proxy": {}`.
 
 ```python
+async def load(self, id: str) -> Loaded | None:
+    if loaded := self._loaded.get(id):
+        return loaded
+    address = self._addresses.get(id)
+    if not address or id in self._broken:
+        return None
+    # Shielded: a page that leaves does not cancel it for the others.
+    return await asyncio.shield(self._start(id, address))
+
+def _start(self, id: str, address: str) -> asyncio.Task[Loaded | None]:
+    if id not in self._loading:
+        self._loading[id] = asyncio.create_task(self._load(id, address))
+    return self._loading[id]
+
 async def _load(self, id: str, address: str) -> Loaded | None:
     try:
-        async with asyncio.timeout(LOAD_LIMIT):  # 10 s, the whole download
+        # In this order: waiting for a slot must not use up the time.
+        async with self._slots, asyncio.timeout(LOAD_LIMIT):  # 10 s
             data = await self._download(address)
         type = find_type(data)
         if not type:
@@ -101,30 +116,51 @@ async def _load(self, id: str, address: str) -> Loaded | None:
     return loaded
 
 async def _download(self, address: str) -> bytes:
-    async with self._client.stream("GET", address) as response:
-        response.raise_for_status()
-        data = bytearray()
-        # Raw: a small compressed answer could unpack to gigabytes.
-        async for part in response.aiter_raw():
-            data += part
-            if len(data) > MAX_BYTES:  # 5 MB
-                raise ValueError("too large")
-        return bytes(data)
+    if not self._client:
+        self._client = self._make_client()
+    request = self._client.build_request("GET", address)
+    for _ in range(4):  # The address and 3 redirects.
+        # Not `follow_redirects`: httpx would read and unpack the body of each.
+        response = await self._client.send(request, stream=True)
+        try:
+            if not response.next_request:
+                response.raise_for_status()
+                data = bytearray()
+                # Raw: a small compressed answer could unpack to gigabytes.
+                async for part in response.aiter_raw():
+                    data += part
+                    if len(data) > MAX_BYTES:  # 5 MB
+                        raise ValueError("too large")
+                return bytes(data)
+        finally:
+            await response.aclose()
+        request = response.next_request
+    raise ValueError("too many redirects")
 ```
 
-Pages wait for the shared task with `asyncio.shield`, so one that leaves does not cancel it for the others. Types by first bytes: `ff d8 ff`; `89 PNG 0d 0a 1a 0a`; `GIF8`; `WEBP` at 8; `ftypavif` at 4.
+A redirect with 1 MB of gzip that unpacks to 1 GB took the process to 2 GB with `follow_redirects`; with this loop it stayed at 34 MB, also for a redirect whose body never ends.
 
-**Security.** The page names only songs and IDs, so this is no open proxy. SVG is refused, because it can run scripts when opened. Private network addresses are allowed: the address comes from an installed backend, and media servers live there. Whoever could plant one, for example through a podcast feed, gets no new power, because Mopidy already opens any address that is added to the queue; and only images come back.
+There are two more slots than early downloads, so that a cover on the screen need not wait for those that nobody looks at any more. Tried with 670 addresses asked for in 2 s and then 10 on the screen:
+
+| Slots, early | Early ones hang | Every image takes 0.6 s: first on the screen | 30 covers of 0.6 s without scrolling |
+| --- | --- | --- | --- |
+| 8, 10 | the first waits 7.9 s | 1.0 s | 3.8 s |
+| 8, 6 | no wait | 0.6 s | 9.2 s |
+| **12, 10** | no wait | 0.6 s | 1.9 s |
+
+None of the images that answered was marked as broken. Types by first bytes: `ff d8 ff`; `89 PNG 0d 0a 1a 0a`; `GIF8`; `WEBP` at 8; `ftypavif` at 4.
+
+**Security.** A page names music and IDs, never the address of an image: the web address of one belongs to no source with images and gives null. The image address comes from an installed backend. Where a backend takes it from a page or feed on the web, someone could still choose it. That is accepted: `api/open` already lets a backend open any address, and Mopidy plays any that is added to the queue. From here only files that begin like an image come back. For the same reason private network addresses are allowed, because media servers live there. SVG is refused, because it can run scripts when opened.
 
 *Alternatives:* `requests` needs threads. Tornado's client knows no proxy. Pillow, to shrink images on the server, would be a new compiled dependency on small devices; the page does it.
 
-**Waiting.** Mopidy is waited for only in the source's own lane, as for searches, so neither the IOLoop nor core waits. A source that is answering for covers finishes that call first: a few ms, or one web request. Downloads are asynchronous and touch no Mopidy actor.
+**Waiting.** Mopidy is waited for only in the source's own lane, as for searches, so neither the IOLoop nor core waits. A source that is answering for covers finishes that call first: a few ms, or one web request. Downloads are asynchronous and touch no Mopidy actor. Making the client holds the IOLoop once, for 7 to 15 ms here.
 
 ## 3. Loading in the page: `core/covers.ts`
 
 A browser opens six connections: the push stream takes one, search at most three, covers one. A command with a hanging search and a hanging cover took 3 ms.
 
-- `covers`: a zustand store `Record<uri, Cover | null>`, `null` for none. `useCover(uri)` returns `{ref, cover}`; one `IntersectionObserver` for all covers counts in `shown: Map<uri, number>` how often an address is in sight. Rows that `content-visibility` skips, and drawings that a look hides, are not in sight. An empty address is never watched.
+- `covers`: a zustand store `Record<uri, Cover | null>`, `null` for none. `useCover(uri)` returns `{ref, cover}`; one `IntersectionObserver` for all covers counts in `shown: Map<uri, number>` how often an address is in sight. Rows that `content-visibility` skips, and drawings that a look hides, are not in sight. An address that is empty or longer than 2000 characters is never wanted, neither in sight nor in `first`: one of them would turn the whole request into a 400 and hold back all others.
 - `startCovers()`, called in `main.tsx` after `startConnection()`, keeps `first` up to date: the current song, and the first of `splitQueue(...).next` when the order is known. So the next song usually starts in its own colours. Not at import: tests would send requests.
 - One loop makes one request at a time and decides anew before each:
 
@@ -153,13 +189,17 @@ async function work(): Promise<void> {
 
 `ask` stores IDs in `ids`, `null` in `covers`, and puts off what the answer leaves out. Both requests in `api/covers.ts` use `AbortSignal.timeout(20_000)`, and `findCovers` throws when the answer is not ok. `keep` removes the oldest covers above 300 that are neither in `shown` nor in `first`, and revokes their object URLs.
 
-**`core/image.ts`**: `prepare(file)` gives `{url, pixels}`. `createImageBitmap(file)`; draw the middle square with `imageSmoothingQuality = "high"` on white, into a canvas of `min(360, square)` px that becomes a JPEG (`toBlob`, 0.9) with an object URL, and into one of 32 x 32 px for the colours; `image.close()`. This is needed: 30 scans of 3000 px from a local library would take 1 GB. Decoding runs beside the page: no long task with a 4 MB file and a six times slower processor. Chromium refuses images of 30,000 px, which gives `null`.
+**`core/image.ts`**: `prepare(file)` gives `{url, pixels}`. `createImageBitmap(file)`; draw the middle square with `imageSmoothingQuality = "high"` on white, into a canvas of `min(360, square)` px that becomes a JPEG (`toBlob`, 0.9) with an object URL, and into one of 32 x 32 px for the colours; `image.close()`. This is needed: 30 scans of 3000 px from a local library would take 1 GB.
+
+**Black bars.** Before that, when `Math.abs(width / height - 4 / 3) < 0.01`, draw the top and the bottom eighth of the image into 32 x 4 px each. If no r, g or b in them is 32 or more, use only the middle three quarters of the height, and of that the middle square. Tried in Chromium with 90 `hqdefault.jpg` of YouTube: the brightest value in the eighths was at most 11 in 80 of them, which were cut, and 80 to 255 in the other 10, which were left whole.
+
+Decoding runs beside the page: no long task with a 4 MB file and a six times slower processor. Chromium refuses images of 30,000 px, which gives `null`.
 
 ## 4. Showing covers
 
 `shared/CoverPicture.tsx`: `<span ref aria-hidden="true" className={"cover " + className} style>` with the drawing as child and, when loaded, `<img key={url} src={url} alt="" draggable={false} />`. `Cover.tsx` of both looks wraps its drawing in it, and the classes and Pour's `clipPath` move to the span. The popup needs no change: its rows already pass the address of the song, artist or album.
 
-`shared/cover.css`, imported in `index.css` **before** the looks, in `@layer components`: `.cover` is `display: grid; flex: none; overflow: hidden`; its children have `grid-area: 1 / 1; width: 100%; height: 100%; min-height: 0`; the second one fades in for 0.3 s. Do not place the children absolutely: Pour's open queue makes `.pour-cover` static, and the cover would fill the whole slab.
+`shared/cover.css`, imported in `index.css` **before** the looks, in `@layer components`. In `line.css`, `.line-find .search-song > .line-thumb` from 560 px up must say `display: grid` instead of `block`, or the cover lies below the drawing and is cut off. `.cover` itself is `display: grid; flex: none; overflow: hidden`; its children have `grid-area: 1 / 1; width: 100%; height: 100%; min-height: 0`; the second one fades in for 0.3 s. Do not place the children absolutely: Pour's open queue makes `.pour-cover` static, and the cover would fill the whole slab.
 
 | | Pour | Line |
 | --- | --- | --- |
@@ -197,7 +237,7 @@ Covers cannot be focused and have no text; keyboard and screen readers notice no
 
 In `schemes.ts`, split `variablesOf(colours)` and `pairsOf(colours)` out of the tables, so that covers pass the same pairs. Result over 800 covers (512 of one colour, 288 of two): none too low; the tightest is the rail on ink, 3.28 of 3. It takes 0.4 ms.
 
-`marbling.ts`: `ink(index, inks = recipe's)`, and `poolOf(index, inks)` for the background, which keeps only the last object URL and revokes the one before. The pattern stays that of the drawing. `index.tsx` gets `useColours()`, memoised on the recipe and `useCurrentCover()`. The existing fade of the pool covers the change.
+`marbling.ts`: `ink(index, inks = recipe's)`, and `poolOf(index, inks)` for the background. It keeps the last object URL with its index and inks, returns the same URL for the same ones, and revokes it only when they change. `StrictMode` runs `useMemo` twice and keeps the first result, so a second URL would revoke the one in use. The pattern stays that of the drawing. `index.tsx` gets `useColours()`, memoised on the recipe and `useCurrentCover()`. The existing fade of the pool covers the change.
 
 ## 6. The drifting ink: `Pool.tsx` and `drift.ts`
 
@@ -209,7 +249,7 @@ The concept computes 36 drops for each pixel. We draw the still picture once int
 | Ours, 15 pictures/s, 1 million pixels | 0.4 to 0.5 | 0.04 ms |
 | Paused, reduced motion, no WebGL | 0 | none |
 
-A phone's graphics chip does this kind of work far faster, but no real phone was tried. That is part of the smoke run. If a phone gets warm, task 8 can be reverted alone; nothing else depends on it.
+The review measured 0.8 cores in software on 360 x 740 with three dots per px. A phone's graphics chip does this kind of work far faster, but no real phone was tried. That is part of the smoke run. If a phone gets warm, task 8 can be reverted alone; nothing else depends on it.
 
 `Pool` replaces the `div` of the background, with the picture's URL as `key`, and has a `<canvas hidden>` that fills it. `startDrift(canvas, picture)` returns `{setPlaying, stop}`.
 
@@ -249,6 +289,8 @@ void main() {
 | Source fails, is missing or has no images | Drawings, for 10 minutes on the server and until a reload on the page |
 | Core busy | Covers do not use core; they arrive as usual |
 | Image server slow, down, or sends something else | At most 10 s, then the drawing; not fetched again for 10 minutes |
+| Someone scrolls past hundreds of covers | At most 10 downloads start early; those on the screen come first |
+| A proxy in `mopidy.conf` that httpx cannot use | No covers from other servers; the page and local covers work |
 | Client leaves during a request | Lookup and download end by themselves and serve the next page |
 | Push connection lost | Covers that are there stay; missing ones are asked for every 5 s |
 | Many pages change song at once | One lookup and one download, shared |
@@ -257,12 +299,13 @@ void main() {
 
 ## 8. Test support
 
-- A fake library with `get_images` and a gate, through `running_mopidy(libraries=...)`. Queue its songs and read a snapshot from `server.events()` before asking, so that the hub knows them.
+- A fake library with `get_images` and a gate, through `running_mopidy(libraries=...)`.
 - An image server: `ThreadingHTTPServer` on 127.0.0.1 that counts requests and has one path for each case of section 2. Patch `covers.LOAD_LIMIT` and `covers.FIND_LIMIT` only where a test waits for them.
-- jsdom has no `IntersectionObserver` and `ResizeObserver`: inert ones go into `web/src/test/setup.ts`. In `covers.test.ts` a fake observer reports what is in sight, and `core/image` is mocked.
-- `web/layout/covers.ts` answers `**/api/covers` and `**/api/cover/*` with PNG files of one colour and any size, made with `node:zlib` (`deflateSync`, `crc32`).
-- Headless Chromium has no WebGL by itself. Debian's gets it from `--use-angle=gl-egl --ignore-gpu-blocklist`. Playwright's own, which CI uses, should need `--use-angle=swiftshader --enable-unsafe-swiftshader`; this was not tried. Choose by `process.env.CI`, as `chromium.ts` does, and let the tests fail without WebGL rather than skip.
+- jsdom has no `IntersectionObserver` and `ResizeObserver`: inert ones go into `web/src/test/setup.ts`, and `URL.revokeObjectURL = () => {}` beside its `createObjectURL`. In `covers.test.ts` a fake observer reports what is in sight, and `core/image` is mocked.
+- `installPlayer` in `web/layout/player.ts` answers `**/api/covers` with `{"covers": {}}`, so that the existing checks do not ask the preview server. A route added later goes first.
+- `web/layout/covers.ts` answers `**/api/covers` and `**/api/cover/*` with PNG files of one colour and any size, if wanted with black bars, made with `node:zlib` (`deflateSync`, `crc32`).
+- WebGL in headless Chromium: Playwright's own, which CI uses, has it without flags (tried in the review, on arm64). Debian's needs `--use-angle=gl-egl --ignore-gpu-blocklist`. In `drift.spec.ts` add these `args` to `launchOptions` only when it has an `executablePath`. Let the tests fail without WebGL rather than skip.
 
 ## Later
 
-Left out on purpose; each keeps the drawing: a YouTube video without a large thumbnail after a restart of Mopidy, when its backend guesses an address that does not exist; trying another size when one is broken; a failed cover before a reload; pictures with black bars or transparent parts; covers for artists without one; stopping the ink while the queue or the search covers it on a phone.
+Left out on purpose; each keeps the drawing: a YouTube video without a large thumbnail after a restart of Mopidy, when its backend guesses an address that does not exist; trying another size when one is broken; a failed cover before a reload; black bars at the sides, in other shapes or with writing in them, and transparent parts; covers for artists without one; stopping the ink while the queue or the search covers it on a phone.
