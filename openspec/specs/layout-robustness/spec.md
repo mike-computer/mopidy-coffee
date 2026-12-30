@@ -79,7 +79,7 @@ Every text and control of a template SHALL meet the contrast of WCAG 2.2 AA in e
 - **THEN** every text pair has a ratio of at least 4.5, and every pair for icons and controls at least 3
 
 ### Requirement: Long queues stay fast
-The page SHALL stay responsive with 1,000 queue entries. It SHALL lay out only the entries near the visible part, and a change of track SHALL only update the entries whose state changes.
+The page SHALL stay responsive with 1,000 queue entries. It SHALL lay out only the entries near the visible part, and a change of track SHALL only update the entries whose state or waiting time changes.
 
 #### Scenario: Only visible entries are laid out
 - **GIVEN** a queue of 1,000 entries
@@ -89,12 +89,12 @@ The page SHALL stay responsive with 1,000 queue entries. It SHALL lay out only t
 #### Scenario: A new track updates only the entries that changed
 - **GIVEN** a queue of 1,000 entries
 - **WHEN** the next entry becomes the current one
-- **THEN** no more than three entries are changed in the page
+- **THEN** no more than three entries are changed in the page, apart from waiting times
 
 #### Scenario: The passing time does not touch the queue
 - **GIVEN** a playing track and a queue of 1,000 entries
 - **WHEN** the position advances
-- **THEN** no entry other than the current one is changed in the page
+- **THEN** nothing but waiting times is changed in the entries other than the current one, and those at most every 10 seconds
 
 ### Requirement: Fonts come from the extension
 The page SHALL load its fonts from the extension only, so that it looks the same without internet access. They SHALL cover Vietnamese completely. Scripts they do not cover SHALL use the device's fonts. The wheel SHALL contain the licence of every font it ships.
