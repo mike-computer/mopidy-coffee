@@ -39,7 +39,7 @@ pnpm -C web exec vitest run src/App.test.tsx -t "test name" # one frontend test
 uv run ruff check --fix && uv run ruff format && pnpm -C web format # fix style
 docker compose -f dev/mopidy/compose.yaml up -d --build --wait # real Mopidy 4 with this checkout, on port 6690
 pnpm -C web dev   # Vite dev server, proxying /api to that Mopidy
-pnpm -C web e2e   # Playwright against that Mopidy
+make e2e          # journeys in Chromium and WebKit against a real Mopidy of their own, ports 6795 and 6796 (E2E_PORT, E2E_PATH_PORT, E2E_ARGS)
 ```
 
 `make check` runs its parts in parallel and prints the output of those that failed; the list is in `scripts/check.py`. It also logs each failure to `check-failures.jsonl` in the shared git directory, except in CI. Coverage must stay above 75% in both halves.
@@ -61,7 +61,8 @@ pnpm -C web e2e   # Playwright against that Mopidy
 | `src/mopidy_coffee/covers.py`, `cover_api.py` | Finds, downloads and serves covers. Remote images go through `Covers`, with limits, because the browser must read their pixels |
 | `tests/fakes.py`, `tests/mopidy_http.py`, `tests/image_server.py` | A real Core with fake actors, Mopidy's real web server, and a server of odd images, for tests |
 | `tests/` | pytest |
-| `web/src/`, `web/e2e/` | Frontend with its vitest tests beside the code; Playwright specs |
+| `web/src/` | Frontend with its vitest tests beside the code |
+| `web/e2e/`, `dev/mopidy/compose.e2e.yaml`, `tests/slow_source/` | `make e2e`: whole journeys, `page.ts` for what a person does, `mopidy.ts` for the setup, and a Mopidy with a source that is slow to answer. They clear the queue and the playlists, so they refuse any other Mopidy |
 | `web/layout/` | `make layout`: checks of every template in a real browser, with odd music and without Mopidy |
 | `web/eslint.config.js` | Lint, including the import boundaries for `src/templates/<name>`, `src/core` and `src/api` |
 | `web/src/api/` | Server messages and requests. Only `src/core` uses it |
@@ -83,7 +84,7 @@ pnpm -C web e2e   # Playwright against that Mopidy
 
 - `.python-version` selects Python 3.13, the oldest supported version. Let uv download it: a system Python often lacks the headers PyGObject needs.
 - Also needed: Node 24, `jq` for the Claude hooks, and the pnpm version pinned in `web/package.json`. pnpm refuses releases younger than one day.
-- Playwright uses `/usr/bin/chromium` when it exists (not in CI). Otherwise run `pnpm -C web exec playwright install chromium` once.
+- Playwright uses `/usr/bin/chromium` when it exists (not in CI). Otherwise run `pnpm -C web exec playwright install chromium` once. `make e2e` also needs `pnpm -C web exec playwright install --with-deps webkit`.
 - One dev Mopidy per git worktree: set `COMPOSE_PROJECT_NAME` and `MOPIDY_COFFEE_PORT` in the shell or in the gitignored `dev/mopidy/.env`. Use ports from 6700 up, because Chromium blocks 6697 (`ERR_UNSAFE_PORT`). The Vite proxy and Playwright follow the same port. Stop it with `docker compose -f dev/mopidy/compose.yaml down`.
 - Git hooks are shared by all worktrees of a clone.
 
