@@ -295,6 +295,10 @@ class StateHub:
             ),
             self._read_timeout,
         )
+        # Mopidy may say that it plays without a song: for good when the current
+        # one was removed and the next could not be started.
+        if tl_track is None:
+            state = PlaybackState.STOPPED
         position = (
             None if state == PlaybackState.STOPPED else await self._read_position()
         )
