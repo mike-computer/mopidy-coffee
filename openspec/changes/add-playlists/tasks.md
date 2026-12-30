@@ -20,7 +20,7 @@ Start only when `add-library-pages` is merged. Test first in every task: write t
 
 ## 3. The popup, in both looks
 
-- [ ] 3.1 **Finding, opening and adding.** `BrowseRow`, `FolderItem`, `PlaylistHead`, `List`, `AlbumItem`, the icons (section 5).
+- [x] 3.1 **Finding, opening and adding.** `BrowseRow`, `FolderItem`, `PlaylistHead`, `List`, `AlbumItem`, the icons (section 5).
   - Contract tests in the new `templates/playlists.contract.test.tsx` with `describeTemplates`: all scenarios of "Playlists are found in the search popup", "A whole playlist can be added from the popup" and "The phone's back button leaves one step at a time". Change the contract tests that section 7 names.
 - [ ] 3.2 **Saving.** `SaveQueue` and the styles (section 5).
   - Contract tests in the same file: the other scenarios of "The queue is saved from the list of playlists", "Typing a name is not a shortcut", and `findAxeViolations` for "Every playlist page is readable and accessible".

@@ -433,7 +433,7 @@ describeTemplates("library", (show) => {
       [...list().querySelectorAll("[data-pick]")].map((row) => row.textContent);
 
     expect(said()).toContain("Nothing was found.");
-    expect(rows()).toEqual(["Browse folders"]);
+    expect(rows()).toEqual(["Browse folders", "Playlists"]);
 
     submit("ann");
     await send(
@@ -444,7 +444,7 @@ describeTemplates("library", (show) => {
     press("Artists");
 
     expect(inDialog().getByText("No artists here.")).toBeTruthy();
-    expect(rows()).toEqual(["Browse folders"]);
+    expect(rows()).toEqual(["Browse folders", "Playlists"]);
     expect(
       inDialog()
         .getByText("No artists here.")
@@ -583,12 +583,15 @@ describeTemplates("library", (show) => {
       answered("Files", { tracks: [track("fake:1")] }),
     );
     expect(noButton("Browse folders")).toBeNull();
+    expect(noButton("Playlists")).toBeNull();
     expect(list().lastElementChild!.className).toBe("search-waiting");
 
     if (status) await send(answered("Local", {}, status), complete);
     else press("Stop");
 
-    expect(list().lastElementChild!.textContent).toBe("Browse folders");
+    expect(list().lastElementChild!.textContent).toBe(
+      "Browse foldersPlaylists",
+    );
   });
 
   test("The sources are listed anew every time", async () => {

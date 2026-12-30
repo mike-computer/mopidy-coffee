@@ -678,6 +678,7 @@ describeTemplates("keyboard shortcuts", (show) => {
     );
 
     press("ArrowDown"); // "Browse folders"
+    press("ArrowDown"); // "Playlists"
     press("ArrowDown");
     press("Enter");
 

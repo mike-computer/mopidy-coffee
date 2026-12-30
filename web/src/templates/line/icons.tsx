@@ -81,6 +81,13 @@ export const FolderIcon = () => (
   </Glyph>
 );
 
+export const PlaylistIcon = () => (
+  <Glyph>
+    <path d="M3 6h18M3 12h9M3 18h9" />
+    {solid("M15 10.500v10l7-5z")}
+  </Glyph>
+);
+
 export const OpenIcon = () => (
   <Glyph>
     <path d="m9 5 7 7-7 7" />
