@@ -17,7 +17,7 @@ from mopidy.models import TlTrack, Track
 from mopidy.types import PlaybackState, TracklistId
 
 from .api import ApiError, CommandHandler, invalid
-from .bridge import MopidyFuture, in_turn, then
+from .bridge import MopidyFuture, in_turn, switched, then
 from .player_api import make_play, other_than, read_int
 
 # So many steps can be undone, of all users together.
@@ -119,7 +119,7 @@ def play(core: CoreProxy, tlid: TracklistId) -> MopidyFuture[None]:
             return None
         if tlid == seen.current:
             return make_play(core)
-        return core.playback.play(tlid=tlid)
+        return switched(core, core.playback.play(tlid=tlid), seen.current)
 
     return then(look(core), follow)
 
@@ -147,9 +147,9 @@ def remove(
             if target is None or target == tlid:
                 step.stopped = tlid if playing else None
                 return playback.stop()
-            if playing:
-                return playback.play(tlid=target)
-            return playback.next()  # Keeps a pause.
+            # `next` keeps a pause.
+            change = playback.play(tlid=target) if playing else playback.next()
+            return switched(core, change, tlid)
 
         if tlid != seen.current:
             return take_out()
@@ -313,8 +313,8 @@ def undo(core: CoreProxy, history: History, name: str) -> MopidyFuture[bool]:
                 finish(new_ids)
                 if step.stopped is None or seen.current is not None:
                     return True
-                playing = core.playback.play(tlid=new_ids[step.stopped])
-                return playing.map(lambda _: True)
+                change = core.playback.play(tlid=new_ids[step.stopped])
+                return switched(core, change, None).map(lambda _: True)
 
             return then(put_back(core, seen, step), restart)
         if step.moved is not None:

@@ -157,6 +157,98 @@ def test_removing_the_current_song_in_random_mode_plays_another_one(
     assert song in ("b", "c", "d")
 
 
+def next_song(server: Server, left: int) -> None:
+    assert server.post("/api/playback/next", {"tlid": left}).status == 204
+
+
+def test_clear_right_after_next_keeps_the_new_song(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    a, _, _ = queue(mopidy, "a b c")
+    start(mopidy, a)
+
+    with mopidy.loading_slowly():
+        next_song(server, a)
+        step(server, "clear")
+
+    assert queued(mopidy) == "b"
+    assert playing(mopidy) == ("playing", "b")
+
+
+def test_shuffle_right_after_next_leaves_the_new_song_in_its_place(
+    mopidy: FakeMopidy, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(random, "shuffle", lambda songs: songs.reverse())
+    a, _, _, _ = queue(mopidy, "a b c d")
+    start(mopidy, a)
+
+    with mopidy.loading_slowly():
+        next_song(server, a)
+        step(server, "shuffle")
+
+    assert queued(mopidy) == "a b d c"
+    assert playing(mopidy) == ("playing", "b")
+
+
+@pytest.mark.parametrize(
+    ("removed", "left", "song"), [(0, "b c", "b"), (1, "a c", "c")]
+)
+def test_remove_right_after_next_knows_the_new_song(
+    mopidy: FakeMopidy, server: Server, removed: int, left: str, song: str
+) -> None:
+    ids = queue(mopidy, "a b c")
+    start(mopidy, ids[0])
+
+    with mopidy.loading_slowly():
+        next_song(server, ids[0])
+        step(server, "remove", {"tlid": ids[removed]})
+
+    assert queued(mopidy) == left
+    assert playing(mopidy) == ("playing", song)
+
+
+def test_undo_right_after_next_puts_a_song_behind_the_new_one(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    a, b, _, _ = queue(mopidy, "a b c d")
+    start(mopidy, a)
+    name = step(server, "remove", {"tlid": b})
+
+    with mopidy.loading_slowly():
+        next_song(server, a)
+        undo(server, name)
+
+    assert queued(mopidy) == "a c b d"
+
+
+def test_a_played_entry_is_current_when_play_is_answered(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    a, _, c = queue(mopidy, "a b c")
+    start(mopidy, a)
+
+    with mopidy.loading_slowly():
+        done(server, "play", {"tlid": c})
+        step(server, "clear")
+
+    assert queued(mopidy) == "c"
+    assert playing(mopidy) == ("playing", "c")
+
+
+def test_the_song_that_undo_starts_again_is_current_at_once(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    _, b = queue(mopidy, "a b")
+    start(mopidy, b)
+    name = step(server, "remove", {"tlid": b})
+
+    with mopidy.loading_slowly():
+        undo(server, name)
+        step(server, "clear")
+
+    assert queued(mopidy) == "b"
+
+
 def test_removing_the_last_song_stops_playback(
     mopidy: FakeMopidy, server: Server
 ) -> None:
@@ -507,3 +599,46 @@ def test_undo_does_not_ask_a_music_source(mopidy: FakeMopidy, server: Server) ->
     tracks = mopidy.core.tracklist.get_tracks().get(timeout=LIMIT)
     assert [track.name for track in tracks] == ["fake:a", "fake:b"]
     mopidy.controls.search_gate.open()
+
+
+def test_in_random_mode_any_song_can_be_moved_before_the_current_one(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    _, _, c, d = queue(mopidy, "a b c d")
+    start(mopidy, c)
+    mopidy.core.tracklist.set_random(True).get(timeout=LIMIT)
+
+    step(server, "move", {"tlid": d, "after": None})
+
+    assert queued(mopidy) == "d a b c"
+
+
+def test_undo_does_not_interrupt_a_song_that_was_started_since(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    a, b = queue(mopidy, "a b")
+    start(mopidy, b)
+    name = step(server, "remove", {"tlid": b})
+    start(mopidy, a)
+    mopidy.controls.position_ms = 7_000
+
+    undo(server, name)
+
+    assert queued(mopidy) == "a b"
+    assert playing(mopidy) == ("playing", "a")
+    assert position(mopidy) == 7_000
+
+
+def test_undo_of_shuffle_keeps_a_song_that_others_have_put_in_between(
+    mopidy: FakeMopidy, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(random, "shuffle", lambda songs: songs.reverse())
+    a, _, _, _ = queue(mopidy, "a b c d")
+    start(mopidy, a)
+    name = step(server, "shuffle")
+    assert queued(mopidy) == "a d c b"
+    mopidy.core.tracklist.add(uris=[Uri("fake:x")], at_position=2).get(timeout=LIMIT)
+
+    undo(server, name)
+
+    assert queued(mopidy) == "a b x c d"
