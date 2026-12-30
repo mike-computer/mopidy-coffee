@@ -41,14 +41,14 @@ const current = entry(1, { title: "Now", album: "One" });
 const queued = entry(2, { title: "Later", album: "Two" });
 const found = ["local:1", "local:artist:1", "local:album:1"];
 
-function live(): void {
+function live(playing = current): void {
   act(() => {
     applyMessage(
       snapshot({
         state: state({
           playback: {
             state: "paused",
-            current,
+            current: playing,
             positionMs: 0,
             streamTitle: null,
           },
@@ -71,6 +71,14 @@ function loaded(...uris: string[]): void {
       ),
     );
   });
+}
+
+function red() {
+  const pixels = new Uint8ClampedArray(32 * 32 * 4);
+  for (let index = 0; index < pixels.length; index += 4) {
+    pixels.set([220, 20, 20, 255], index);
+  }
+  return { url: "blob:red", pixels };
 }
 
 async function search(): Promise<HTMLElement> {
@@ -148,5 +156,21 @@ describeTemplates("covers", (show) => {
     // The drawing stays below the cover, so that nothing is empty meanwhile.
     expect(player().children).toHaveLength(2);
     expect(drawing()).toBe(before);
+  });
+
+  test("Pour takes its colours from the cover, and Line keeps those of the sources", async () => {
+    await show();
+    const look = localStorage.getItem("mopidy-coffee.template");
+    const colours = () => document.documentElement.style.cssText;
+    live();
+    const drawn = colours();
+    act(() => {
+      covers.setState({ [current.uri]: red() });
+    });
+
+    expect(colours() === drawn).toBe(look === "line");
+    // A song without a cover, of the same album and so with the same drawing.
+    live(entry(3, { album: "One" }));
+    expect(colours()).toBe(drawn);
   });
 });

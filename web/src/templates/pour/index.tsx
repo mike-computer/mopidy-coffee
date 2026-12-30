@@ -1,6 +1,7 @@
 /** Pour: marbled ink that recolours with each album, after `design/concepts/1-pour`. */
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 
+import { useCurrentCover } from "../../core/covers";
 import { openDialog } from "../../core/dialog";
 import { usePage, useQueueFocus } from "../../core/page";
 import { useAppState } from "../../core/store";
@@ -9,11 +10,12 @@ import { Messages } from "../../shared/Messages";
 import { useRootColours } from "../../shared/use-root-colours";
 import { Cover } from "./Cover";
 import { LookIcon } from "./icons";
-import { drawing } from "./marbling";
+import { poolOf } from "./marbling";
+import { paletteOf } from "./palette";
 import { Progress } from "./Progress";
 import { Queue } from "./Queue";
 import { QueueLink } from "./QueueLink";
-import { recipes } from "./schemes";
+import { recipes, variablesOf } from "./schemes";
 import { Search } from "./Search";
 import { SearchButton } from "./SearchButton";
 import { Song } from "./Song";
@@ -28,11 +30,22 @@ function useRecipe(): number {
   });
 }
 
+/** The colours of the current cover; those of the drawing until it is there. */
+function useColours(recipe: number) {
+  const cover = useCurrentCover();
+  return useMemo(() => {
+    if (!cover) return recipes[recipe]!;
+    const colours = paletteOf(cover.pixels);
+    return { ...colours, variables: variablesOf(colours) };
+  }, [recipe, cover]);
+}
+
 export default function Pour() {
   const page = usePage();
   const recipe = useRecipe();
-  const { variables, ink } = recipes[recipe]!;
+  const { variables, ink, inks } = useColours(recipe);
   useRootColours(variables, ink);
+  const pool = poolOf(recipe, inks);
   const heading = useRef<HTMLHeadingElement>(null);
   const queueLink = useRef<HTMLAnchorElement>(null);
   useQueueFocus(heading, queueLink);
@@ -41,10 +54,10 @@ export default function Pour() {
     <main className="pour" data-page={page}>
       {/* The key lets the new ink fade in. */}
       <div
-        key={recipe}
+        key={pool}
         className="pour-pool"
         aria-hidden="true"
-        style={{ backgroundImage: `url("${drawing(recipe).pool}")` }}
+        style={{ backgroundImage: `url("${pool}")` }}
       />
       <header data-slot="name" data-player className="pour-name">
         <h1>Mopidy Coffee</h1>

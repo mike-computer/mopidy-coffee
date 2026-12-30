@@ -10,7 +10,7 @@ import { createStore } from "zustand/vanilla";
 import { findCovers, loadCover } from "../api/covers";
 import { type Cover, prepare } from "./image";
 import { splitQueue } from "./queue";
-import { store } from "./store";
+import { store, useAppState } from "./store";
 
 /** As many as the server takes in one request, and as long an address. */
 const BATCH = 10;
@@ -158,4 +158,10 @@ export function useCover(uri: string): {
     [uri],
   );
   return { ref, cover };
+}
+
+/** The cover of the current song, once it is loaded. */
+export function useCurrentCover(): Cover | null {
+  const uri = useAppState(({ player }) => player?.playback.current?.uri);
+  return useStore(covers, (known) => (uri ? (known[uri] ?? null) : null));
 }
