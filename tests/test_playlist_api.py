@@ -18,7 +18,7 @@ import pytest
 from mopidy import backend, ext
 from mopidy.config import Config
 from mopidy.core import CoreListener
-from mopidy.models import Artist, Playlist, Ref, Track
+from mopidy.models import Artist, Playlist, Ref, SearchResult, Track
 from mopidy.types import DurationMs, Uri, UriScheme
 
 from mopidy_coffee import playlist_api, search
@@ -361,6 +361,11 @@ class Tape(backend.LibraryProvider):
     calls: list[str]
     gate: Gate
 
+    def search(self, query: Any, uris: Any = None, exact: bool = False) -> SearchResult:
+        [text] = query["any"]
+        self.calls.append(f"search {text}")
+        return SearchResult()
+
     def lookup(self, uri: Uri) -> list[Track]:
         self.calls.append(uri)
         self.gate.pass_through()
@@ -450,16 +455,19 @@ def test_a_source_that_names_a_song_by_another_address_still_gives_its_details(
     tmp_path: Path,
 ) -> None:
     write_m3u(tmp_path, "Mix", ("Listed", "yt:video:1"))
-    library = tape()
+    library, stuck = tape(), tape()
     with tapes(tmp_path, yt=library) as (_, server):
         first = open_playlist(server, "m3u:Mix.m3u8")
-        library.gate.close()
+    # After a restart, so that no answer is in a cache any more.
+    with tapes(tmp_path, yt=stuck) as (_, server):
+        stuck.gate.close()
 
         again = open_playlist(server, "m3u:Mix.m3u8")
 
     expected = [("yt:video:1", "Tape of yt:video:1", ["Bo"], 2000)]
     assert listed(first) == listed(again) == expected
     assert library.calls == ["yt:video:1"]
+    assert stuck.calls == []
 
 
 def test_sources_are_asked_at_the_same_time(tmp_path: Path) -> None:
@@ -511,13 +519,16 @@ def test_songs_that_were_found_before_the_limit_are_remembered(tmp_path: Path) -
         library.gate.close()
         with mock.patch.object(search, "DETAILS_LIMIT", 2.0):
             first = open_playlist(server, "m3u:Mix.m3u8")
-        fast.lookup_gate.close()
+    # After a restart, so that no answer is in a cache any more.
+    later = shelf()
+    with tapes(tmp_path, shelf=later) as (_, server):
+        later.lookup_gate.close()
 
-        again = open_playlist(server, "m3u:Mix.m3u8", session="b")
+        again = open_playlist(server, "m3u:Mix.m3u8")
 
     assert listed(first)[1][2] == ["Ann"]
     assert listed(again)[1][2] == ["Ann"]
-    assert fast.lookups == [1]
+    assert later.lookups == []
 
 
 def test_songs_that_nobody_knows_are_listed_by_what_the_playlist_says(
@@ -681,6 +692,28 @@ def test_a_song_goes_between_the_lookups_of_a_playlist(tmp_path: Path) -> None:
             opening.rest()
 
     assert library.calls == ["lookup", "search tune", "lookup"]
+
+
+def test_a_song_goes_between_two_songs_that_are_looked_up_one_by_one(
+    tmp_path: Path,
+) -> None:
+    write_m3u(tmp_path, "Mix", ("A", "tape:song:1"), ("B", "tape:song:2"))
+    library = tape()
+    with tapes(tmp_path, tape=library) as (_, server):
+        library.gate.close()
+        body = {"session": "a", "source": "m3u", "type": "playlist"}
+        with server.stream(OPEN, {**body, "uri": "m3u:Mix.m3u8"}) as opening:
+            opening.next()
+            library.gate.wait_until_reached()
+            search_body = {"session": "b", "text": "tune", "sources": ["tape"]}
+            with server.stream(SEARCH, search_body) as searching:
+                searching.next()  # The search waits in the queue by now.
+                server.get("/api/version")
+                library.gate.open()
+                searching.rest()
+            opening.rest()
+
+    assert library.calls == ["tape:song:1", "search tune", "tape:song:2"]
 
 
 def test_a_stored_playlist_is_read_again_when_it_has_changed(tmp_path: Path) -> None:
@@ -962,6 +995,17 @@ def test_a_song_without_a_title_is_saved_without_one(tmp_path: Path) -> None:
 
     [saved] = disk.playlists.stored.values()
     assert [track.name for track in saved.tracks] == [None]
+
+
+def test_the_queue_is_saved_to_a_source_that_answers_nothing_to_its_list(
+    tmp_path: Path,
+) -> None:
+    silent = Extra(stored())
+    silent.playlists.silent = True
+    with serving(tmp_path, m3u=False, sources={"m3u": silent}) as (mopidy, server):
+        mopidy.add("fake:1")
+
+        assert save(server).status == 204
 
 
 # Saving never replaces a playlist.
