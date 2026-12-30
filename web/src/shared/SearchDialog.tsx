@@ -113,10 +113,12 @@ export function SearchDialog({
           closeSearch();
         }
       }}
+      // A row, or a button inside one that was clicked.
       onFocus={({ target }) => {
-        if (!target.matches("[data-pick]")) return;
+        const row = target.closest("[data-pick]");
+        if (!row) return;
         const rows = list.current!.querySelectorAll("[data-pick]");
-        picks.set(levelId, [...rows].indexOf(target));
+        picks.set(levelId, [...rows].indexOf(row));
       }}
       onScrollCapture={(event) => {
         if (event.target === list.current) {

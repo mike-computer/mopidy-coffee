@@ -70,6 +70,7 @@ A shortcut SHALL NOT fire while the user types in a field, with other modifier k
 - **GIVEN** the user has clicked "Next song", or "Remove" of an entry that has gone since
 - **WHEN** they press Space, or `/`, Esc and Space, or `?`, `?` and Space
 - **THEN** playback is paused once, and no other song is skipped or removed
+- **AND** also when, after that click or a click on the search button, they search, press Down and Enter on a result, press Esc and then Space
 
 #### Scenario: Signs work with input methods and other keyboards
 - **WHEN** the browser reports `+`, `-`, `/`, `?`, Space or a digit as hidden by an input method, as a dead key or as a letter such as "ă", or reports the sign from another place of the keyboard or from the number pad

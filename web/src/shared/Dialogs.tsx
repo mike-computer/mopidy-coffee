@@ -213,7 +213,8 @@ function Shortcuts() {
                   className="flex min-h-9 items-center justify-between gap-3"
                 >
                   <dt>{shortcuts[id].does}</dt>
-                  <dd className="flex shrink-0 gap-2 text-sm">
+                  {/* Two pairs of keys wrap, or they stick out of a narrow sheet. */}
+                  <dd className="flex max-w-[65%] shrink-0 flex-wrap justify-end gap-2 text-sm">
                     {isSign(id) && !signs
                       ? "Off"
                       : shortcuts[id].keys.map((key) => (

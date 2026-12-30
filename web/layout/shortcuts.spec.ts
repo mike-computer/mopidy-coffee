@@ -145,6 +145,39 @@ async function searched(page: Page, lines = results()): Promise<void> {
   await expect(popup(page).getByText("Title of local:1")).toBeAttached();
 }
 
+/** Open the help, and check its layout at both ends, with the signs on and off. */
+async function helpFits(
+  page: Page,
+  look: TemplateId,
+  hasTouch: boolean,
+): Promise<void> {
+  await open(page, look);
+  await button(page, "Change look").click();
+  await button(page, "Keyboard shortcuts").click();
+  const sheet = help(page);
+  await expect(sheet).toBeVisible();
+  // The switch stands clear of the lists, also below two columns.
+  const gap = await sheet.getByRole("switch").evaluate((element) => {
+    const rows = element.parentElement!.querySelectorAll("dl > div");
+    return (
+      element.getBoundingClientRect().top -
+      Math.max(...[...rows].map((row) => row.getBoundingClientRect().bottom))
+    );
+  });
+  expect(gap).toBeGreaterThanOrEqual(15.5);
+
+  for (const signs of ["on", "off"]) {
+    for (const top of [0, 10_000]) {
+      await sheet.evaluate((element, to) => {
+        element.scrollTo({ top: to, behavior: "instant" });
+      }, top);
+      expect(await layoutProblems(page), `signs ${signs}`).toEqual([]);
+      if (hasTouch) expect(await tapProblems(page)).toEqual([]);
+    }
+    await sheet.getByRole("switch").click();
+  }
+}
+
 for (const look of looks) {
   test.describe(look, () => {
     test.describe("on a large screen", () => {
@@ -200,6 +233,65 @@ for (const look of looks) {
           ]);
         });
 
+        /** Add a result with the keys alone, and close the search. */
+        async function addAndClose(page: Page): Promise<void> {
+          await expect(field(page)).toBeFocused();
+          await submit(page, "mua");
+          await answer(
+            page,
+            start(["local"]),
+            answered("local", results()),
+            complete,
+          );
+          await expect(
+            popup(page).getByText("Title of local:1"),
+          ).toBeAttached();
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("Enter");
+          await page.keyboard.press("Escape");
+          // Gone, not only hidden: the focus is given back then.
+          await expect(page.locator(".search-popup")).toHaveCount(0);
+        }
+
+        test("after a result was added with the keys", async ({ page }) => {
+          const sent = await clickNext(page);
+          await page.keyboard.press("/");
+          await addAndClose(page);
+
+          expect(await pressAlone(page, sent, "Space")).toEqual([
+            "playback/pause",
+          ]);
+        });
+
+        test("on a removed entry, after a result was added", async ({
+          page,
+        }) => {
+          const sent = await open(page, look);
+          await button(page, "Remove Song 3").click();
+          await expect.poll(() => paths(sent)).toEqual(["queue/remove"]);
+          await serve(page, 5, 1, 3);
+          await expect(row(page, 3)).toHaveCount(0);
+          await page.keyboard.press("/");
+          await addAndClose(page);
+
+          expect(await pressAlone(page, sent, "Space")).toEqual([
+            "playback/pause",
+          ]);
+        });
+
+        test("on the search button, after a result was added", async ({
+          page,
+        }) => {
+          const sent = await open(page, look);
+          await openPopup(page);
+          await addAndClose(page);
+
+          expect(await pressAlone(page, sent, "Space")).toEqual([
+            "playback/pause",
+          ]);
+          await expect(popup(page)).toBeHidden();
+        });
+
         test("on an entry that has gone since", async ({ page }) => {
           const sent = await open(page, look);
           await button(page, "Remove Song 3").click();
@@ -211,6 +303,22 @@ for (const look of looks) {
             "playback/pause",
           ]);
         });
+      });
+
+      test("a clicked button that is reached again with Tab takes Space", async ({
+        page,
+      }) => {
+        const sent = await open(page, look);
+        const next = button(page, "Next song");
+        await next.click();
+        await expect.poll(() => paths(sent)).toEqual(["playback/next"]);
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Shift+Tab");
+        await expect(next).toBeFocused();
+
+        expect(await pressAlone(page, sent, "Space")).toEqual([
+          "playback/next",
+        ]);
       });
 
       test("A clicked slider gives its arrow keys away", async ({ page }) => {
@@ -305,6 +413,40 @@ for (const look of looks) {
         await page.keyboard.press("ArrowDown");
 
         await expect(rows.nth(4)).toBeFocused();
+      });
+
+      test("Going back returns to an album that was clicked", async ({
+        page,
+      }) => {
+        // Low enough that the albums are more than the list shows.
+        await page.setViewportSize({ width: 1280, height: 420 });
+        await open(page, look);
+        const albums = Array.from({ length: 8 }, (_, i) =>
+          album(`Album ${String(i + 1)}`),
+        );
+        await searched(page, { tracks: [track("local:1")], albums });
+        // A row that was reached before, which must not come back.
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("4");
+        const rows = popup(page).locator("[data-pick]");
+        await expect(rows).toHaveCount(8);
+        await list(page).evaluate((element) => {
+          element.scrollTo({ top: element.scrollHeight, behavior: "instant" });
+        });
+        await drawn(page);
+
+        await rows.nth(6).getByRole("button").click();
+        await answer(
+          page,
+          start(["local"]),
+          answered("local", { tracks: [track("local:9")] }),
+          complete,
+        );
+        await expect(popup(page).getByText("Title of local:9")).toBeVisible();
+        await page.keyboard.press("Escape");
+
+        await expect(rows.nth(6)).toBeFocused();
+        await expect(rows.nth(6)).toBeInViewport({ ratio: 0.99 });
       });
 
       test("A held key goes on for volume and seeking only", async ({
@@ -467,33 +609,22 @@ for (const look of looks) {
     });
 
     test("The help fits every screen @edge", async ({ page, hasTouch }) => {
-      await open(page, look);
-      await button(page, "Change look").click();
-      await button(page, "Keyboard shortcuts").click();
-      const sheet = help(page);
-      await expect(sheet).toBeVisible();
-      // The switch stands clear of the lists, also below two columns.
-      const gap = await sheet.getByRole("switch").evaluate((element) => {
-        const rows = element.parentElement!.querySelectorAll("dl > div");
-        return (
-          element.getBoundingClientRect().top -
-          Math.max(
-            ...[...rows].map((row) => row.getBoundingClientRect().bottom),
-          )
-        );
-      });
-      expect(gap).toBeGreaterThanOrEqual(15.5);
+      await helpFits(page, look, hasTouch);
+    });
 
-      for (const signs of ["on", "off"]) {
-        for (const top of [0, 10_000]) {
-          await sheet.evaluate((element, to) => {
-            element.scrollTo({ top: to, behavior: "instant" });
-          }, top);
-          expect(await layoutProblems(page), `signs ${signs}`).toEqual([]);
-          if (hasTouch) expect(await tapProblems(page)).toEqual([]);
-        }
-        await sheet.getByRole("switch").click();
-      }
+    test.describe("on an iPhone", () => {
+      test.use({
+        userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+      });
+
+      // "Option" is wider than "Alt".
+      test("The help fits with the Mac's names of the keys @edge", async ({
+        page,
+        hasTouch,
+      }) => {
+        await helpFits(page, look, hasTouch);
+        await expect(help(page).getByText("Option").first()).toBeAttached();
+      });
     });
   });
 }

@@ -104,16 +104,18 @@ function isOwn(event: KeyboardEvent, key: string): boolean {
 }
 ```
 
-- **`pressed`: the focus came from a press.** In Chrome a clicked button keeps the focus, and after "Remove" the next row's "Remove" gets it. Space would then skip or remove another song instead of pausing. A clicked slider keeps the focus too, and Right would seek 1 s and Down move the song back. `:focus-visible` does not tell: both engines turn it on before the `keydown` handler runs. So keep two variables, both set to false when the listener is mounted, or one test leaks into the next. Enter still presses a clicked button.
+- **`pressed`: the focus came from a press.** In Chrome a clicked button keeps the focus, and after "Remove" the next row's "Remove" gets it. Space would then skip or remove another song instead of pausing. A clicked slider keeps the focus too, and Right would seek 1 s and Down move the song back. `:focus-visible` does not tell: both engines turn it on before the `keydown` handler runs. So keep two variables and a set of elements, all reset when the listener is mounted, or one test leaks into the next. Enter still presses a clicked button.
 
   | Event on `window` | Does |
   | --- | --- |
   | `pointerdown`, with `capture` | `pressing = true` |
-  | `keydown` of Tab, with `capture`, also with Shift or Option | `pressing = false` |
+  | `keydown` of Tab, with `capture`, also with Shift or Option | `pressing = false`, and `clicked` becomes an empty `WeakSet` |
   | `pick()`, just before its `focus()` | `pressing = false` |
-  | `focusin` | `pressed = pressing` |
+  | `focusin` | while `pressing`, add the target to `clicked` unless it is a `[data-pick]` row; `pressed = pressing \|\| clicked.has(target)` |
 
   **No other key may clear `pressing`.** A dialog that closes gives the focus back to the clicked button, and so does a return to the window. Had `/`, Esc or Cmd cleared it, the next Space would press the button. Rows that other code focuses afterwards (after Delete, or back from an album) stay chosen, because `pick()` came before.
+
+  **The press is remembered for each element** (found by the review): `pick()` clears `pressing`, and a dialog that closes after a Down or Up gives the focus back to the clicked button. With one flag, "click Next, `/`, search, Down, Enter, Esc, Space" skipped again. Rows are left out of the set, or a row that was clicked once could never be chosen again.
 - `PACE` is 100 ms: some systems repeat 30 times a second, and a room should not get from quiet to full volume in half a second.
 - `/`: `openSearch()`, then focus and select the popup's field if it is there already. `preventDefault` keeps the "/" out of the field.
 - `?`: a new dialog kind `shortcuts`. It opens above the search popup, and Esc closes only the dialog on top.
@@ -132,7 +134,7 @@ function isOwn(event: KeyboardEvent, key: string): boolean {
 - **Results** press the row's own button with `.click()`: `[data-place="end"]`, `next` or `now`, and `data-enter` on the button of artists, albums and recent searches. So the button shows pending and done as always. Pour hides two of the three in small windows; when `getClientRects()` is empty, say the button's `aria-label`. Filters get `data-kind`: press the one of that number and focus `.search-list`, because the row may be gone.
 - **Queue rows**: `playEntry`, `removeEntry`, and `stepMove` inside `flushSync`, then say "2 of 4" by `arrangeable` and scroll the row into view.
 - **After Delete** `useFocusHeir` gives the focus to the next row itself when the row itself had it, so Delete works again.
-- **Back from an album**: `SearchDialog.tsx` remembers per level the place of the last focused `[data-pick]` (`onFocus`) and focuses it in the effect that now focuses the list. That effect runs when the focus is on `body` **or on the list**: the list is the same element on every level and keeps the focus over "back" (found by the test while implementing).
+- **Back from an album**: `SearchDialog.tsx` remembers per level the place of the `[data-pick]` row that had the focus last, itself or a button inside it (`onFocus`) and focuses it in the effect that now focuses the list. That effect runs when the focus is on `body` **or on the list**: the list is the same element on every level and keeps the focus over "back" (found by the test while implementing).
 - Focus ring: `outline-offset: -3px` on the rows, as everything outside a row is cut off; on Pour's current row in `--pour-accent`.
 
 ## 4. Saying what a key did
@@ -187,3 +189,5 @@ No new wait on Mopidy: keys send the commands of the buttons, whose waits are in
 - A row that was clicked with the mouse shows the ring at the next key press, but ignores Enter and Delete until Down or Up.
 - `-` while muted turns the sound on.
 - Said texts are dimmed and not announced while a small dialog is open.
+- Down on the last or only row, after that same row was clicked, leaves Enter and Delete ignored.
+- On some European keyboards a dead accent key stands in the place of `=` or `-`, and changes the volume.

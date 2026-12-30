@@ -33,7 +33,12 @@ const PACE = 100;
  * open and close a dialog, must not turn a clicked button into a chosen one.
  */
 let pressing = false;
-/** The same, as it was when the focus last moved. */
+/**
+ * What had the focus by a press, except rows. Kept for each, as `pick` may run
+ * before a dialog gives the focus back to the clicked button. Only Tab forgets.
+ */
+let clicked = new WeakSet<EventTarget>();
+/** Whether what has the focus got it by a press, now or before. */
 let pressed = false;
 
 const results = () => document.querySelector<HTMLElement>(".search-list");
@@ -76,9 +81,11 @@ function pick(list: Element | null, by: 1 | -1, first: Find): void {
 /** Press a button of the picked result, which then shows what happens. */
 function pressIn(row: Element, selector: string): void {
   const button = row.querySelector<HTMLElement>(selector);
-  button?.click();
+  // Random mode cannot promise "next": the button says so, and does nothing.
+  if (!button || button.getAttribute("aria-disabled") === "true") return;
+  button.click();
   // In a small window, Pour's rows hide "Play now" and "Play next".
-  if (button && button.getClientRects().length === 0) {
+  if (button.getClientRects().length === 0) {
     say(button.getAttribute("aria-label") ?? "");
   }
 }
@@ -200,18 +207,28 @@ function handleKey(event: KeyboardEvent): void {
 }
 
 function handleTab(event: KeyboardEvent): void {
-  if (event.key === "Tab") pressing = false;
+  if (event.key !== "Tab") return;
+  pressing = false;
+  clicked = new WeakSet();
+}
+
+function handleFocus({ target }: FocusEvent): void {
+  if (pressing && !(target as Element).matches("[data-pick]")) {
+    clicked.add(target!);
+  }
+  pressed = pressing || clicked.has(target!);
 }
 
 export function useShortcuts(): void {
   useEffect(() => {
     pressing = pressed = false;
+    clicked = new WeakSet();
     const abort = new AbortController();
     const { signal } = abort;
     const early = { capture: true, signal };
     window.addEventListener("pointerdown", () => (pressing = true), early);
     window.addEventListener("keydown", handleTab, early);
-    window.addEventListener("focusin", () => (pressed = pressing), { signal });
+    window.addEventListener("focusin", handleFocus, { signal });
     window.addEventListener("keydown", handleKey, { signal });
     return () => {
       abort.abort();

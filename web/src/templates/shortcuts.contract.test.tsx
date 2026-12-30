@@ -479,6 +479,21 @@ describeTemplates("keyboard shortcuts", (show) => {
     expect(paths()).toEqual([]);
   });
 
+  test("a row that was clicked once can be chosen with the keys", async () => {
+    await ready();
+    const row = rowOf(3);
+    fireEvent.pointerDown(row);
+    act(() => {
+      row.focus();
+    });
+
+    press("ArrowDown");
+    press("ArrowUp");
+    press("Delete");
+
+    expect(sent()).toEqual([["queue/remove", { tlid: 3 }]]);
+  });
+
   test("A song is added without the mouse", async () => {
     await ready();
 
@@ -538,6 +553,28 @@ describeTemplates("keyboard shortcuts", (show) => {
     press({ key: "Enter", shiftKey: true });
     press({ key: "Enter", ctrlKey: true });
     expect(paths()).toHaveLength(3);
+  });
+
+  test("a result that cannot play next says nothing of it", async () => {
+    await ready(
+      {},
+      {
+        options: {
+          repeat: false,
+          random: true,
+          single: false,
+          consume: false,
+        },
+      },
+    );
+    await searched(found);
+    press("ArrowDown");
+
+    press({ key: "Enter", shiftKey: true });
+    await act(settled);
+
+    expect(paths()).toEqual([]);
+    expect(messages(dialog())).not.toContain("Play next");
   });
 
   test("Down leaves the field for the results", async () => {
