@@ -17,6 +17,8 @@ from tornado.web import (
 from .add_api import AddHandler
 from .api import EventsHandler, VersionHandler
 from .bridge import ActorLane
+from .cover_api import CoversHandler
+from .covers import Covers
 from .frontend import CoffeeFrontend
 from .hub import StateHub
 from .player_api import (
@@ -116,6 +118,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     template = config["coffee"]["template"]
     page = {"index": STATIC_DIR / "index.html", "template": template}
     search = {"sources": sources, "requests": defaultdict(set), **checks}
+    covers = {"covers": Covers(sources), **checks}
     commands = {"core": core, "core_lane": core_lane, **checks}
     leave = {"last": LastLeft(), **commands}
     steps = {"history": History(), **commands}
@@ -137,6 +140,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
             search,
         ),
         (absolute_rule(base + r"/api/open"), OpenHandler, search),
+        (absolute_rule(base + r"/api/covers"), CoversHandler, covers),
         (
             absolute_rule(base + r"/api/queue/add"),
             AddHandler,
