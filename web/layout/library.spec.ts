@@ -192,6 +192,36 @@ for (const look of looks) {
     test.describe("on a large screen", () => {
       onlyOn("desktop");
 
+      test("A folder uses the whole width where nothing stands beside", async ({
+        page,
+      }) => {
+        await open(page, look);
+        await openPopup(page);
+        await listSources(page, ["Files"]);
+        const width = async (selector: string) =>
+          (await popup(page).locator(selector).first().boundingBox())!.width;
+        const rows = {
+          folders: [folder("Jazz")],
+          tracks: songs(2),
+          albums: [album("Origin")],
+        };
+        const half = (await list(page).boundingBox())!.width / 2;
+        await answering(
+          page,
+          () => row(page, "Files").click(),
+          ...folderLines(rows),
+        );
+        expect(await width(".search-folders li")).toBeGreaterThan(half * 1.8);
+        expect(await width(".search-songs li")).toBeLessThan(half * 1.5);
+
+        await answering(
+          page,
+          () => row(page, "Jazz").click(),
+          ...folderLines({ folders: [folder("Sub")], tracks: songs(2) }),
+        );
+        expect(await width(".search-songs li")).toBeGreaterThan(half * 1.8);
+      });
+
       test("Folders are used with the keyboard", async ({ page }) => {
         await open(page, look);
         await page.keyboard.press("/");
@@ -336,6 +366,32 @@ for (const look of looks) {
         expect(await browse.boundingBox()).toEqual(place);
       });
     }
+
+    test("the row below a message keeps the room of the plate", async ({
+      page,
+    }) => {
+      await open(page, look);
+      await openPopup(page);
+      const room = () =>
+        list(page).evaluate((element) =>
+          parseFloat(getComputedStyle(element).paddingBottom),
+        );
+      // The hint is the last thing on the start page: it needs no room below.
+      expect(await room()).toBe(0);
+      await submit(page, "mua");
+      await answer(
+        page,
+        start(["local"]),
+        answered("local", { tracks: songs(1) }),
+        complete,
+      );
+      await popup(page)
+        .getByRole("button", { name: "Artists", exact: true })
+        .click();
+      await expect(popup(page).getByText("No artists here.")).toBeVisible();
+
+      expect(await room()).toBeGreaterThanOrEqual(72);
+    });
 
     test("a page from the details has the focus in the list", async ({
       page,
@@ -521,18 +577,13 @@ for (const look of looks) {
     test("Every library page is readable and accessible", async ({ page }) => {
       await open(page, look, queueHash(look));
       const check = async (where: string) => {
-        // A dialog is in the top layer, but the contrast check does not know
-        // that, and takes what is behind it for something that lies on it.
-        const hidden = await page.addStyleTag({
-          content: "#root > :not(:has(dialog)) { visibility: hidden }",
-        });
         await page.waitForFunction(() => document.getAnimations().length === 0);
+        await expect(page.locator("dialog[open]")).toBeVisible();
         expect.soft(await contrastProblems(page), where).toEqual([]);
-        await hidden.evaluate((style: Element) => {
-          style.remove();
-        });
       };
       await openDetails(page);
+      // It is in the top layer, but the contrast check does not know that.
+      await page.addStyleTag({ content: "dialog:modal { z-index: 1000 }" });
       await check("details");
       await openAlbum(page);
       // Axe cannot judge a row that is half scrolled away.

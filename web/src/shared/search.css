@@ -404,12 +404,9 @@
     align-items: center;
     gap: 12px;
 
-    & > * {
-      flex: none;
-    }
+    /* The rest of the row, or a long name squeezes the cover. */
     & > div {
       flex: 1;
-      min-width: 0;
     }
   }
 
@@ -426,18 +423,12 @@
     display: grid;
     place-items: center;
     min-width: 44px;
-    max-width: 100%;
     min-height: 44px;
     padding: 4px 12px;
     border-radius: min(var(--radius), 14px);
     background: var(--wash);
     font-weight: 700;
     cursor: pointer;
-
-    & > span {
-      min-width: 0;
-      max-width: 100%;
-    }
   }
 
   .search-opened {

@@ -15,7 +15,7 @@ from mopidy.types import DurationMs, Uri
 from mopidy_coffee import add_api, search
 from mopidy_coffee.hub import StateHub
 
-from .fakes import LIMIT, FakeMopidy, Gate, running_mopidy
+from .fakes import LIMIT, FakeMopidy, Gate, limit_in_hand, running_mopidy
 from .mopidy_http import Response, Server, running_server
 from .test_browse_api import Shelf, folder, open_folder, shelf
 from .test_playlist_api import (
@@ -593,27 +593,32 @@ def test_a_folder_without_songs_is_not_found(
         assert queued(mopidy) == []
 
 
-@pytest.mark.parametrize(
-    ("status", "code"), [(502, "mopidy_error"), (504, "mopidy_timeout")]
-)
-def test_a_folder_that_fails_adds_nothing(
-    tmp_path: Path, status: int, code: str
-) -> None:
-    limit = 0.2 if status == 504 else add_api.LOOKUP_LIMIT
-    with (
-        mock.patch.object(add_api, "LOOKUP_LIMIT", limit),
-        browsing(tmp_path, numbered(3)) as (mopidy, server, library),
-    ):
-        if status == 502:
-            library.lookup_error = True
-        else:
-            library.lookup_gate.close()
+def test_a_folder_that_fails_adds_nothing(tmp_path: Path) -> None:
+    with browsing(tmp_path, numbered(3)) as (mopidy, server, library):
+        library.lookup_error = True
 
         response = add_folder(server)
 
-        error_of(response, status, code)
+        error_of(response, 502, "mopidy_error")
         assert library.calls == ["browse shelf:root", "lookup"]
         assert queued(mopidy) == []
+
+
+def test_a_folder_that_is_too_slow_adds_nothing(tmp_path: Path) -> None:
+    with (
+        limit_in_hand(add_api, "LOOKUP_LIMIT") as run_out,
+        browsing(tmp_path, numbered(3)) as (mopidy, server, library),
+        ThreadPoolExecutor(1) as person,
+    ):
+        library.lookup_gate.close()
+        slow = person.submit(add_folder, server)
+        library.lookup_gate.wait_until_reached()
+
+        run_out()
+
+        error_of(slow.result(timeout=LIMIT), 504, "mopidy_timeout")
+        assert queued(mopidy) == []
+        library.lookup_gate.open()
 
 
 def test_a_folder_is_added_even_if_a_song_has_its_address(tmp_path: Path) -> None:

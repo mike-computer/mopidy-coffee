@@ -24,7 +24,7 @@ Mistakes already made in this repo. Loaded in every session and by every subagen
 ## Code
 
 - **Remove the code a test is for once, and see the test fail.** A test that passes without it proves nothing: in the hub, pending first-client reads picked up the change under test. For browser tests, check that the build succeeded, or they run the old `static/`.
-- **Wait until a call's gate is reached before a test cancels or times it out.** A short timeout alone may drop the call before it is sent.
+- **Wait until a call's gate is reached before a test cancels or times it out.** A short timeout alone may drop the call before it is sent; use `limit_in_hand`. In the web, a playing song moves in a slow test: hold `playbackReceivedAt`, not the clock, which also paces what is sent.
 - **Add a test that fails without a check whenever a comment explains why it is needed.** Several such checks had none.
 - **Test every command that reads the current song with `holds_start`.** Mopidy names the new song only after `play()` has returned, so a command right after it took the old one for current.
 - **Reach a state in a test the way a user does, through a control.** The queue test set `#/queue` in the address, so it passed although nothing in Line led there.
