@@ -472,6 +472,17 @@ for (const look of looks) {
       await button(page, "Keyboard shortcuts").click();
       const sheet = help(page);
       await expect(sheet).toBeVisible();
+      // The switch stands clear of the lists, also below two columns.
+      const gap = await sheet.getByRole("switch").evaluate((element) => {
+        const rows = element.parentElement!.querySelectorAll("dl > div");
+        return (
+          element.getBoundingClientRect().top -
+          Math.max(
+            ...[...rows].map((row) => row.getBoundingClientRect().bottom),
+          )
+        );
+      });
+      expect(gap).toBeGreaterThanOrEqual(15.5);
 
       for (const signs of ["on", "off"]) {
         for (const top of [0, 10_000]) {

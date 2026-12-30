@@ -121,7 +121,7 @@ function Modal({
         // Or a long list would open at its end, at its first control.
         ref={wide ? heading : undefined}
         tabIndex={wide ? -1 : undefined}
-        className="mb-3 text-xl font-semibold"
+        className="mb-3 text-xl font-semibold outline-none"
       >
         {title}
       </h2>
@@ -202,9 +202,9 @@ function Shortcuts() {
   const signs = useSigns();
   return (
     <>
-      <div className="gap-x-10 md:columns-2">
+      <div className="mb-4 gap-x-10 md:columns-2">
         {groups.map(([group, name]) => (
-          <section key={group} className="mb-4 break-inside-avoid">
+          <section key={group} className="mb-4 break-inside-avoid last:mb-0">
             <h3 className="mb-1 font-semibold">{name}</h3>
             <dl>
               {shortcutsOf(group).map((id) => (
