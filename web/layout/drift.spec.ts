@@ -162,6 +162,24 @@ test("The ink drifts only while music plays", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("The edges of the drifting ink are smooth", async ({ page }) => {
+  await open(page);
+  await send(page, "playing");
+  await drifting(page);
+
+  // The canvas is smaller than the picture, so several texels make one pixel.
+  const smoothed = await canvas(page).evaluate((element: HTMLCanvasElement) => {
+    const gl = element.getContext("webgl")!;
+    const filter: unknown = gl.getTexParameter(
+      gl.TEXTURE_2D,
+      gl.TEXTURE_MIN_FILTER,
+    );
+    return filter === gl.LINEAR_MIPMAP_LINEAR;
+  });
+
+  expect(smoothed).toBe(true);
+});
+
 test("The ink rests on a hidden page", async ({ page }) => {
   await open(page);
   await send(page, "playing");
