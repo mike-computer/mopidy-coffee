@@ -179,7 +179,7 @@ Wherever a title, artist or album may be shortened, activating it SHALL open a d
 - **THEN** the dialog still shows the track it was opened for
 
 ### Requirement: A track without a cover has a drawing
-Every template SHALL show a drawing in its own style wherever a cover belongs. The same album SHALL always get the same drawing, on every device, and tracks without an album SHALL be told apart by their address.
+Every template SHALL show a drawing in its own style wherever a cover belongs, at once, until the cover has arrived, and for good when there is none. The same album SHALL always get the same drawing, on every device, and tracks without an album SHALL be told apart by their address.
 
 #### Scenario: Tracks of one album get the same drawing
 - **WHEN** two tracks of the same album are shown
