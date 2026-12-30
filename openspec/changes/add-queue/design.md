@@ -142,7 +142,7 @@ Songs that others added keep their places. Their ids change too, so `new_ids` ho
 - **`core/queue-actions.ts`** is the one place that sends these commands; `add-keyboard-shortcuts` will call it too: `playEntry(tlid)`, `removeEntry(tlid)`, `shuffle()`, `clear()`, `toggleMode(mode)`, `stepMove(tlid, "first" | -1 | 1)`, `setMove`, `dropMove`, and the hooks `useQueueTools()` and `useMode(mode)`. Each does nothing while its own command is pending or its button would be disabled. Command names: `play-<tlid>`, `remove-<tlid>`, `move`, `shuffle`, `clear`, `undo`, and the mode. `arrangeable(app)` lists the `tlid`s that can be moved: those after the current one, or all when `splitQueue` finds no order.
 - **Moving:** one `move` request at a time; while it is under way only the newest place is kept, and sent next. The override `move` goes 1 s after the last answer (the push that shows it comes just before or after the answer), and at once when the command fails. `after` for the first place is the current entry, or `null` when there is no order.
 - **`core/undo.ts`**: `runStep(name, path, body, text, moved?)` sends a command and puts its step on a stack; the last one is offered. Texts: "Song removed", "Queue cleared", "Song moved", "Songs shuffled", without titles, so that every offer fits. A move of the entry that the last step has moved adds no step: the first one knows where it was. One timer drops all steps 20 s after the last one; `holdOffer(true)` stops it. `undo()` drops its step also after a failure, which is explained.
-- **`core/waits.ts`**: `useWaits(queue)` returns a `Map` from `tlid` to text. It starts with the rest of the current song (`positionAt`) and adds the lengths; the first song without a length is the last with a text. `minutes = Math.max(1, Math.round(ms / 60_000))`; up to 90 "in N min", above `in ${Math.round(minutes / 60)} h`. An interval of 10 s runs only while the times are known. Rows get the text as a prop and compare it in their `memo`.
+- **`core/waits.ts`**: `useWaits(queue)` returns a `Map` from `tlid` to text. It starts with the rest of the current song (`positionAt`) and adds the lengths; the first song without a length is the last with a text. `minutes = Math.max(1, Math.round(ms / 60_000))`; up to 90 "in N min", above `in ${Math.round(minutes / 60)} h`. An interval of 10 s runs only while the times are known. Rows get the text as a prop and compare it in their `memo`. With 1,000 songs and the slowed-down processor, neither a tick nor a new track took 50 ms.
 
 ## 4. Shared controls: `shared/QueueControls.tsx`
 
@@ -175,7 +175,7 @@ About 150 lines with pointer events. **No library:** `@dnd-kit/core` 6.3.1 (MIT)
 7. `pointerup` sends the move. `pointercancel` and unmounting (somebody removed the song) drop it and send nothing.
 8. A drag with the mouse ends in a click: ignore it.
 
-With 1,000 songs and the processor slowed down four times, half of the frames took 17 ms, 95% less than 50 ms.
+With 1,000 songs and the processor slowed down four times, half of the frames took 17 ms, 95% at most 50 ms. Two people who dragged at the same time on the dev Mopidy, one per look, ended with the same queue, and so did both undos; a finger that started on the text or the drawing scrolled.
 
 ## 6. The two looks
 
@@ -187,8 +187,8 @@ Icons are the symbols of each concept's `index.html`: `i-x`, `i-move`, `i-up`, `
 | Modes | four equal columns, gap 6, radius 16, icon 20 px above a 13 px word, on tint; on: paper on ink | the same with radius 8, icon 26 x 22 px, on wash; on: white on ink |
 | Modes in landscape | icon only, 24 px | icon only |
 | Modes on desktop | as on the phone | icon only below 1200 px, then a 20 px icon beside the word |
-| Row, phone | next 88 px, current 80, played and random 68 | next 96 px, current 100, played and random 56 |
-| Row in landscape | next 68 px, the wait beside the text; up to 339 px high all rows 52 | next 80 px, the wait beside the text; others as today |
+| Row, phone | next 88 px, current 80, played and random 68 | next and random 96 px, current 100, played 56 |
+| Row in landscape | next 68 px, the wait beside the text; up to 339 px high all rows 52 | next and random 80 px, the wait beside the text; others as today |
 | Row on desktop | as on the phone | cell 164 px, card 112 px: drawing 48 px and title (16/23 px, two lines) above, the wait left and the buttons right below |
 | Play | the 48 px drawing with a 24 px ink badge at its lower right | the 44 px drawing with a 24 px white badge, ink ring |
 | Buttons of a row | 44 px, round, remove and move side by side | 44 px, radius 8, remove above move; side by side in landscape and on desktop |
@@ -198,6 +198,7 @@ Icons are the symbols of each concept's `index.html`: `i-x`, `i-move`, `i-up`, `
 
 - The room for the waiting time is kept while it is hidden, so that a pause does not move the list.
 - `[data-lifted]` needs `position: relative`, a `z-index` above the other rows and `content-visibility: visible`, or the card is cut off at the row.
+- In random mode rows can be moved, so they need the room for both buttons: Line's stacked buttons do not fit into less than 88 px.
 - With `content-visibility: auto`, change `contain-intrinsic-size` wherever the height of a row changes.
 - Hide the words of the modes with `display: none`. Words that are only hidden from sight fail the layout checks.
 - Up to 339 px wide, Line hides the source badge in the rows; the colour of the line says it too.
