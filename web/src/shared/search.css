@@ -413,6 +413,33 @@
     }
   }
 
+  /* The artists and the album of a song. */
+  .search-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+  }
+
+  /* A name of one letter is a target, too. */
+  .search-link {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 4px 12px;
+    border-radius: min(var(--radius), 14px);
+    background: var(--wash);
+    font-weight: 700;
+    cursor: pointer;
+
+    & > span {
+      min-width: 0;
+      max-width: 100%;
+    }
+  }
+
   .search-opened {
     padding: 0 20px 12px;
 

@@ -13,7 +13,7 @@ import { closeSearch, searchDepth } from "../core/search-page";
 import { applyMessage } from "../core/store";
 import { findAxeViolations } from "../test/axe";
 import { describeTemplates } from "../test/contract";
-import { snapshot } from "../test/messages";
+import { entry, snapshot, state } from "../test/messages";
 import {
   album,
   answered,
@@ -43,6 +43,7 @@ afterEach(async () => {
   }
   act(dismissNotice);
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 /** Until the browser has gone back, which takes a moment. */
@@ -138,6 +139,207 @@ async function jazz(rows: Parameters<typeof answered>[1], status = "done") {
   press("Jazz");
   await send(start(["Files"]), answered("Files", rows, status), complete);
 }
+
+/** The current song has an album with an address; of its artists, one has one. */
+const current = entry(1, {
+  title: "Now",
+  artists: ["Ann", "Bob"],
+  album: "Blue",
+  albumUri: "fake:album:Blue",
+  artistUris: [null, "fake:artist:Bob"],
+});
+const queued = entry(2, {
+  title: "Later",
+  artists: ["Cleo", "Dee"],
+  album: "Red",
+  artistUris: [null, "FAKE:artist:Dee"],
+});
+
+describeTemplates("a song leads to where it comes from", (show) => {
+  async function ready() {
+    const view = await show();
+    const playback = {
+      state: "paused" as const,
+      current,
+      positionMs: 0,
+      streamTitle: null,
+    };
+    act(() => {
+      applyMessage(
+        snapshot({ state: state({ playback, queue: [current, queued] }) }),
+      );
+    });
+    return view;
+  }
+
+  const details = () => screen.getByRole("dialog", { name: "Song details" });
+  const inDetails = (name: string) =>
+    within(details()).queryByRole("button", { name });
+  const choose = (name: string) => {
+    fireEvent.click(inDetails(name)!);
+  };
+
+  const openCurrent = (container: Element) => {
+    const title = within(
+      container.querySelector<HTMLElement>('[data-slot="song"]')!,
+    ).getByRole("heading");
+    fireEvent.click(within(title).getByRole("button"));
+  };
+
+  const openQueued = (container: Element) => {
+    const opener = container.querySelector<HTMLElement>(
+      '[data-tlid="2"] [data-details]',
+    )!;
+    opener.focus();
+    fireEvent.click(opener);
+  };
+
+  test("The album of the current song opens", async () => {
+    const { container } = await ready();
+    openCurrent(container);
+
+    choose("Blue");
+    await send(
+      start(["fake"]),
+      answered("fake", { tracks: songs(2) }),
+      complete,
+    );
+
+    expect(screen.queryByRole("dialog", { name: "Song details" })).toBeNull();
+    expect(server.requests.at(-1)!.body).toMatchObject({
+      source: "fake",
+      type: "album",
+      uri: "fake:album:Blue",
+    });
+    expect(title()).toBe("Blue");
+    expect(inDialog().getByText("Title of fake:2")).toBeTruthy();
+    expect(button("Add to end: Blue")).toBeTruthy();
+    expect(searchDepth()).toBe(1);
+  });
+
+  test("An artist of a queued song opens", async () => {
+    const { container } = await ready();
+    openQueued(container);
+
+    choose("Dee");
+    await send(
+      start(["fake"]),
+      answered("fake", { tracks: songs(1), albums: [album("Red")] }),
+      complete,
+    );
+
+    expect(server.requests.at(-1)!.body).toMatchObject({
+      source: "fake",
+      type: "artist",
+      uri: "FAKE:artist:Dee",
+      name: "Dee",
+    });
+    expect(title()).toBe("Dee");
+    expect(inDialog().getByText("Title of fake:1")).toBeTruthy();
+    expect(button(/^Red/)).toBeTruthy();
+  });
+
+  test("An artist without an address is searched for", async () => {
+    const { container } = await ready();
+    open();
+    submit("mua");
+    await send(start(["fake"]), answered("fake"), complete);
+    act(closeSearch);
+    await reached(0);
+    openCurrent(container);
+
+    choose("Ann");
+    await send(start(["fake"]), answered("fake"), complete);
+
+    expect(server.requests.at(-1)!.path).toBe("search");
+    expect(server.requests.at(-1)!.body).toMatchObject({ text: "Ann" });
+    expect(field().value).toBe("Ann");
+    press("Clear search");
+    expect(button("mua")).toBeTruthy();
+  });
+
+  test("An album without an address is plain text", async () => {
+    const { container } = await ready();
+
+    openQueued(container);
+
+    expect(within(details()).getByText("Red")).toBeTruthy();
+    expect(inDetails("Red")).toBeNull();
+    expect(inDetails("Cleo")).toBeTruthy();
+  });
+
+  test("An artist without an address is plain text in the popup", async () => {
+    await ready();
+    open();
+    submit("mua");
+    await send(
+      start(["fake"]),
+      answered("fake", {
+        tracks: [
+          track("fake:1", {
+            artists: ["Ann", "Bob"],
+            artistUris: [null, "fake:artist:Bob"],
+          }),
+        ],
+      }),
+      complete,
+    );
+
+    press(/^Title of fake:1/);
+
+    expect(button("Bob")).toBeTruthy();
+    expect(noButton("Ann")).toBeNull();
+    expect(inDialog().getAllByRole("definition")[0]!.textContent).toBe(
+      "AnnBob",
+    );
+  });
+
+  test("A song in the results leads to its album", async () => {
+    await ready();
+    open();
+    submit("mua");
+    const values = { album: "Blue", albumUri: "fake:album:Blue" };
+    await send(
+      start(["fake"]),
+      answered("fake", { tracks: [track("fake:1", values)] }),
+      complete,
+    );
+    press(/^Title of fake:1/);
+
+    press("Blue");
+    expect(title()).toBe("Blue");
+    await back(1);
+
+    expect(inDialog().getByText("Title of fake:1")).toBeTruthy();
+    expect(button("Blue")).toBeTruthy();
+  });
+
+  test("The field is ready for typing: a page from the details has the focus in the list", async () => {
+    const { container } = await ready();
+    openCurrent(container);
+
+    choose("Blue");
+
+    expect(document.activeElement).toBe(list());
+  });
+
+  test("A search for an artist from a phone has the focus in the list", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        ({
+          matches: query === "(pointer: coarse)",
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+    const { container } = await ready();
+    openCurrent(container);
+
+    choose("Ann");
+
+    expect(document.activeElement).toBe(list());
+  });
+});
 
 describeTemplates("library", (show) => {
   async function ready() {

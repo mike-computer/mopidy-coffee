@@ -48,6 +48,7 @@ import { Messages } from "./Messages";
 import { artistsText } from "./music";
 import { MusicText } from "./MusicText";
 import { SearchDialog } from "./SearchDialog";
+import { AlbumLink, ArtistLinks } from "./SongLinks";
 
 export type Look = {
   /** The look's class, under which it styles the popup. */
@@ -945,7 +946,8 @@ function SongRow({
         <dl className="search-details">
           {(
             [
-              ["Album", row.album],
+              ["Artists", row.artists.length > 0 && <ArtistLinks song={row} />],
+              ["Album", row.album && <AlbumLink song={row} />],
               ["Source", source],
               ["Address", row.uri],
             ] as const
@@ -955,7 +957,11 @@ function SongRow({
                 <div key={name}>
                   <dt>{name}</dt>
                   <dd>
-                    <MusicText text={value} />
+                    {typeof value === "string" ? (
+                      <MusicText text={value} />
+                    ) : (
+                      value
+                    )}
                   </dd>
                 </div>
               ),
