@@ -76,7 +76,7 @@ function arranged({ player, moves }: AppState) {
 }
 
 /** The `tlid`s that can be moved, in the order in which the page shows them. */
-function arrangeable(app: AppState): number[] {
+export function arrangeable(app: AppState): number[] {
   const split = arranged(app);
   if (!split) return [];
   return (split.ordered ? split.next : split.entries).map(({ tlid }) => tlid);

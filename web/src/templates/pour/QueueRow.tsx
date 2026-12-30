@@ -23,6 +23,7 @@ export const QueueRow = memo(
           <button
             type="button"
             className="pour-row-text"
+            data-details
             onClick={() => {
               openDialog({ kind: "song", entry, streamTitle: null });
             }}

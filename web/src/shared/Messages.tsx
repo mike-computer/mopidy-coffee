@@ -5,6 +5,7 @@ import { useCommand } from "../core/commands";
 import { dismissNotice, useNotice } from "../core/notice";
 import { type AppStatus, useAppStatus } from "../core/store";
 import { holdOffer, undo, useOffer } from "../core/undo";
+import { focusQueueHeading } from "./QueueControls";
 
 const problems: Record<Exclude<AppStatus, "live">, string> = {
   connecting: "Connecting…",
@@ -28,10 +29,7 @@ function UndoButton() {
     // However it goes: a removed element gets neither `blur` nor `pointerleave`.
     return () => {
       holdOffer(false);
-      if (document.activeElement !== element) return;
-      document
-        .querySelector<HTMLElement>("[data-queue-heading]")
-        ?.focus({ preventScroll: true });
+      if (document.activeElement === element) focusQueueHeading();
     };
   }, []);
   return (
