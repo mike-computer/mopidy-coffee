@@ -756,7 +756,7 @@ def test_a_playlist_is_added_although_a_source_is_stuck(tmp_path: Path) -> None:
         open_playlist(server, "m3u:Known.m3u8")
         library.gate.close()
         with (
-            mock.patch.object(search, "DETAILS_LIMIT", 1.0),
+            limit_in_hand(search, "DETAILS_LIMIT") as run_out,
             ThreadPoolExecutor(1) as person,
         ):
             adding = person.submit(add_playlist, server)
@@ -764,6 +764,7 @@ def test_a_playlist_is_added_although_a_source_is_stuck(tmp_path: Path) -> None:
 
             assert server.post("/api/mixer/volume", {"volume": 20}).status == 204
             assert not adding.done()
+            run_out()
             response = adding.result(timeout=LIMIT)
 
         assert response.status == 204, response.body
