@@ -39,7 +39,7 @@ Space SHALL play or pause, the left and right arrow keys SHALL seek 5 seconds ba
 - **THEN** no command is sent and nothing is said
 
 ### Requirement: Keys leave everything else alone
-A shortcut SHALL NOT fire while the user types in a field, with other modifier keys than its own, or when the focused control uses the key itself. A button that got the focus by a click SHALL give Space away, and a slider its arrow keys, until the user presses Tab. Letters SHALL never be shortcuts. The one key that the search field gives away SHALL be the down arrow key, except while an input method composes.
+A shortcut SHALL NOT fire while the user types in a field, with other modifier keys than its own, or when the focused control uses the key itself. A button that got the focus by a click SHALL give Space away, and a slider its arrow keys, until the user presses Tab. Letters SHALL never be shortcuts. The one key that the search field and the field for a playlist's name give away SHALL be the down arrow key, except while an input method composes.
 
 #### Scenario: Typing is never a shortcut
 - **GIVEN** the search field has the focus
@@ -76,6 +76,12 @@ A shortcut SHALL NOT fire while the user types in a field, with other modifier k
 - **WHEN** the browser reports `+`, `-`, `/`, `?`, Space or a digit as hidden by an input method, as a dead key or as a letter such as "ă", or reports the sign from another place of the keyboard or from the number pad
 - **THEN** the shortcut of that sign or digit fires
 
+#### Scenario: Typing a name is not a shortcut
+- **GIVEN** the list of playlists, with the focus in the field for a name
+- **WHEN** the user types "1 / 2 -" with a space, and then presses Down
+- **THEN** the field has this text, nothing was played, filtered or changed in volume, and the first playlist that can be seen has the focus
+- **AND** Esc in the field goes back to the page before
+
 ### Requirement: The queue can be used with the keyboard
 Down and Up SHALL move through the entries of the queue wherever it is shown, starting at the current song, without needing Tab. The entry that is reached SHALL be marked and in view. Enter SHALL play it, Delete or Backspace SHALL remove it, and Alt with Up or Down SHALL move it by one place. These SHALL only act on an entry that was reached with the keys.
 
@@ -107,7 +113,7 @@ Down and Up SHALL move through the entries of the queue wherever it is shown, st
 - **THEN** no command is sent
 
 ### Requirement: Search results can be used with the keyboard
-In the search popup, Down and Up SHALL move through everything that can be chosen in the list: results, folders, recent searches and "Browse folders". Enter SHALL add a song to the end, open an artist, album or folder, or run the recent search; Shift+Enter SHALL play a song next; Ctrl+Enter and Cmd+Enter SHALL play it now. The digits 1 to 4 SHALL show all, songs, artists or albums. `/` SHALL put the focus into the field.
+In the search popup, Down and Up SHALL move through everything that can be chosen in the list: results, folders, playlists, recent searches, "Browse folders" and "Playlists". Enter SHALL add a song to the end, open an artist, album, folder or playlist, or run the recent search; Shift+Enter SHALL play a song next; Ctrl+Enter and Cmd+Enter SHALL play it now. The digits 1 to 4 SHALL show all, songs, artists or albums. `/` SHALL put the focus into the search field.
 
 #### Scenario: A song is added without the mouse
 - **WHEN** the user presses `/`, types a text, presses Enter, and after the results have arrived presses Down twice and Enter
@@ -117,7 +123,7 @@ In the search popup, Down and Up SHALL move through everything that can be chose
 - **GIVEN** a song in the results was reached with the keys
 - **WHEN** the user presses Shift+Enter, Ctrl+Enter and Cmd+Enter
 - **THEN** it is added as the next song, and twice to be played now
-- **AND** on an artist, album or folder these do nothing
+- **AND** on an artist, album, folder or playlist these do nothing
 
 #### Scenario: Down leaves the field for the results
 - **GIVEN** the popup was opened again with earlier results, and the field has the focus

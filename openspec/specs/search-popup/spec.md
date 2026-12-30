@@ -240,7 +240,7 @@ The page SHALL remember the last 8 texts that were searched, newest first and ea
 - **THEN** the results are shown
 
 ### Requirement: The search survives what happens around it
-The text, results and filters SHALL last as long as the page, whatever look is chosen and whether or not the popup is open. An artist, album or folder that was opened SHALL last until the popup is closed.
+The text, results and filters SHALL last as long as the page, whatever look is chosen and whether or not the popup is open. An artist, album, folder or playlist that was opened, and the list of playlists, SHALL last until the popup is closed.
 
 #### Scenario: Another look shows the same search
 - **GIVEN** a search with a filter, in one look

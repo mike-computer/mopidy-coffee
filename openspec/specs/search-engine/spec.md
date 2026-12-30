@@ -119,7 +119,7 @@ A search SHALL be dropped when its client disconnects or when its session search
 - **THEN** its connection is closed and its waiting calls are dropped
 
 ### Requirement: The same question is asked once
-Identical calls SHALL be shared while they wait or run. Answers SHALL be kept for 5 minutes within a fixed size, except failures and empty ones, because backends often answer with nothing when they have failed.
+Identical calls SHALL be shared while they wait or run. Answers SHALL be kept for 5 minutes within a fixed size, except failures and empty ones, because backends often answer with nothing when they have failed, and except the stored playlists and what is in them, which anybody may change at any time.
 
 #### Scenario: Identical searches share one call
 - **WHEN** several sessions search for texts that differ only in case or spaces
@@ -147,6 +147,11 @@ Identical calls SHALL be shared while they wait or run. Answers SHALL be kept fo
 #### Scenario: Old and excess answers are forgotten
 - **WHEN** an answer is older than 5 minutes, or newer answers need its place
 - **THEN** the source is asked again
+
+#### Scenario: A stored playlist is read anew every time
+- **GIVEN** the playlists were listed and one of them was opened
+- **WHEN** another program adds a playlist and changes the opened one, and both are asked for again
+- **THEN** the new playlist is listed, and the opened one has its new songs
 
 ### Requirement: Results look the same whatever the source returns
 Each result message SHALL contain tracks, artists and albums. When a source returns only tracks, artists and albums SHALL be derived from them. When a source can list its names, artists, albums and titles SHALL be found by any beginning of a word, whatever their case and accents. Duplicates within a source SHALL be merged.

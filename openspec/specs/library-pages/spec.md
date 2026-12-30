@@ -139,7 +139,7 @@ An artist or album that was opened from the song details SHALL be one step in th
 - **THEN** the results are shown, and then the page
 
 ### Requirement: Folders are browsed in the search popup
-"Browse folders" SHALL list the sources that have folders, also when there is only one. It SHALL be offered on the start page of the popup, also beside recent searches, and as the last row of a finished search, whatever it found and whichever filter is chosen. Each folder SHALL be one step deeper, and going back SHALL lead one step up to the same place without asking again. Searching, empty, failed, stopped and cut folders SHALL be said in words, with the way out that a search has.
+"Browse folders" SHALL list the sources that have folders, even when only one has. It SHALL be on the start page of the popup, also beside recent searches, and, whatever was found or filtered, below a finished search, where only "Playlists" SHALL follow it. Each folder SHALL be one step deeper, and going back SHALL lead one step up to the same place without asking again. Searching, empty, failed, stopped and cut folders SHALL be said in words, with the way out that a search has.
 
 #### Scenario: Browsing leads from the start page to an album and back
 - **WHEN** the user presses "Browse folders", a source, a folder and an album in it, and goes back five times
@@ -152,12 +152,12 @@ An artist or album that was opened from the song details SHALL be one step in th
 
 #### Scenario: A search that found nothing offers the folders
 - **WHEN** a search ends with "Nothing was found.", or a filter leaves nothing to show
-- **THEN** "Browse folders" is the only row
+- **THEN** "Browse folders" and "Playlists" are the only rows
 
 #### Scenario: Browse folders does not move under a finger
 - **GIVEN** one of two sources has answered a search
-- **THEN** "Browse folders" is not offered, and grey rows stand below the results
-- **AND** after the other source has answered, failed or been stopped, it is the last row
+- **THEN** neither "Browse folders" nor "Playlists" is offered, and grey rows stand below the results
+- **AND** after the other source has answered, failed or been stopped, they are the last two rows
 
 #### Scenario: The sources are listed anew every time
 - **GIVEN** the sources were listed once

@@ -139,14 +139,14 @@ Each snapshot SHALL contain the server's version. When it differs from the versi
 - **THEN** the page does not reload
 
 ### Requirement: Every command has a visible outcome
-The frontend SHALL track each command under a name chosen by its control: pending until the server answers, then gone on success, or failed with a reason. Only the most recent command of a name SHALL count. Failed SHALL last until the command is sent again or dismissed.
+The frontend SHALL track each command under a name chosen by its control: pending until the server answers, then gone on success, or failed with a reason. A command that was refused because its name is taken SHALL leave no failure, as the control that sent it says so. Only the most recent command of a name SHALL count. Failed SHALL last until the command is sent again or dismissed.
 
 #### Scenario: A command is pending until it is answered
 - **WHEN** a command is sent and then answered with success
 - **THEN** it is pending in between and has no state afterwards
 
 #### Scenario: A rejected command is shown as failed
-- **WHEN** the server answers with a 4xx or 5xx status, with or without a JSON body
+- **WHEN** the server answers with a 4xx or 5xx status other than 409, with or without a JSON body
 - **THEN** the command has failed with the reason `failed`
 
 #### Scenario: A command that Mopidy did not get is shown as not done
@@ -166,3 +166,7 @@ The frontend SHALL track each command under a name chosen by its control: pendin
 - **GIVEN** a failed command
 - **WHEN** it is dismissed
 - **THEN** it has no state
+
+#### Scenario: A name that is taken is not a failed command
+- **WHEN** the server answers a command with 409
+- **THEN** the control that sent it learns that the name is taken, and the command has no state afterwards
