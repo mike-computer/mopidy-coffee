@@ -189,6 +189,30 @@ for (const look of looks) {
     }
   });
 
+  test(`${look}: Opening again after adding rings no result`, async ({
+    page,
+    hasTouch,
+  }) => {
+    test.skip(!hasTouch, "only where the screen is touched");
+    await open(page, look);
+    await openPopup(page);
+    await submit(page, "mua");
+    await answer(
+      page,
+      start(["local"]),
+      answered("local", everything()),
+      complete,
+    );
+    await popup(page)
+      .getByRole("button", { name: "Add to end: Song 1 of local" })
+      .tap();
+    await popup(page).getByRole("button", { name: "Close search" }).tap();
+    await expect(popup(page)).toBeHidden();
+    await openPopup(page);
+
+    await expect(list(page)).toBeFocused();
+  });
+
   test(`${look}: Every way of closing leads back`, async ({ page }) => {
     await open(page, look, "#/");
     const { width, height } = page.viewportSize()!;

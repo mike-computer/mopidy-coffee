@@ -36,6 +36,8 @@ export function SearchDialog({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  /** The level that was shown last while the popup has been open. */
+  const shown = useRef(levelId);
   /** Whether the last press began on the dialog itself, beside its content. */
   const pressedBeside = useRef(false);
 
@@ -73,6 +75,10 @@ export function SearchDialog({
   }, [levelId, depth, list]);
 
   useLayoutEffect(() => {
+    // Opening is not coming back to a level: a row focused then, as after a
+    // tap on its button, would be ringed in WebKit.
+    if (shown.current === levelId) return;
+    shown.current = levelId;
     // The control that was pressed may be gone with its level. The list stays
     // for every level, and may still have the focus from the one before.
     const active = document.activeElement;
