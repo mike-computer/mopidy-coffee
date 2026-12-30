@@ -16,7 +16,7 @@ Test first in every task: write the named scenarios as tests, see them fail, the
 
 ## 3. The popup, in both looks
 
-- [ ] 3.1 **Folders.** `BrowseRow` in both places, `FolderItem`, the list of sources, the head with covers, `factsOf` and adding a folder, rows with only a name, `opened` in `SearchDialog`, the icon in both looks, `search.css`, the text of the shortcut (section 4).
+- [x] 3.1 **Folders.** `BrowseRow` in both places, `FolderItem`, the list of sources, the head with covers, `factsOf` and adding a folder, rows with only a name, `opened` in `SearchDialog`, the icon in both looks, `search.css`, the text of the shortcut (section 4).
   - Contract tests in the new `templates/library.contract.test.tsx` with `describeTemplates`: the other scenarios of "Folders are browsed in the search popup", all of "A folder says what adding it takes", with 100 and 101 songs, "`/` in an opened folder keeps the folder" with the key, and `findAxeViolations` for "Every library page is readable and accessible".
 - [ ] 3.2 **From a song to its artists and album.** `SongLinks.tsx`, in `Dialogs.tsx` and in the unfolded row (section 4).
   - Contract tests in the same file: all scenarios of "A song leads to its artists and its album". In "The field is ready for typing" of the popup: a page that is opened from the details has the focus in the list.

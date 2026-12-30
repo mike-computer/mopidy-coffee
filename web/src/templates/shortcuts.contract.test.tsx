@@ -677,6 +677,7 @@ describeTemplates("keyboard shortcuts", (show) => {
       within(dialog()).getByRole("button", { name: "Clear search" }),
     );
 
+    press("ArrowDown"); // "Browse folders"
     press("ArrowDown");
     press("Enter");
 
