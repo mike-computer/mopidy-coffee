@@ -635,10 +635,14 @@ function SongRow({
         <MusicText
           text={row.title}
           lines={unfolded ? undefined : 2}
-          className="search-title"
+          className="search-title leading-[22px]"
         />
         <span className="search-by">
-          <MusicText text={artists} lines={unfolded ? undefined : 1} />
+          <MusicText
+            text={artists}
+            lines={unfolded ? undefined : 1}
+            className="leading-[18px]"
+          />
           <span className="search-facts" data-queued={queued || undefined}>
             {Badge && <Badge uri={row.uri} />}
             {row.lengthMs !== null && (
@@ -717,7 +721,11 @@ function ArtistItem({
       >
         <Cover entry={{ album: row.name, uri: row.uri ?? "" }} size="row" />
         <span className="search-text">
-          <MusicText text={row.name} lines={2} className="search-title" />
+          <MusicText
+            text={row.name}
+            lines={2}
+            className="search-title leading-[22px]"
+          />
         </span>
         <icons.open />
       </button>
@@ -745,9 +753,17 @@ function AlbumItem({
       >
         <Cover entry={{ album: name, uri }} size="row" />
         <span className="search-text">
-          <MusicText text={name} lines={1} className="search-title" />
+          <MusicText
+            text={name}
+            lines={1}
+            className="search-title leading-[22px]"
+          />
           <span className="search-by">
-            <MusicText text={artistsText(row)} lines={1} />
+            <MusicText
+              text={artistsText(row)}
+              lines={1}
+              className="leading-[18px]"
+            />
           </span>
         </span>
         <icons.open />

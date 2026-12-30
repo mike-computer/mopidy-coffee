@@ -11,6 +11,7 @@ export function SearchButton({ place }: { place: "bar" | "dock" }) {
       <button
         type="button"
         className="line-find-button"
+        aria-label="Search"
         data-opens="search"
         onClick={openSearch}
       >

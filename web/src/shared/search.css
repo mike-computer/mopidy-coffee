@@ -57,6 +57,11 @@
       font-size: 18px;
       outline: none;
       text-overflow: ellipsis;
+
+      /* The field around it shows the focus. */
+      &:focus-visible {
+        outline: none;
+      }
     }
   }
 
@@ -83,6 +88,8 @@
     gap: 8px;
     height: 48px;
     padding: 0 8px 0 20px;
+    /* Without one, headless Chromium left the player's pixels in this row. */
+    background: inherit;
     font-size: 14px;
 
     & > p {
@@ -178,6 +185,14 @@
     font-size: 17px;
   }
 
+  /*
+   * No message under this one needs room, and a low screen would show it
+   * scrolled half away.
+   */
+  .search-list:has(.search-empty) {
+    padding-bottom: 0;
+  }
+
   .search-heading {
     display: flex;
     align-items: center;
@@ -230,9 +245,15 @@
     text-align: left;
   }
 
+  /* Or a long text makes its column as wide as itself. */
+  .search-text > span,
+  .search-by > span {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .search-title {
     font-weight: 700;
-    line-height: 22px;
   }
 
   .search-by {
@@ -246,7 +267,6 @@
 
     & > span[dir] {
       min-width: 0;
-      line-height: 18px;
     }
   }
 
@@ -326,6 +346,10 @@
     white-space: nowrap;
     cursor: pointer;
 
+    & > svg {
+      flex: none;
+    }
+
     &[aria-disabled="true"] {
       opacity: 0.45;
       cursor: default;
@@ -364,9 +388,13 @@
     & .search-acts {
       margin-top: 10px;
 
+      /* By its words, or "Add to end" does not fit a third of a phone. */
       & > .search-add {
-        flex: 1 1 0;
+        flex: 1 1 auto;
         max-width: 220px;
+        gap: 4px;
+        padding-inline: 4px;
+        font-size: 14px;
       }
     }
   }
@@ -441,8 +469,8 @@
 
   /* The narrowest screens, or "Add to end" is wider than its button. */
   @media (max-width: 359px) {
-    .search-opened .search-add,
-    .search-song[data-open] .search-add {
+    .search-opened .search-acts > .search-add,
+    .pour-find .search-song[data-open] .search-add {
       gap: 3px;
       font-size: 13px;
 

@@ -705,6 +705,7 @@ for (const look of Object.keys(looks) as TemplateId[]) {
       expect(await tabbed(page)).toEqual([
         "name",
         "progress",
+        "search",
         "slab",
         "song",
         "transport",
@@ -740,6 +741,7 @@ for (const look of Object.keys(looks) as TemplateId[]) {
       "name",
       "progress",
       "queue",
+      "search",
       "song",
       "transport",
       "volume",
