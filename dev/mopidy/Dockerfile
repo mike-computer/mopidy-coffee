@@ -8,7 +8,7 @@ COPY web/ ./
 COPY dev/mopidy/ /app/dev/mopidy/
 RUN pnpm run build
 
-FROM debian:trixie-slim
+FROM debian:trixie-slim AS dev
 # Debian's python3-gi saves compiling PyGObject here. Many YouTube songs are AAC
 # and need libav to play.
 RUN apt-get update \
@@ -43,3 +43,10 @@ USER mopidy
 RUN /opt/mopidy/bin/mopidy --config /etc/mopidy/mopidy.conf local scan
 EXPOSE 6680
 CMD ["/opt/mopidy/bin/mopidy", "--verbose", "--config", "/etc/mopidy/mopidy.conf"]
+
+# What only `make e2e` runs: with a source that is slow to answer.
+FROM dev AS e2e
+USER root
+COPY tests/slow_source/ /tmp/slow_source/
+RUN /opt/mopidy/bin/pip install --no-cache-dir --no-deps /tmp/slow_source
+USER mopidy
