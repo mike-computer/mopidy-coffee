@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { runCommand } from "../core/commands";
 import { type AppStatus, store } from "../core/store";
+import { runStep } from "../core/undo";
 import { findAxeViolations } from "../test/axe";
 import { enter } from "../test/enter";
 import { Messages } from "./Messages";
@@ -12,6 +13,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -92,13 +94,206 @@ test("a connection problem is shown before a failed command", async () => {
   expect(said()).toBe("That did not work. Try again.");
 });
 
-test("a message can offer an action", async () => {
+/** Answers every step with a name of its own, and every undo with 204. */
+function answerSteps() {
+  let steps = 0;
+  const fetchMock = vi.fn<typeof fetch>((url) =>
+    Promise.resolve(
+      (url as URL).pathname.endsWith("queue/undo")
+        ? new Response(null, { status: 204 })
+        : Response.json({ undo: `step-${String(++steps)}` }),
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const step = (text: string, name = text) =>
+  act(() => runStep(name, `queue/${name}`, {}, text));
+
+const offered = () => screen.queryByRole("button", { name: "Undo" });
+
+/** Press "Undo"; the answer comes a moment later. */
+const press = () =>
+  act(() => {
+    offered()!.click();
+    return Promise.resolve();
+  });
+
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+/** Render with time that only the test moves. */
+function showOffers() {
+  vi.useFakeTimers();
   enter.live();
-  const run = vi.fn();
-  const { container } = render(<Messages action={{ label: "Undo", run }} />);
+  const fetchMock = answerSteps();
+  return { fetchMock, ...render(<Messages />) };
+}
 
-  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+test("a step can be undone from the message", async () => {
+  enter.live();
+  const fetchMock = answerSteps();
+  const { container } = render(<Messages />);
 
-  expect(run).toHaveBeenCalledTimes(1);
+  await step("Song removed");
+
+  expect(said()).toBe("Song removed");
   expect(await findAxeViolations(container)).toEqual([]);
+  await press();
+  expect(fetchMock.mock.lastCall?.[1]?.body).toBe('{"undo":"step-1"}');
+  expect(said()).toBe("");
+  expect(offered()).toBeNull();
+});
+
+test("several steps are undone in turn", async () => {
+  const { fetchMock } = showOffers();
+  await step("Song removed");
+  await step("Queue cleared");
+  expect(said()).toBe("Queue cleared");
+
+  await press();
+
+  expect(fetchMock.mock.lastCall?.[1]?.body).toBe('{"undo":"step-2"}');
+  expect(said()).toBe("Song removed");
+});
+
+test("an offer to undo goes by itself", async () => {
+  showOffers();
+  await step("Song removed");
+  await pass(15_000);
+  await step("Queue cleared");
+
+  // 20 s after the last step, not after the first.
+  await pass(19_999);
+  expect(said()).toBe("Queue cleared");
+  await pass(1);
+  expect(said()).toBe("");
+  expect(offered()).toBeNull();
+});
+
+test.each([
+  ["the pointer", fireEvent.pointerEnter, fireEvent.pointerLeave],
+  ["the focus", fireEvent.focus, fireEvent.blur],
+])(
+  "an offer to undo waits while %s is on it, also for a new step",
+  async (_, arrive, leave) => {
+    showOffers();
+    await step("Song removed");
+
+    act(() => {
+      arrive(offered()!);
+    });
+    await pass(60_000);
+    await step("Queue cleared");
+    await pass(60_000);
+    expect(said()).toBe("Queue cleared");
+
+    act(() => {
+      leave(offered()!);
+    });
+    await pass(19_999);
+    expect(offered()).not.toBeNull();
+    await pass(1);
+    expect(offered()).toBeNull();
+  },
+);
+
+test.each([
+  [
+    "the focus",
+    (button: HTMLElement) => {
+      button.focus();
+    },
+  ],
+  [
+    "the pointer",
+    (button: HTMLElement) => {
+      fireEvent.pointerEnter(button);
+    },
+  ],
+])(
+  "an offer whose button had %s when the connection was lost still ends",
+  async (_, arrive) => {
+    showOffers();
+    await step("Song removed");
+    act(() => {
+      arrive(offered()!);
+    });
+
+    act(() => {
+      store.setState({ connection: "reconnecting" });
+    });
+    expect(offered()).toBeNull();
+    await pass(20_000);
+    act(enter.live);
+
+    expect(offered()).toBeNull();
+    expect(said()).toBe("");
+  },
+);
+
+test("the queue's heading takes the focus of an offer that goes", async () => {
+  vi.useFakeTimers();
+  enter.live();
+  answerSteps();
+  render(
+    <>
+      <h2 tabIndex={-1} data-queue-heading="">
+        Queue
+      </h2>
+      <Messages />
+    </>,
+  );
+  await step("Song removed");
+  act(() => {
+    offered()!.focus();
+  });
+
+  await press();
+
+  expect(document.activeElement).toBe(screen.getByRole("heading"));
+});
+
+test("a step that changed nothing is not offered", async () => {
+  enter.live();
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(new Response(null, { status: 204 })),
+  );
+  render(<Messages />);
+
+  await step("Song removed");
+
+  expect(said()).toBe("");
+  expect(offered()).toBeNull();
+});
+
+test("a step that can no longer be undone is explained", async () => {
+  showOffers();
+  await step("Song removed");
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(new Response(null, { status: 404 })),
+  );
+
+  await press();
+
+  expect(said()).toBe("That did not work. Try again.");
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(said()).toBe("");
+  expect(offered()).toBeNull();
+});
+
+test("a failure is shown before an offer to undo", async () => {
+  showOffers();
+  await step("Song removed");
+
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(new Response(null, { status: 500 })),
+  );
+  await act(() => runCommand("play", "playback/play"));
+  expect(said()).toBe("That did not work. Try again.");
+  expect(offered()).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(said()).toBe("Song removed");
+  expect(offered()).not.toBeNull();
 });

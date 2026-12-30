@@ -21,6 +21,15 @@ type Wish = {
   held: boolean;
 };
 
+/** A step of the user's own that can be undone. */
+export type Step = {
+  undo: string;
+  /** What was done, in words. */
+  text: string;
+  /** The entry that a move has moved. */
+  moved?: number | undefined;
+};
+
 export type AppState = {
   /** `open` from the first snapshot on: a frozen server still accepts connections. */
   connection: "connecting" | "open" | "reconnecting";
@@ -30,6 +39,8 @@ export type AppState = {
   commands: Record<string, CommandState>;
   /** The position belongs to one entry of the queue. */
   wishes: { volume: Wish | null; position: (Wish & { tlid: number }) | null };
+  /** The newest last. */
+  steps: Step[];
 };
 
 export type AppStatus =
@@ -41,6 +52,7 @@ export const store = createStore<AppState>(() => ({
   player: null,
   commands: {},
   wishes: { volume: null, position: null },
+  steps: [],
 }));
 
 export function applyMessage(message: Message): void {
