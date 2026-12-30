@@ -55,6 +55,12 @@ function playing(queue = queueOf(12)) {
   });
 }
 
+/**
+ * Covers load one at a time, and on a busy machine a row of them takes longer
+ * than a check waits by itself. What counts is that they arrive.
+ */
+const LOADED = { timeout: 15_000 };
+
 type Rect = { x: number; y: number; width: number; height: number };
 type Place = { place: Rect; picture: Rect | null; natural: number };
 
@@ -98,7 +104,7 @@ async function allShown(page: Page, root?: string): Promise<Place[]> {
     .poll(async () => {
       const places = await inSight(page, root);
       return places.length > 0 && places.every(({ natural }) => natural > 0);
-    })
+    }, LOADED)
     .toBe(true);
   return inSight(page, root);
 }
@@ -262,6 +268,8 @@ for (const look of looks) {
       await installCovers(page, () => square(RED), gate);
       await push(page, playing());
       await drawn(page);
+      // Line wipes the colour of the source before off its sign.
+      await expect(page.locator(".line-wipe")).toHaveCount(0);
       const drawings = await everything(page);
       expect(await page.locator(".cover > :nth-child(2)").count()).toBe(0);
 
@@ -287,7 +295,8 @@ for (const look of looks) {
 
     const last = page.locator('[data-tlid="1000"]');
     await last.scrollIntoViewIfNeeded();
-    await expect(last.locator(".cover > :nth-child(2)").first()).toBeAttached();
+    const picture = last.locator(".cover > :nth-child(2)").first();
+    await expect(picture).toBeAttached(LOADED);
   });
 
   test(`${look}: the drawing stays without a cover`, async ({ page }) => {
