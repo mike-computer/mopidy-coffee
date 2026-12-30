@@ -16,7 +16,7 @@ Setup: `git fetch origin && git switch --detach origin/change/<id>`, then `uv sy
 In addition to the workflow:
 
 - Run `make check` and `openspec validate <id> --strict`, and quote their summary lines.
-- Confirm every scenario name appears as a test name.
+- `make check` compares scenario names with test names. You judge what a tool cannot: whether the test would fail without the code, and whether it covers every line of the scenario. Look for promises of the proposal that have no scenario.
 - Confirm the endpoints and messages in the design match the registered routes.
 - For UI changes, run the app and compare it with the design at phone and desktop width.
 

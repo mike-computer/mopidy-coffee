@@ -1014,7 +1014,7 @@ test("the page for a crashed look can be read", async ({ page }) => {
 
 // The next song's details are read while it starts to play.
 for (const look of Object.keys(looks) as TemplateId[]) {
-  test(`${look}: closing the details leaves the queue where it was`, async ({
+  test(`${look}: closing the details keeps the user's place in the queue`, async ({
     page,
   }) => {
     const queue = Array.from({ length: 30 }, (_, i) => entry(i + 1));
