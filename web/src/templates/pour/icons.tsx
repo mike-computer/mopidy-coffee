@@ -108,3 +108,22 @@ export const OpenIcon = () => (
     <path d="m9 5.500 6.500 6.500L9 18.500" />
   </Icon>
 );
+
+export const PlayNextIcon = () => (
+  <Icon>
+    <path d="M4 6h16M11 12h9M11 18h9" />
+    <path d="m4 11.500 4 3-4 3z" fill="currentColor" />
+  </Icon>
+);
+
+export const AddIcon = () => (
+  <Icon>
+    <path d="M12 5v14M5 12h14" />
+  </Icon>
+);
+
+export const DoneIcon = () => (
+  <Icon>
+    <path d="m5 12.500 4.500 4.500L19 7.500" />
+  </Icon>
+);

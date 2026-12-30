@@ -2,7 +2,16 @@
 import { type Look, SearchPopup } from "../../shared/SearchPopup";
 import { Badge } from "./Badge";
 import { Cover } from "./Cover";
-import { BackIcon, CrossIcon, OpenIcon, SearchIcon } from "./icons";
+import {
+  BackIcon,
+  CrossIcon,
+  DoneIcon,
+  EndIcon,
+  NowIcon,
+  OpenIcon,
+  PlayNextIcon,
+  SearchIcon,
+} from "./icons";
 import { lines } from "./schemes";
 import { sourceOf } from "./sources";
 
@@ -14,8 +23,13 @@ const look: Look = {
     close: CrossIcon,
     back: BackIcon,
     open: OpenIcon,
+    now: NowIcon,
+    next: PlayNextIcon,
+    end: EndIcon,
+    done: DoneIcon,
   },
   Cover,
+  words: { now: "Now", next: "Next", end: "End" },
   Badge,
   sourceColour: (id) => lines[sourceOf(`${id}:`).line]!.colour,
 };

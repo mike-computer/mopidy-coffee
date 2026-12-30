@@ -104,6 +104,58 @@
     cursor: pointer;
   }
 
+  .search-filters {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px 12px 0;
+  }
+
+  .search-kinds {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .search-sources {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 6px;
+  }
+
+  .search-filter {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 44px;
+    padding: 2px 6px;
+    background: var(--wash);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+    cursor: pointer;
+
+    & > span {
+      max-width: 100%;
+    }
+    &[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--on-accent);
+    }
+  }
+
+  .search-source {
+    min-height: 48px;
+  }
+
+  .search-state {
+    font-size: 13px;
+    font-weight: 500;
+  }
+
   .search-list {
     position: relative;
     flex: 1;
@@ -165,17 +217,8 @@
   }
 
   .search-item {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 68px;
-    padding: 0 20px;
     content-visibility: auto;
     contain-intrinsic-size: auto 68px;
-
-    & > span[dir] {
-      min-width: 0;
-    }
   }
 
   .search-text {
@@ -217,6 +260,137 @@
 
   .search-length {
     line-height: inherit;
+  }
+
+  .search-queued {
+    color: var(--on-surface);
+    font-weight: 700;
+  }
+
+  /* A narrow screen has no room for both. */
+  @media (max-width: 559px) {
+    .search-facts[data-queued] .search-length {
+      display: none;
+    }
+  }
+
+  .search-song > .search-text {
+    align-self: stretch;
+    cursor: pointer;
+
+    /* Inside the row: all outside of it is cut off. */
+    &:focus-visible {
+      outline-offset: -3px;
+    }
+  }
+
+  /* Unfolded, a row is as high as all that it says. */
+  .search-song[data-open] {
+    row-gap: 8px;
+    height: auto;
+    padding-block: 10px;
+    content-visibility: visible;
+
+    & .search-by {
+      flex-wrap: wrap;
+      white-space: normal;
+    }
+  }
+
+  .search-details {
+    grid-column: 1 / -1;
+    font-size: 14px;
+    line-height: 1.4;
+
+    & dt {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    & dd {
+      margin-bottom: 4px;
+    }
+  }
+
+  .search-acts {
+    display: flex;
+    gap: 4px;
+  }
+
+  .search-add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 44px;
+    min-height: 44px;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &[aria-disabled="true"] {
+      opacity: 0.45;
+      cursor: default;
+    }
+    /* Late, so that a quick answer shows nothing. */
+    @media (prefers-reduced-motion: no-preference) {
+      &[aria-busy="true"] svg {
+        animation: search-pulse 0.9s ease-in-out 0.4s infinite;
+      }
+    }
+  }
+
+  .search-more {
+    margin-left: 12px;
+  }
+
+  .search-item {
+    & > button {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      min-height: 68px;
+      padding: 0 20px;
+      cursor: pointer;
+
+      &:focus-visible {
+        outline-offset: -3px;
+      }
+    }
+  }
+
+  .search-opened {
+    padding: 0 20px 12px;
+
+    & .search-acts {
+      margin-top: 10px;
+
+      & > .search-add {
+        flex: 1 1 0;
+        max-width: 220px;
+      }
+    }
+  }
+
+  .search-back {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin-left: -4px;
+    padding: 0 4px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .search-name {
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1.25;
+  }
+
+  .search-kind {
+    color: var(--muted);
+    font-size: 14px;
   }
 
   .search-songs,
@@ -265,6 +439,20 @@
     pointer-events: none;
   }
 
+  /* The narrowest screens, or "Add to end" is wider than its button. */
+  @media (max-width: 359px) {
+    .search-opened .search-add,
+    .search-song[data-open] .search-add {
+      gap: 3px;
+      font-size: 13px;
+
+      & > svg {
+        width: 16px;
+        height: 16px;
+      }
+    }
+  }
+
   @media (min-width: 900px) and (min-height: 560px) {
     .search-popup {
       width: min(1080px, 100vw - 64px);
@@ -274,6 +462,17 @@
     }
     .search-head {
       padding: 16px 16px 8px 20px;
+    }
+    .search-filters {
+      flex-direction: row;
+      padding-inline: 20px;
+    }
+    .search-kinds {
+      flex: none;
+      grid-template-columns: repeat(4, 84px);
+    }
+    .search-sources {
+      flex: 1;
     }
     /* Songs left, artists and albums right. */
     .search-block {
@@ -285,5 +484,11 @@
         grid-column: 1 / -1;
       }
     }
+  }
+}
+
+@keyframes search-pulse {
+  50% {
+    opacity: 0.3;
   }
 }

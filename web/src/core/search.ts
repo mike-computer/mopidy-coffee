@@ -183,6 +183,8 @@ export type Group = {
   total: number;
   /** Names the list in `unfolded`. */
   key: string;
+  /** Whether it can be cut and shown whole. */
+  foldable: boolean;
 } & (
   | { type: "tracks"; rows: TrackRow[] }
   | { type: "artists"; rows: ArtistRow[] }
@@ -208,11 +210,13 @@ export function groupsOf(level: Level, filters: Filters): Group[] {
       const all = source[type];
       if (all.length === 0 || (kind !== "all" && kind !== type)) return [];
       const key = `list:${id}:${type}`;
-      const cut = !whole && kind === "all" && !level.unfolded.includes(key);
+      const foldable = !whole && kind === "all" && all.length > SHOWN[type];
+      const cut = foldable && !level.unfolded.includes(key);
       return {
         source: { id, name: source.name },
         total: all.length,
         key,
+        foldable,
         type,
         rows: cut ? all.slice(0, SHOWN[type]) : all,
       } as Group;

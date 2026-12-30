@@ -1252,5 +1252,97 @@
     & .search-heading {
       font-weight: 750;
     }
+    & .search-filter {
+      border-radius: 16px;
+      background: var(--pour-tint);
+
+      &[aria-pressed="true"] {
+        background: var(--pour-ink);
+      }
+    }
+    & .search-add {
+      border-radius: 23px;
+      background: var(--pour-tint);
+      font-weight: 650;
+
+      &[data-place="end"] {
+        background: var(--pour-ink);
+        color: var(--pour-paper);
+      }
+    }
+    & .search-opened .search-add {
+      min-height: 46px;
+      padding: 0 8px;
+    }
+
+    /*
+     * A row has one button, "+". Unfolded, it has all three below, with their
+     * names.
+     */
+    & .search-song > .search-acts {
+      grid-column: 3;
+
+      & > .search-add {
+        width: 44px;
+        background: none;
+        color: var(--pour-ink);
+
+        & .search-word {
+          display: none;
+        }
+        &:not([data-place="end"]) {
+          display: none;
+        }
+      }
+    }
+    & .search-song[data-open] > .search-acts {
+      grid-column: 1 / -1;
+      gap: 6px;
+
+      & > .search-add {
+        display: flex;
+        flex: 1 1 0;
+        width: auto;
+        min-height: 46px;
+        background: var(--pour-tint);
+
+        &[data-place="end"] {
+          background: var(--pour-ink);
+          color: var(--pour-paper);
+        }
+        & .search-word {
+          display: inline;
+        }
+      }
+    }
+  }
+
+  /* A large screen shows all three on every row, without words. */
+  @media (min-width: 900px) and (min-height: 560px) {
+    .pour-find {
+      & .search-song > .search-acts,
+      & .search-song[data-open] > .search-acts {
+        grid-column: 3;
+        grid-row: 1;
+        align-self: center;
+
+        & > .search-add {
+          display: flex;
+          flex: none;
+          width: 44px;
+          min-height: 44px;
+          background: var(--pour-tint);
+          color: var(--pour-ink);
+
+          &[data-place="end"] {
+            background: var(--pour-ink);
+            color: var(--pour-paper);
+          }
+          & .search-word {
+            display: none;
+          }
+        }
+      }
+    }
   }
 }

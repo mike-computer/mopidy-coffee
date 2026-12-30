@@ -80,3 +80,23 @@ export const OpenIcon = () => (
     <path d="m9 5 7 7-7 7" />
   </Glyph>
 );
+
+export const NowIcon = () => <Glyph>{solid("M7 4v16l13-8z")}</Glyph>;
+
+export const PlayNextIcon = () => (
+  <Glyph>
+    <path d="M8 4v16M20 12H9m5-5-5 5 5 5" />
+  </Glyph>
+);
+
+export const EndIcon = () => (
+  <Glyph>
+    <path d="M12 3v12m-6-5 6 6 6-6M5 21h14" />
+  </Glyph>
+);
+
+export const DoneIcon = () => (
+  <Glyph>
+    <path d="m4 12.500 5 5L20 6.500" />
+  </Glyph>
+);
