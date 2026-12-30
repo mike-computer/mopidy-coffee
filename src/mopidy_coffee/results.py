@@ -158,6 +158,15 @@ def in_album_order(answer: Answer) -> Answer:
     return Answer(tuple(tracks), answer.artists, answer.albums)
 
 
+def says_more(track: Track) -> bool:
+    """Whether more than a title is known: a named artist, or a length.
+
+    A source that failed may still answer, with an artist without a name and a
+    length of 0.
+    """
+    return bool(track.length) or any(artist.name for artist in track.artists)
+
+
 def fold(text: str) -> str:
     """The text without what should not matter for matching."""
     decomposed = unicodedata.normalize("NFKD", text.casefold()).translate(LETTERS)

@@ -56,6 +56,8 @@ def test_a_song_is_remembered_as_it_was_last_seen(tmp_path: Path) -> None:
         ({"name": "Only a title"}, False),
         ({"length": 1000}, True),
         ({"artists": [{"name": "Ann"}]}, True),
+        # mopidy-youtube, when it finds no data on a video's page.
+        ({"artists": [{}], "length": 0, "album": {"name": "YouTube Playlist"}}, False),
     ],
 )
 def test_one_with_only_a_title_is_not_kept(

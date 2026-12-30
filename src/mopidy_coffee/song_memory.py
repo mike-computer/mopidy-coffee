@@ -15,6 +15,7 @@ from mopidy.config import Config
 from mopidy.models import Track
 
 from . import Extension
+from .results import says_more
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ class SongMemory:
         rows = [
             (track.uri, track.model_dump_json(exclude_defaults=True))
             for track in tracks
-            if track.artists or track.length
+            if says_more(track)
         ]
         try:
             with self._open() as db:

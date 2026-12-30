@@ -28,6 +28,7 @@ from .results import (
     from_tracks,
     in_album_order,
     merge,
+    says_more,
     with_details,
 )
 from .song_memory import SongMemory
@@ -177,7 +178,7 @@ class Question:
         unknown: defaultdict[Source, list[str]] = defaultdict(list)
         for track in self.found.tracks:
             # A dead radio station takes 5 s, and has no length anyway.
-            if track.artists or track.length or is_web_address(track.uri):
+            if says_more(track) or is_web_address(track.uri):
                 continue
             if owner := find_owner(sources, track.uri):
                 unknown[owner].append(track.uri)
@@ -192,8 +193,8 @@ class Question:
                     details = await Question(owner)._lookup(part)
                     # Of a song that is gone, `file` still gives the file's
                     # name and mopidy-youtube "Unknown": not better than the
-                    # listed title. What is worth having has one of these.
-                    details = tuple(d for d in details if d.artists or d.length)
+                    # listed title.
+                    details = tuple(filter(says_more, details))
                     if len(part) == 1:
                         # Some sources answer with another address than asked.
                         details = tuple(d.replace(uri=Uri(part[0])) for d in details)
