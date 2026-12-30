@@ -29,7 +29,7 @@ class Answer:
     albums: tuple[Album, ...] = ()
     # Only of a folder, which is neither cached nor merged as an `Answer`.
     folders: tuple[Ref, ...] = ()
-    more: bool = False  # The folder has more entries than are listed.
+    more: bool = False  # The folder or playlist has more entries than are listed.
 
     def __len__(self) -> int:  # All items, so that an empty answer is falsy.
         return len(self.tracks) + len(self.artists) + len(self.albums)
@@ -79,9 +79,19 @@ def from_refs(refs: tuple[Ref, ...]) -> Answer:
 
 
 def with_details(found: Answer, known: Iterable[Track]) -> Answer:
+    """The songs as they are known better, by their addresses.
+
+    A title that was listed stays if the better knowledge has none.
+    """
     details = {track.uri: track for track in known}
-    tracks = tuple(details.get(track.uri, track) for track in found.tracks)
-    return replace(found, tracks=tracks)
+
+    def better(track: Track) -> Track:
+        detail = details.get(track.uri)
+        if detail is None:
+            return track
+        return detail.replace(name=detail.name or track.name)
+
+    return replace(found, tracks=tuple(better(track) for track in found.tracks))
 
 
 def from_names(names: Iterable[str] | None) -> Names:
@@ -221,6 +231,16 @@ def make_folder_rows(found: Answer) -> Json:
         "tracks": _track_rows(found.tracks),
         "artists": _artist_rows(found.artists),
         "albums": _album_rows(found.albums),
+        "more": found.more,
+    }
+
+
+def make_playlist_rows(found: Answer) -> Json:
+    """The songs of a stored playlist: a row for each, also for equal recordings."""
+    return {
+        "tracks": [make_track_row(track) for track in found.tracks],
+        "artists": [],
+        "albums": [],
         "more": found.more,
     }
 

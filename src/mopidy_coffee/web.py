@@ -46,6 +46,7 @@ from .queue_api import (
     UndoHandler,
 )
 from .search_api import OpenHandler, SearchHandler
+from .song_memory import SongMemory
 from .sources import Sources
 
 # Built from web/ by `make build-web`; gitignored, but shipped in the wheel.
@@ -118,6 +119,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     sources = Sources()
     io_loop.add_callback(sources.start)
     checks = {"allowed_origins": frozenset(config["http"]["allowed_origins"])}
+    memory = SongMemory(config)
     template = config["coffee"]["template"]
     page = {"index": STATIC_DIR / "index.html", "template": template}
     search = {"sources": sources, "requests": defaultdict(set), **checks}
@@ -154,7 +156,11 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
             SearchHandler,
             search,
         ),
-        (absolute_rule(base + r"/api/open"), OpenHandler, search),
+        (
+            absolute_rule(base + r"/api/open"),
+            OpenHandler,
+            {"memory": memory, **search},
+        ),
         (absolute_rule(base + r"/api/covers"), CoversHandler, covers),
         (
             absolute_rule(base + r"/api/cover/([0-9a-f]{32})"),

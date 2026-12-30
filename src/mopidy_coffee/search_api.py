@@ -15,7 +15,13 @@ from tornado.iostream import StreamClosedError
 
 from .api import StreamHandler, invalid
 from .links import is_web_address, to_uri
-from .results import Answer, make_folder_rows, make_rows, make_search_rows
+from .results import (
+    Answer,
+    make_folder_rows,
+    make_playlist_rows,
+    make_rows,
+    make_search_rows,
+)
 from .search import (
     Question,
     can_open_artist,
@@ -23,6 +29,7 @@ from .search import (
     clean,
     is_searchable,
 )
+from .song_memory import SongMemory
 from .sources import Source, Sources, find_owner
 from .state import Json, encode
 
@@ -211,7 +218,11 @@ class SearchHandler(SourceStreamHandler):
 
 
 class OpenHandler(SourceStreamHandler):
-    """An album, an artist, a folder, the sources with folders, or the playlists."""
+    """An album, an artist, a folder, a playlist, or a list of the last two."""
+
+    def initialize(self, *, memory: SongMemory, **options: Any) -> None:  # ty: ignore[incompatible-method-override]
+        super().initialize(**options)
+        self._memory = memory
 
     async def post(self) -> None:
         body = self.read_body()
@@ -224,9 +235,10 @@ class OpenHandler(SourceStreamHandler):
             await self._list_playlists(key)
             return
         source_id = read_text(body, "source")
-        if kind not in ("artist", "album", "folder"):
+        if kind not in ("artist", "album", "folder", "playlist"):
             raise invalid(
-                'type must be "artist", "album", "folder", "sources" or "playlists".'
+                'type must be "artist", "album", "folder", "playlist", "sources" or'
+                ' "playlists".'
             )
         # Without a URI, an artist is opened by name.
         uri = None
@@ -234,14 +246,24 @@ class OpenHandler(SourceStreamHandler):
             uri = read_text(body, "uri")
         name = read_text(body, "name") if kind == "artist" else ""
         sources = await self._sources.ready()
+        # A source of playlists need not have songs.
+        owners = sources
+        if kind == "playlist":
+            owners = await self._sources.with_playlists()
         # By any scheme: a page knows only the address of a song.
-        source = next((s for s in sources if source_id in s.library.schemes), None)
+        source = next((s for s in owners if source_id in s.library.schemes), None)
         if not source:
             raise invalid("There is no such source.")
         if uri and not find_owner([source], uri):
             raise invalid("The URI belongs to another source.")
         render = make_rows
-        if uri and kind == "folder":
+        if uri and kind == "playlist":
+            supported = True
+            ask = partial(
+                Question.open_playlist, uri=uri, sources=sources, memory=self._memory
+            )
+            render = make_playlist_rows
+        elif uri and kind == "folder":
             supported = source.can("browse")
             ask = partial(Question.open_folder, uri=uri)
             render = make_folder_rows

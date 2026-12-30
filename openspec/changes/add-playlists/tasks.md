@@ -6,7 +6,7 @@ Start only when `add-library-pages` is merged. Test first in every task: write t
 
 - [x] 1.1 **Sources with playlists, and their list.** `bridge.py`, `ready`, `with_playlists`, `fresh` and `command` in `sources.py`, `list_playlists`, the type `playlists`, and the ban on `core.playlists` (sections 2 and 3).
   - Tests in the new `tests/test_playlist_api.py`, over HTTP with `running_server`, and its support (section 7): all scenarios of "The stored playlists are listed", and the first half of "A stored playlist is read anew every time". Hold slow sources at a `Gate` and wait until it is reached. In `tests/test_architecture.py`: `core.playlists` is found.
-- [ ] 1.2 **Opening a playlist.** `song_memory.py`, `open_playlist`, `with_details`, `make_playlist_rows` and the type `playlist` (section 3).
+- [x] 1.2 **Opening a playlist.** `song_memory.py`, `open_playlist`, `with_details`, `make_playlist_rows` and the type `playlist` (section 3).
   - Tests in `tests/test_playlist_api.py`: all scenarios of "A stored playlist can be opened", and the rest of "A stored playlist is read anew every time"; patch `search.DETAILS_LIMIT` for the stuck source. In the new `tests/test_song_memory.py`: a song comes back equal, one with only a title is not kept, one that cannot be read hides only itself, and "A damaged memory does no harm", also with `get_data_dir` raising `OSError`, where the page itself is still served.
 - [ ] 1.3 **Adding a playlist.** `add_api.py` (section 3).
   - Tests in `tests/test_add_api.py`: all scenarios of "A stored playlist can be added".
