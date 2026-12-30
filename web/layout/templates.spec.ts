@@ -200,7 +200,7 @@ async function leaveQueue(page: Page, look: TemplateId): Promise<void> {
 /** Where Tab goes, as the part of the page that has the focus. */
 async function tabbed(page: Page): Promise<string[]> {
   const places = new Set<string>();
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 20; i++) {
     await page.keyboard.press("Tab");
     places.add(
       await page.evaluate(() => {
@@ -483,6 +483,29 @@ for (const look of Object.keys(looks) as TemplateId[]) {
     expect.soft(await tapProblems(page), "a failed command").toEqual([]);
   });
 
+  test(
+    `${look}: the move buttons and an offer overlap nothing`,
+    { tag: "@edge" },
+    async ({ page, hasTouch }) => {
+      const long = oddTracks["very long"]!;
+      const queue = [entry(1), { ...long, tlid: 2 }, entry(3), entry(4)];
+      await open(page, look, "#/queue");
+      await send(page, playing(queue[0]!, queue));
+      await page.route("**/api/queue/remove", (route) =>
+        route.fulfill({ json: { undo: "1" } }),
+      );
+      await page.getByRole("button", { name: "Remove Song 3" }).click();
+      await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+      await page
+        .getByRole("button", { name: `Move ${long.title}`, exact: true })
+        .click();
+      await drawn(page);
+
+      expect(await failures(page)).toEqual([]);
+      if (hasTouch) expect(await tapProblems(page)).toEqual([]);
+    },
+  );
+
   test(`${look}: the sliders are long enough to set and let the page scroll @edge`, async ({
     page,
   }) => {
@@ -557,7 +580,7 @@ for (const look of Object.keys(looks) as TemplateId[]) {
         // entry's own have all that its row shows.
         const openers = [
           ['[data-slot="song"] button', "body"],
-          ['[data-tlid="1000"] button', '[data-tlid="1000"]'],
+          ['[data-tlid="1000"] [data-details]', '[data-tlid="1000"]'],
         ] as const;
         for (const [selector, root] of openers) {
           const inside = await shortenedTexts(page, root);
@@ -716,7 +739,9 @@ for (const look of Object.keys(looks) as TemplateId[]) {
       await expect(queueHeading(page)).toBeFocused();
       expect(await tabbed(page)).toEqual([
         "entry",
+        "modes",
         "queue",
+        "queue-tools",
         "song",
         "transport",
         "volume",
@@ -737,9 +762,11 @@ for (const look of Object.keys(looks) as TemplateId[]) {
     // Nothing is hidden: the whole page is one, at every address.
     expect(await tabbed(page)).toEqual([
       "entry",
+      "modes",
       "name",
       "progress",
       "queue",
+      "queue-tools",
       "song",
       "transport",
       "volume",
@@ -749,8 +776,19 @@ for (const look of Object.keys(looks) as TemplateId[]) {
     await expect(queueHeading(page)).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(currentLink(page)).toBeFocused();
+    for (const name of [
+      "Shuffle",
+      "Clear",
+      "Repeat",
+      "Random",
+      "Single",
+      "Consume",
+    ]) {
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name })).toBeFocused();
+    }
     await page.keyboard.press("Tab");
-    await expect(page.locator('[data-tlid="1"] button')).toBeFocused();
+    await expect(page.locator('[data-tlid="1"] [data-details]')).toBeFocused();
   });
 
   test(`${look}: a queue that is always open works at every address`, async ({
@@ -766,7 +804,7 @@ for (const look of Object.keys(looks) as TemplateId[]) {
       await page.evaluate((to) => {
         window.location.hash = to;
       }, hash);
-      const row = page.locator('[data-tlid="2"] button');
+      const row = page.locator('[data-tlid="2"] [data-details]');
       await row.focus();
       await expect(row, hash).toBeFocused();
       await page.keyboard.press("Shift+Tab");
@@ -844,7 +882,7 @@ for (const look of Object.keys(looks) as TemplateId[]) {
     await open(page, look);
     await send(page, playing(queue[9]!, queue));
     if (!isDesktop(page, look)) await openQueue(page, look);
-    const row = page.locator('[data-tlid="11"] button');
+    const row = page.locator('[data-tlid="11"] [data-details]');
     await row.click();
     await send(page, playing(queue[10]!, queue));
     const scrolled = await queueScroll(page);

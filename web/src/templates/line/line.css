@@ -814,16 +814,6 @@
     }
   }
 
-  /* Without room the colour of the line says where a song is from. */
-  @media (max-width: 339px) {
-    .line-row-by [data-badge] {
-      display: none;
-    }
-    .line-row-by {
-      grid-template-columns: minmax(0, max-content) max-content;
-    }
-  }
-
   /* The station stays, and the card follows the finger. */
   .line-row[data-lifted] {
     position: relative;
@@ -832,6 +822,8 @@
     content-visibility: visible;
 
     & .line-card {
+      /* Above the stations, which have 1. */
+      z-index: 2;
       border-radius: 8px;
       background: var(--line-wash);
       outline: 2px solid var(--line-ink);
@@ -873,6 +865,16 @@
     & > span[dir] {
       min-width: 0;
       line-height: 20px;
+    }
+  }
+
+  /* Without room the colour of the line says where a song is from. */
+  @media (max-width: 339px) {
+    .line-row-by [data-badge] {
+      display: none;
+    }
+    .line-row-by {
+      grid-template-columns: minmax(0, max-content) max-content;
     }
   }
 

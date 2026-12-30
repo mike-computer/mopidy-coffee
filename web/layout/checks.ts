@@ -207,7 +207,8 @@ function findLayoutProblems(acrossLayers: string): string[] {
       const x = (rect.left + rect.right) / 2;
       const y = (rect.top + rect.bottom) / 2;
       const { layer, seen } = text;
-      if (layer && seen && y >= seen.top && y <= seen.bottom) {
+      // Not in the last pixel: the browser rounds it to what lies below.
+      if (layer && seen && y >= seen.top && y <= seen.bottom - 1) {
         const hit = document.elementFromPoint(x, y);
         if (hit && !layer.contains(hit)) {
           problems.add(`${name(hit)} covers text of ${name(element)}`);

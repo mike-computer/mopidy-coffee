@@ -330,3 +330,38 @@ test("line: a drag goes where the pointer is in a grid", async ({ page }, {
     path: "layout-screenshots/line-desktop-after-drag.png",
   });
 });
+
+test("line: the dragged card lies over the route", async ({ page }, {
+  project,
+}) => {
+  test.skip(project.name !== "desktop", "elsewhere the route is beside it");
+  await open(page, "line", songs(30));
+  const from = await centre(grip(page, 8));
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  // Up to where the card crosses a station.
+  await page.mouse.move(from.x, from.y - 80, { steps: 10 });
+  await frames(page);
+  // The route takes no pointer, so it has to for the hit test.
+  await page.addStyleTag({
+    content: ".line-station { pointer-events: auto !important }",
+  });
+
+  const stations = await page.evaluate(() => {
+    const card = document.querySelector("[data-lifted] [data-card]")!;
+    const own = card.getBoundingClientRect();
+    return [...document.querySelectorAll(".line-station")].flatMap(
+      (station) => {
+        const box = station.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        const under =
+          x > own.left && x < own.right && y > own.top && y < own.bottom;
+        return under ? [card.contains(document.elementFromPoint(x, y))] : [];
+      },
+    );
+  });
+  expect(stations.length).toBeGreaterThan(0);
+  expect(stations).not.toContain(false);
+  await page.mouse.up();
+});
