@@ -16,6 +16,8 @@ On every device that has the page open:
 - switch repeat, random, single and consume
 - see in about how many minutes each song starts
 - see the covers of songs, albums and artists where your sources have them; the others get a drawing
+- browse the folders of your sources, and add an album or a whole folder of songs
+- go from a song to its artists and its album, and back with the browser's back button
 
 It has two looks, and each user picks one on their own device while everyone shares the same queue:
 
@@ -25,7 +27,7 @@ It has two looks, and each user picks one on their own device while everyone sha
 At a computer, the keyboard works too:
 
 - Space plays or pauses, Left and Right seek 5 seconds, `-` and `+` change the volume
-- `/` opens the search, Down and Up move through the results, Enter adds, Shift+Enter plays next, Ctrl or Cmd+Enter plays now
+- `/` opens the search, Down and Up move through the results, Enter adds a song or opens an artist, album or folder, Shift+Enter plays next, Ctrl or Cmd+Enter plays now
 - in the queue, Down and Up move, Enter plays, Delete removes, and Alt or Option with Up and Down moves a song
 
 Press `?`, or choose "Keyboard shortcuts" under "Change look", for the whole list. The same sheet turns the signs and digits off on a device, for speech input or a screen reader.
