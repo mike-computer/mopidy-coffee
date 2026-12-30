@@ -15,6 +15,8 @@ export function openDialog(dialog: Dialog): void {
   dialogStore.setState({ dialog });
 }
 
+export const currentDialog = () => dialogStore.getState().dialog;
+
 export function closeDialog(): void {
   dialogStore.setState({ dialog: null });
 }

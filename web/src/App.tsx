@@ -4,6 +4,7 @@ import { openDialog } from "./core/dialog";
 import { useTemplates } from "./core/template";
 import { useTabTitle } from "./core/title";
 import { Dialogs } from "./shared/Dialogs";
+import { useShortcuts } from "./shared/use-shortcuts";
 
 export function App() {
   const { current, failed } = useTemplates();
@@ -11,6 +12,7 @@ export function App() {
     return (
       <>
         <TabTitle />
+        <Shortcuts />
         {/* The key lets another look start fresh after a crash. */}
         <TemplateBoundary key={current.id}>
           <current.Template />
@@ -29,6 +31,12 @@ export function App() {
 /** A component of its own, so that a new track does not redraw the look. */
 function TabTitle() {
   useTabTitle();
+  return null;
+}
+
+/** Another one, so that it does not listen anew when the look changes. */
+function Shortcuts() {
+  useShortcuts();
   return null;
 }
 

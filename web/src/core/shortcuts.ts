@@ -46,7 +46,7 @@ const list = {
 
 export type ShortcutId = keyof typeof list;
 
-const shortcuts: Record<ShortcutId, Shortcut> = list;
+export const shortcuts: Record<ShortcutId, Shortcut> = list;
 
 const ids = Object.keys(list) as ShortcutId[];
 

@@ -2,7 +2,7 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 
 import { useCommand } from "../core/commands";
-import { dismissNotice, useNotice } from "../core/notice";
+import { dismissNotice, useNotice, useSaid } from "../core/notice";
 import { type AppStatus, useAppStatus } from "../core/store";
 import { holdOffer, undo, useOffer } from "../core/undo";
 import { focusQueueHeading } from "./QueueControls";
@@ -24,7 +24,7 @@ type Heir = RefObject<HTMLElement | null> | undefined;
 const button =
   "min-h-[44px] min-w-[44px] shrink-0 px-[8px] text-[15px] font-semibold underline focus-visible:outline-3 focus-visible:-outline-offset-3";
 
-function UndoButton({ heir }: { heir: Heir }) {
+function UndoButton({ heir, hidden }: { heir: Heir; hidden: boolean }) {
   const ref = useRef<HTMLButtonElement>(null);
   const pending = useCommand("undo")?.status === "pending";
   useLayoutEffect(() => {
@@ -43,7 +43,8 @@ function UndoButton({ heir }: { heir: Heir }) {
     <button
       ref={ref}
       type="button"
-      className={button}
+      // Only out of sight: gone, it would lose the focus.
+      className={hidden ? "sr-only" : button}
       aria-busy={pending || undefined}
       onClick={() => void undo()}
       onPointerEnter={() => {
@@ -65,17 +66,21 @@ function UndoButton({ heir }: { heir: Heir }) {
 }
 
 /**
- * A problem of the connection, else the newest failed command, else the offer to
- * undo: the problem explains the failure. Empty, it draws nothing.
+ * A problem of the connection, else the newest failed command, else what a key
+ * did, else the offer to undo: the problem explains the failure. Empty, it
+ * draws nothing.
  */
 export function Messages({ heir }: { heir?: Heir }) {
   const status = useAppStatus();
   const notice = useNotice();
   const step = useOffer();
+  const said = useSaid();
   const failure = status === "live" ? notice : null;
   const offer = status === "live" && failure === null ? step : undefined;
   const text =
-    status === "live" ? (failure ?? offer?.text ?? null) : problems[status];
+    status === "live"
+      ? (failure ?? said ?? offer?.text ?? null)
+      : problems[status];
   return (
     <div
       className={
@@ -87,7 +92,7 @@ export function Messages({ heir }: { heir?: Heir }) {
       <p role="status" className="line-clamp-2 flex-1 text-[14px]/[19px]">
         {text}
       </p>
-      {offer && <UndoButton heir={heir} />}
+      {offer && <UndoButton heir={heir} hidden={said !== null} />}
       {failure !== null && (
         <button type="button" className={button} onClick={dismissNotice}>
           Dismiss

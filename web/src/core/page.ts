@@ -41,7 +41,7 @@ export function usePage(): string {
   return useSyncExternalStore(subscribe, read);
 }
 
-const isPageOpen = () => read() !== "";
+export const isPageOpen = () => read() !== "";
 
 /** Going back takes a moment. A second Escape must not leave the page. */
 let leaving = false;
