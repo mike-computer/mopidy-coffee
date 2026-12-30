@@ -113,6 +113,7 @@ Rare cases left out on purpose. They end in the generic message or in Mopidy's o
 - Player: a mixer that is slow or refuses a change.
 - Player: "previous" restarting a song after some seconds, or going back past a song that cannot be played.
 - Player: a song that needs more than 5 s to start, when next is pressed again: one more is skipped.
+- Player: when another client removes the playing song, it may sound on until its end while the page says that nothing is playing.
 - Queue: a change in the last seconds of a song, when Mopidy has already chosen the next one. Seeking to the current position made it choose again.
 - Queue: undoing the removal of the playing song starts it from the beginning; a command that timed out but still happened has no undo; two people who remove neighbouring songs and undo in the same order get them back in swapped places.
 - Queue: undo when the queue has become full; another client that changes the queue between our read and write; a dragged song that starts to play; redo.

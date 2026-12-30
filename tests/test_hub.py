@@ -7,10 +7,11 @@ from typing import Any
 
 import pytest
 from mopidy.models import Album, Artist, Track
-from mopidy.types import DurationMs, Uri
+from mopidy.types import DurationMs, TracklistId, Uri
 
 from mopidy_coffee.bridge import ActorLane, MopidyFuture, MopidyTimeout
 from mopidy_coffee.hub import StateHub
+from mopidy_coffee.player_api import go_play
 
 from .fakes import LIMIT, FakeMopidy, in_event_loop, running_mopidy
 
@@ -441,7 +442,7 @@ async def test_a_small_seek_is_pushed(mopidy: FakeMopidy) -> None:
 
 
 @in_event_loop
-async def test_a_seek_of_a_fraction_of_a_second_on_a_paused_song_is_pushed(
+async def test_a_short_seek_on_a_paused_song_is_pushed(
     mopidy: FakeMopidy,
 ) -> None:
     # One arrow step from 10.8 s goes to 11 s; unpushed, the slider falls back.
@@ -710,3 +711,80 @@ async def test_a_song_without_a_length_is_never_ending(mopidy: FakeMopidy) -> No
     clock.now += 10_000
 
     assert not hub.is_ending()
+
+
+@pytest.mark.parametrize("state", ["playing", "paused"])
+def test_mopidy_says_it_plays_but_has_no_song(state: str) -> None:
+    @in_event_loop
+    async def check() -> None:
+        with running_mopidy() as mopidy:
+            hub, client, _, advance = await play(mopidy)
+            mopidy.add("fake:next", "fake:after")
+            hub.on_core_event("tracklist_changed")
+            await client.until("queue")
+            # The queue comes first: its playback read must not see the pause.
+            await nothing_new(mopidy, hub, client)
+            if state == "paused":
+                mopidy.core.playback.pause().get(timeout=LIMIT)
+                hub.on_core_event("playback_state_changed")
+                await client.until("playback")
+            advance(30, 30)
+
+            # As another client does, which leaves Mopidy's state as it was.
+            mopidy.core.tracklist.remove({"uri": [Uri("fake:song")]}).get(timeout=LIMIT)
+            assert mopidy.core.playback.get_state().get(timeout=LIMIT) == state
+            hub.on_core_event("tracklist_changed")
+
+            playback = (await client.until("playback"))["playback"]
+            assert playback["state"] == "stopped"
+            assert playback["current"] is None
+            assert playback["positionMs"] == 0
+
+            # One press of play, which is what the page now offers.
+            go_play(mopidy.core).get(timeout=LIMIT)
+            hub.on_core_event("track_playback_started")
+
+            playback = (await client.until("playback"))["playback"]
+            assert playback["state"] == "playing"
+            assert playback["current"]["uri"] == "fake:next"
+
+    check()
+
+
+@in_event_loop
+async def test_a_song_that_arrives_late_is_shown(mopidy: FakeMopidy) -> None:
+    hub, client, _, _ = await play(mopidy)
+    [coming] = mopidy.add("fake:next")
+    mopidy.controls.holds_start = True
+    mopidy.core.playback.play(tlid=TracklistId(coming)).get(timeout=LIMIT)
+    mopidy.core.tracklist.remove({"uri": [Uri("fake:song")]}).get(timeout=LIMIT)
+    hub.on_core_event("tracklist_changed")
+    assert (await client.until("playback"))["playback"]["state"] == "stopped"
+
+    mopidy.controls.holds_start = False
+    mopidy.start_held_song()
+    hub.on_core_event("track_playback_started")
+
+    playback = (await client.until("playback"))["playback"]
+    assert playback["state"] == "playing"
+    assert playback["current"]["uri"] == "fake:next"
+
+
+@in_event_loop
+async def test_a_change_of_songs_does_not_show_stopped(mopidy: FakeMopidy) -> None:
+    hub, client, _, _ = await play(mopidy)
+    mopidy.add("fake:next")
+    hub.on_core_event("tracklist_changed")
+    await client.until("queue")
+    mopidy.controls.holds_start = True
+
+    mopidy.core.playback.next().get(timeout=LIMIT)
+    for event in ("track_playback_ended", "playback_state_changed"):
+        hub.on_core_event(event)
+
+    await nothing_new(mopidy, hub, client)
+    mopidy.controls.holds_start = False
+    mopidy.start_held_song()
+    hub.on_core_event("track_playback_started")
+    playback = (await client.until("playback"))["playback"]
+    assert (playback["state"], playback["current"]["uri"]) == ("playing", "fake:next")
