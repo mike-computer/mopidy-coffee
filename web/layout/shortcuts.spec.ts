@@ -354,7 +354,7 @@ for (const look of looks) {
 
       test("Down leaves the field for the results", async ({ page }) => {
         // Low enough that a few results are more than the list shows.
-        await page.setViewportSize({ width: 1280, height: 488 });
+        await page.setViewportSize({ width: 1280, height: 420 });
         await open(page, look);
         await searched(page);
         await list(page).evaluate((element) => {
@@ -421,7 +421,7 @@ for (const look of looks) {
         page,
       }) => {
         // Low enough that the albums are more than the list shows.
-        await page.setViewportSize({ width: 1280, height: 420 });
+        await page.setViewportSize({ width: 1280, height: 488 });
         await open(page, look);
         const albums = Array.from({ length: 8 }, (_, i) =>
           album(`Album ${String(i + 1)}`),
