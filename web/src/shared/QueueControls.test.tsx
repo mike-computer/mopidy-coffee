@@ -40,12 +40,14 @@ function List() {
       <ol>
         {queue?.map((each, index) => (
           <li key={each.tlid} data-tlid={each.tlid}>
-            <RowActions
-              entry={each}
-              state={index ? "next" : "current"}
-              className="flex"
-              icons={icons}
-            />
+            <div data-card="">
+              <RowActions
+                entry={each}
+                state={index ? "next" : "current"}
+                className="flex"
+                icons={icons}
+              />
+            </div>
           </li>
         ))}
       </ol>

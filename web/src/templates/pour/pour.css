@@ -720,6 +720,25 @@
     }
   }
 
+  /* The row stays as the free place, and its card follows the finger. */
+  .pour-row[data-lifted] {
+    position: relative;
+    z-index: 1;
+    /* Or the card would be cut off at the row. */
+    content-visibility: visible;
+    background: var(--pour-tint);
+
+    & .pour-row-in {
+      border-radius: 22px;
+      background: var(--pour-accent);
+      color: var(--pour-ink);
+
+      & .pour-row-by {
+        color: var(--pour-ink);
+      }
+    }
+  }
+
   .pour-row-in {
     display: flex;
     align-items: center;

@@ -24,5 +24,6 @@ HTMLDialogElement.prototype.close = function () {
 let objects = 0;
 URL.createObjectURL = () => `blob:test/${String(++objects)}`;
 
-// jsdom has no layout to scroll.
+// jsdom has no layout to scroll, or to find anything at a point of.
 Element.prototype.scrollIntoView = function () {};
+Document.prototype.elementsFromPoint = () => [];

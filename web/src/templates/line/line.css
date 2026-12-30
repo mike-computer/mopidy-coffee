@@ -824,6 +824,21 @@
     }
   }
 
+  /* The station stays, and the card follows the finger. */
+  .line-row[data-lifted] {
+    position: relative;
+    z-index: 2;
+    /* Or the card would be cut off at the row. */
+    content-visibility: visible;
+
+    & .line-card {
+      border-radius: 8px;
+      background: var(--line-wash);
+      outline: 2px solid var(--line-ink);
+      outline-offset: -2px;
+    }
+  }
+
   .line-row-text {
     display: flex;
     flex-direction: column;

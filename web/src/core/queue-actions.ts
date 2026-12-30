@@ -82,18 +82,28 @@ export function arrangeable(app: AppState): number[] {
   return (split.ordered ? split.next : split.entries).map(({ tlid }) => tlid);
 }
 
-/** One place up or down, or to the front. */
-export function stepMove(tlid: number, to: "first" | -1 | 1): void {
+/** To the place of this index among those that can be moved. */
+function moveTo(tlid: number, target: number, held: boolean): void {
   const app = store.getState();
   const ids = arrangeable(app);
   const at = ids.indexOf(tlid);
-  const target = to === "first" ? 0 : at + to;
   if (at === -1 || target === at || target < 0 || target >= ids.length) return;
   // The first place is behind the current song, or at the start without order.
   const split = arranged(app);
   const start = split?.ordered ? split.current.tlid : null;
   const others = ids.toSpliced(at, 1);
-  setMove(tlid, target === 0 ? start : others[target - 1]!, false);
+  setMove(tlid, target === 0 ? start : others[target - 1]!, held);
+}
+
+/** One place up or down, or to the front. */
+export function stepMove(tlid: number, to: "first" | -1 | 1): void {
+  const at = arrangeable(store.getState()).indexOf(tlid);
+  moveTo(tlid, to === "first" ? 0 : at + to, false);
+}
+
+/** Into the place of another entry, while the finger is still on it. */
+export function moveOnto(tlid: number, other: number): void {
+  moveTo(tlid, arrangeable(store.getState()).indexOf(other), true);
 }
 
 /** `held` is under the finger: shown, and sent only when set again without. */

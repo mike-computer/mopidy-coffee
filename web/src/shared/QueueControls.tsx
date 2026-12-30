@@ -115,7 +115,7 @@ export function RowActions({
     });
     row.current?.querySelector<HTMLElement>(focus)?.focus();
   };
-  const grip = useGrip(() => {
+  const grip = useGrip(tlid, () => {
     turn(true, '[data-step="earlier"]');
   });
 
