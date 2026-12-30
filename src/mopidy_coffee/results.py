@@ -2,16 +2,17 @@
 
 import unicodedata
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from mopidy.models import Album, Artist, SearchResult, Track
+from mopidy.models import Album, Artist, Ref, SearchResult, Track
 
-from .state import Json, make_track_row, names_of
+from .state import Json, make_title, make_track_row, names_of
 
 MAX_TRACKS = 100
 MAX_ARTISTS = 50
 MAX_ALBUMS = 50
 MAX_OPENED_TRACKS = 500  # For an album, an artist or a link.
+MAX_LISTED = 2000  # Entries of a folder.
 
 # Letters that Unicode does not decompose into a plain letter and a mark.
 LETTERS = str.maketrans({"đ": "d", "ø": "o", "ł": "l", "æ": "ae", "œ": "oe"})
@@ -26,6 +27,9 @@ class Answer:
     tracks: tuple[Track, ...] = ()
     artists: tuple[Artist, ...] = ()
     albums: tuple[Album, ...] = ()
+    # Only of a folder, which is neither cached nor merged as an `Answer`.
+    folders: tuple[Ref, ...] = ()
+    more: bool = False  # The folder has more entries than are listed.
 
     def __len__(self) -> int:  # All items, so that an empty answer is falsy.
         return len(self.tracks) + len(self.artists) + len(self.albums)
@@ -46,6 +50,38 @@ def from_search(result: SearchResult | None) -> Answer:
 def from_tracks(tracks: Iterable[Track]) -> Answer:
     known = (track for track in tracks if track.uri != UNKNOWN_URI)
     return Answer(tuple(known)[:MAX_OPENED_TRACKS])
+
+
+def from_refs(refs: tuple[Ref, ...]) -> Answer:
+    """What a folder lists. Of its songs, only the names are known."""
+    folders: list[Ref] = []
+    tracks: list[Track] = []
+    artists: list[Artist] = []
+    albums: list[Album] = []
+    for ref in refs[:MAX_LISTED]:
+        name = make_title(ref.name, ref.uri)
+        match ref.type:
+            case Ref.TRACK:
+                tracks.append(Track(uri=ref.uri, name=ref.name))
+            case Ref.ARTIST:
+                artists.append(Artist(uri=ref.uri, name=name))
+            case Ref.ALBUM | Ref.PLAYLIST:
+                albums.append(Album(uri=ref.uri, name=name))
+            case Ref.DIRECTORY:
+                folders.append(ref)
+    return Answer(
+        tuple(tracks),
+        tuple(artists),
+        tuple(albums),
+        tuple(folders),
+        more=len(refs) > MAX_LISTED,
+    )
+
+
+def with_details(found: Answer, known: Iterable[Track]) -> Answer:
+    details = {track.uri: track for track in known}
+    tracks = tuple(details.get(track.uri, track) for track in found.tracks)
+    return replace(found, tracks=tracks)
 
 
 def from_names(names: Iterable[str] | None) -> Names:
@@ -171,6 +207,21 @@ def make_rows(found: Answer) -> Json:
         "tracks": _track_rows(found.tracks)[:MAX_OPENED_TRACKS],
         "artists": _artist_rows(found.artists)[:MAX_ARTISTS],
         "albums": _album_rows(found.albums)[:MAX_ALBUMS],
+    }
+
+
+def make_folder_rows(found: Answer) -> Json:
+    """Everything that a folder lists, in its order and without a search's limits."""
+    folders: dict[str, Json] = {}
+    for ref in found.folders:
+        row = {"uri": ref.uri, "name": make_title(ref.name, ref.uri)}
+        folders.setdefault(ref.uri, row)
+    return {
+        "folders": list(folders.values()),
+        "tracks": _track_rows(found.tracks),
+        "artists": _artist_rows(found.artists),
+        "albums": _album_rows(found.albums),
+        "more": found.more,
     }
 
 

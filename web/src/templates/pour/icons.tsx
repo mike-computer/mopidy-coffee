@@ -103,6 +103,12 @@ export const BackIcon = () => (
   </Icon>
 );
 
+export const FolderIcon = () => (
+  <Icon>
+    <path d="M3.500 7.500c0-1.100.9-2 2-2h4l2.200 2.500h6.800c1.100 0 2 .9 2 2v7c0 1.100-.9 2-2 2h-13c-1.100 0-2-.9-2-2z" />
+  </Icon>
+);
+
 export const OpenIcon = () => (
   <Icon>
     <path d="m9 5.500 6.500 6.500L9 18.500" />

@@ -75,6 +75,12 @@ export const BackIcon = () => (
   </Glyph>
 );
 
+export const FolderIcon = () => (
+  <Glyph>
+    <path d="M3 5.500h7l2 3h9V19H3z" />
+  </Glyph>
+);
+
 export const OpenIcon = () => (
   <Glyph>
     <path d="m9 5 7 7-7 7" />

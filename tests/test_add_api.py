@@ -9,7 +9,7 @@ from unittest import mock
 
 import pytest
 from mopidy import backend
-from mopidy.models import SearchResult, Track
+from mopidy.models import Ref, SearchResult, Track
 from mopidy.types import DurationMs, Uri
 
 from mopidy_coffee import add_api
@@ -17,6 +17,7 @@ from mopidy_coffee.hub import StateHub
 
 from .fakes import LIMIT, FakeMopidy, Gate, running_mopidy
 from .mopidy_http import Response, Server, running_server
+from .test_browse_api import Shelf, folder, open_folder, shelf
 
 ADD = "/api/queue/add"
 VIDEO = "dQw4w9WgXcQ"
@@ -470,3 +471,175 @@ def test_play_next_after_a_change_of_the_queue_comes_after_the_current_song(
     added(server, "fake:9", "next")
 
     assert queued(mopidy)[:2] == ["fake:1", "fake:9"]
+
+
+def track_refs(*uris: str) -> list[Ref]:
+    return [Ref.track(uri=Uri(uri), name=uri) for uri in uris]
+
+
+def numbered(count: int) -> list[Ref]:
+    return track_refs(*(f"fake:{n}" for n in range(count)))
+
+
+@contextmanager
+def browsing(
+    data_dir: Path, entries: list[Ref]
+) -> Generator[tuple[FakeMopidy, Server, type[Shelf]]]:
+    """Mopidy with a source whose top folder has these entries."""
+    library = shelf(root=entries)
+    with (
+        running_mopidy(libraries={"shelf": library}) as mopidy,
+        running_server(mopidy.core, data_dir) as server,
+    ):
+        try:
+            yield mopidy, server, library
+        finally:
+            library.browse_gate.open()
+            library.lookup_gate.open()
+
+
+def add_folder(server: Server, at: str = "end", uri: str = "shelf:root") -> Response:
+    return server.post(ADD, {"uri": uri, "at": at, "folder": True})
+
+
+@pytest.mark.parametrize("place", ["end", "next", "now"])
+def test_a_folder_is_added_in_its_own_order(tmp_path: Path, place: str) -> None:
+    songs = ["fake:c", "fake:a", "fake:b"]
+    entries = [folder("shelf:sub", "Sub"), *track_refs(*songs)]
+    with browsing(tmp_path, entries) as (mopidy, server, library):
+        play_two(mopidy)
+
+        response = add_folder(server, place)
+
+        assert response.status == 204, response.body
+        if place == "end":
+            assert queued(mopidy) == ["fake:1", "fake:2", *songs]
+        else:
+            assert queued(mopidy) == ["fake:1", *songs, "fake:2"]
+        assert playing(mopidy)[1] == ("fake:c" if place == "now" else "fake:1")
+        added_tracks = mopidy.core.tracklist.get_tracks().get(timeout=LIMIT)
+    by_uri = {str(track.uri): track for track in added_tracks}
+    assert [(by_uri[uri].name, by_uri[uri].length) for uri in songs] == [
+        (f"Title of {uri}", 1000) for uri in songs
+    ]
+    assert "browse shelf:sub" not in library.calls
+
+
+def test_a_folder_that_is_open_is_added_while_its_source_is_busy(
+    tmp_path: Path,
+) -> None:
+    with browsing(tmp_path, numbered(3)) as (mopidy, server, library):
+        open_folder(server)
+        library.browse_gate.close()
+        search = {"session": "b", "text": "stuck", "sources": ["shelf"]}
+        with server.stream("/api/search", search) as stream:
+            stream.next()
+            library.browse_gate.wait_until_reached()
+
+            response = add_folder(server)
+
+            assert response.status == 204, response.body
+            assert queued(mopidy) == ["fake:0", "fake:1", "fake:2"]
+            library.browse_gate.open()
+            stream.rest()
+
+
+def test_a_folder_with_too_many_songs_is_refused(tmp_path: Path) -> None:
+    with browsing(tmp_path, numbered(101)) as (mopidy, server, _):
+        response = add_folder(server)
+
+        error_of(response, 400, "invalid_request")
+        assert queued(mopidy) == []
+
+
+def test_a_song_that_a_folder_lists_twice_counts_once(tmp_path: Path) -> None:
+    entries = [*numbered(100), *track_refs("fake:0")]
+    with browsing(tmp_path, entries) as (mopidy, server, _):
+        response = add_folder(server)
+
+        assert response.status == 204, response.body
+        assert len(queued(mopidy)) == 100
+
+
+@pytest.mark.parametrize(
+    ("entries", "uri"),
+    [
+        ([], "shelf:root"),
+        ([Ref.directory(uri=Uri("shelf:sub"), name="Sub")], "shelf:root"),
+        ([], "shop:album:1"),  # Its source has no folders.
+    ],
+)
+def test_a_folder_without_songs_is_not_found(
+    tmp_path: Path, entries: list[Ref], uri: str
+) -> None:
+    libraries = {"shelf": shelf(root=entries), "shop": shop()}
+    with (
+        running_mopidy(libraries=libraries) as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        response = add_folder(server, uri=uri)
+
+        error_of(response, 404, "not_found")
+        assert queued(mopidy) == []
+
+
+@pytest.mark.parametrize(
+    ("status", "code"), [(502, "mopidy_error"), (504, "mopidy_timeout")]
+)
+def test_a_folder_that_fails_adds_nothing(
+    tmp_path: Path, status: int, code: str
+) -> None:
+    limit = 0.2 if status == 504 else add_api.LOOKUP_LIMIT
+    with (
+        mock.patch.object(add_api, "LOOKUP_LIMIT", limit),
+        browsing(tmp_path, numbered(3)) as (mopidy, server, library),
+    ):
+        if status == 502:
+            library.lookup_error = True
+        else:
+            library.lookup_gate.close()
+
+        response = add_folder(server)
+
+        error_of(response, status, code)
+        assert library.calls == ["browse shelf:root", "lookup"]
+        assert queued(mopidy) == []
+
+
+def test_a_folder_is_added_even_if_a_song_has_its_address(tmp_path: Path) -> None:
+    library = shelf(found=numbered(2))
+    with (
+        running_mopidy(libraries={"shelf": library}) as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        # The search finds a song under "shelf:found", which is then remembered.
+        with server.stream("/api/search", {"session": "a", "text": "x"}) as stream:
+            stream.rest()
+
+        response = add_folder(server, uri="shelf:found")
+
+        assert response.status == 204, response.body
+        assert queued(mopidy) == ["fake:0", "fake:1"]
+
+
+def test_only_a_folder_is_limited_to_100_songs(tmp_path: Path) -> None:
+    class Long(Shop):
+        def lookup(self, uri: Uri) -> list[Track]:
+            return [Track(uri=Uri(f"fake:{n}"), name=str(n)) for n in range(101)]
+
+    with (
+        running_mopidy(libraries={"shop": Long}) as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        added(server, "shop:album:long")
+
+        assert len(queued(mopidy)) == 101
+
+
+def test_only_true_makes_it_a_folder(shopping: tuple[FakeMopidy, Server, Any]) -> None:
+    mopidy, server, _ = shopping
+
+    response = server.post(ADD, {"uri": "fake:9", "at": "end", "folder": "false"})
+
+    assert response.status == 204, response.body
+    assert queued(mopidy) == ["fake:9"]

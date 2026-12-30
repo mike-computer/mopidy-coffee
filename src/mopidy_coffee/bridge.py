@@ -109,6 +109,7 @@ class Library:
     name: str  # Of the root directory, else the first scheme.
     methods: frozenset[str]  # Those that the backend overrides.
     backend: BackendProxy
+    root: str | None = None  # The URI of its root directory.
 
     @property
     def calls(self) -> LibraryProviderProxy:
@@ -137,7 +138,8 @@ def describe_library(backend: BackendProxy) -> MopidyFuture[Library | None]:
             if getattr(type(library), name) is not getattr(LibraryProvider, name)
         )
         name = (root and root.name) or schemes[0]
-        return Library(tuple(schemes), name, methods, backend)
+        root_uri = root.uri if root else None
+        return Library(tuple(schemes), name, methods, backend, root_uri)
 
     return backend.uri_schemes.join(provider).map(describe)
 

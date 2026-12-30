@@ -16,10 +16,12 @@ import {
   type AlbumRow,
   type ArtistRow,
   clearRecent,
+  countOf,
   type Group,
   groupsOf,
   type Kind,
   type Level,
+  levelAt,
   noteOf,
   retry,
   setDraft,
@@ -46,12 +48,13 @@ import { Messages } from "./Messages";
 import { artistsText } from "./music";
 import { MusicText } from "./MusicText";
 import { SearchDialog } from "./SearchDialog";
+import { AlbumLink, ArtistLinks } from "./SongLinks";
 
 export type Look = {
   /** The look's class, under which it styles the popup. */
   className: string;
   icons: Record<
-    "search" | "clear" | "close" | "back" | "open" | Place | "done",
+    "search" | "clear" | "close" | "back" | "open" | "folder" | Place | "done",
     ComponentType
   >;
   Cover: ComponentType<{
@@ -72,9 +75,7 @@ export function SearchPopup({ look }: { look: Look }) {
 }
 
 function Popup({ look, depth }: { look: Look; depth: number }) {
-  const level = useSearch(
-    ({ levels }) => levels[Math.min(depth, levels.length) - 1],
-  );
+  const level = useSearch((state) => levelAt(state, depth));
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const note = level && noteOf(level);
@@ -84,7 +85,10 @@ function Popup({ look, depth }: { look: Look; depth: number }) {
     <SearchDialog
       levelId={level?.id ?? 0}
       depth={depth}
-      hasResults={Boolean(level && level.arrived.length > 0)}
+      hasResults={Boolean(
+        level && (level.arrived.length > 0 || level.status === "searching"),
+      )}
+      opened={level !== undefined && level.subject.kind !== "search"}
       field={field}
       list={list}
       className={`search-popup ${look.className}`}
@@ -107,7 +111,7 @@ function Popup({ look, depth }: { look: Look; depth: number }) {
             <Results look={look} level={level} queued={queued} />
           </>
         ) : (
-          <StartPage list={list} />
+          <StartPage look={look} list={list} />
         )}
       </div>
       {/* The plate of the page is inert behind the dialog. */}
@@ -291,9 +295,6 @@ function Filters({
   );
 }
 
-const countOf = ({ tracks, artists, albums }: SourceState) =>
-  tracks.length + artists.length + albums.length;
-
 function stateOf(source: SourceState): string {
   switch (source.status) {
     case "searching":
@@ -337,7 +338,7 @@ function SourceFilter({
   );
 }
 
-/** The head of an opened artist or album, and of a link to several songs. */
+/** The head of what was opened, and of a link to several songs. */
 function Opened({ look, level }: { look: Look; level: Level }) {
   const { subject } = level;
   const tooltip = useTooltip();
@@ -364,26 +365,110 @@ function Opened({ look, level }: { look: Look; level: Level }) {
         <look.icons.back />
         Back
       </button>
-      <h2 className="search-name">
-        <MusicText text={subject.name} />
-      </h2>
-      <p className="search-kind">
-        {subject.kind === "artist" ? (
-          "Artist"
-        ) : (
-          <MusicText
-            text={
-              subject.artists.length
-                ? `Album by ${subject.artists.join(", ")}`
-                : "Album"
-            }
-          />
-        )}
-      </p>
-      {subject.kind === "album" && (
-        <AddAll look={look} uri={subject.uri} title={subject.name} />
+      {subject.kind === "browse" ? (
+        <h2 className="search-name">
+          <MusicText text="Folders" />
+        </h2>
+      ) : subject.kind === "folder" ? (
+        <FolderHead look={look} level={level} folder={subject} />
+      ) : (
+        <ItemHead look={look} item={subject} />
       )}
     </div>
+  );
+}
+
+function ItemHead({
+  look,
+  item,
+}: {
+  look: Look;
+  item: Extract<Level["subject"], { kind: "artist" | "album" }>;
+}) {
+  return (
+    <>
+      <div className="search-subject">
+        <look.Cover
+          entry={{ album: item.name, uri: item.uri ?? "" }}
+          size="row"
+        />
+        <div>
+          <h2 className="search-name">
+            <MusicText text={item.name} />
+          </h2>
+          <p className="search-kind">
+            {item.kind === "artist" ? (
+              "Artist"
+            ) : (
+              <MusicText
+                text={
+                  item.artists.length
+                    ? `Album by ${item.artists.join(", ")}`
+                    : "Album"
+                }
+              />
+            )}
+          </p>
+        </div>
+      </div>
+      {item.kind === "album" && (
+        <AddAll look={look} uri={item.uri} title={item.name} />
+      )}
+    </>
+  );
+}
+
+/** As many as the server looks up and adds together. */
+const FOLDER_SONGS = 100;
+
+/** What the line of a folder says, and what its buttons take, if anything. */
+function factsOf({ sources }: Level): { line: string; adds: string | null } {
+  let songs = 0;
+  let others = 0;
+  for (const source of sources) {
+    songs += source.tracks.length;
+    others += countOf(source) - source.tracks.length;
+  }
+  const nothing = (line: string) => ({ line, adds: null });
+  if (songs === 0) return nothing("Folder");
+  if (songs > FOLDER_SONGS || sources.some(({ more }) => more)) {
+    return nothing("Folder · too many songs to add at once");
+  }
+  // A single song has buttons of its own.
+  if (songs === 1) return nothing("Folder · 1 song");
+  const all = `${String(songs)} songs`;
+  if (others === 0) return { line: `Folder · ${all}`, adds: all };
+  return {
+    line: `Folder · adds its ${all}, not its folders`,
+    adds: `its ${all}, not its folders`,
+  };
+}
+
+function FolderHead({
+  look,
+  level,
+  folder,
+}: {
+  look: Look;
+  level: Level;
+  folder: Extract<Level["subject"], { kind: "folder" }>;
+}) {
+  const { line, adds } = factsOf(level);
+  return (
+    <>
+      <h2 className="search-name">
+        <MusicText text={folder.name} />
+      </h2>
+      <p className="search-kind">{line}</p>
+      {adds && (
+        <AddAll
+          look={look}
+          uri={folder.uri}
+          title={`${folder.name}, ${adds}`}
+          folder
+        />
+      )}
+    </>
   );
 }
 
@@ -400,7 +485,12 @@ const keysOf: Record<Place, ShortcutId> = {
   end: "addEnd",
 };
 
-function AddAll(props: { look: Look; uri: string; title: string }) {
+function AddAll(props: {
+  look: Look;
+  uri: string;
+  title: string;
+  folder?: boolean;
+}) {
   return (
     <div className="search-acts">
       {places.map((place) => (
@@ -416,6 +506,7 @@ function AddButton({
   uri,
   title,
   word,
+  folder,
   keyed = false,
 }: {
   look: Look;
@@ -423,10 +514,16 @@ function AddButton({
   uri: string;
   title: string;
   word: string;
+  folder?: boolean | undefined;
   /** A button of a result, which a shortcut stands for. */
   keyed?: boolean;
 }) {
-  const { pending, added, disabled, onPress } = useAdd(uri, title, place);
+  const { pending, added, disabled, onPress } = useAdd(
+    uri,
+    title,
+    place,
+    folder,
+  );
   const tooltip = useTooltip();
   const Icon = added ? icons.done : icons[place];
   return (
@@ -475,16 +572,37 @@ function NoteLine({
   );
 }
 
-function StartPage({ list }: { list: RefObject<HTMLDivElement | null> }) {
+function StartPage({
+  look,
+  list,
+}: {
+  look: Look;
+  list: RefObject<HTMLDivElement | null>;
+}) {
   const recent = useSearch(({ recent }) => recent);
-  if (recent.length === 0) {
-    return (
-      <p className="search-empty">
-        Search all your music sources at once, or paste a link to a song, album
-        or playlist.
-      </p>
-    );
-  }
+  return (
+    <>
+      {/* First, where a phone's keyboard does not cover it. */}
+      <BrowseRow look={look} />
+      {recent.length === 0 ? (
+        <p className="search-empty">
+          Search all your music sources at once, or paste a link to a song,
+          album or playlist.
+        </p>
+      ) : (
+        <Recent recent={recent} list={list} />
+      )}
+    </>
+  );
+}
+
+function Recent({
+  recent,
+  list,
+}: {
+  recent: string[];
+  list: RefObject<HTMLDivElement | null>;
+}) {
   return (
     <div className="search-recent">
       <div className="search-heading">
@@ -523,6 +641,9 @@ function Results({
 }) {
   const kind = useSearch(({ kind }) => kind);
   const wanted = useSearch(({ source }) => source);
+  if (level.subject.kind === "browse") {
+    return <SourceList look={look} level={level} />;
+  }
   const groups = groupsOf(level, { kind, source: wanted });
   const sources = [...new Set(groups.map(({ source }) => source.id))];
   return (
@@ -530,17 +651,20 @@ function Results({
       {groups.length === 0 && <Missing level={level} />}
       {sources.map((id) => {
         const own = groups.filter(({ source }) => source.id === id);
-        const songs = own.filter(({ type }) => type === "tracks");
-        const others = own.filter(({ type }) => type !== "tracks");
+        const columns = [
+          ["search-folders", own.filter(({ type }) => type === "folders")],
+          ["search-songs", own.filter(({ type }) => type === "tracks")],
+          [
+            "search-others",
+            own.filter(({ type }) => type === "artists" || type === "albums"),
+          ],
+        ] as const;
         return (
           <div key={id} className="search-block">
-            {[songs, others].map(
-              (column, index) =>
+            {columns.map(
+              ([name, column]) =>
                 column.length > 0 && (
-                  <div
-                    key={index}
-                    className={index ? "search-others" : "search-songs"}
-                  >
+                  <div key={name} className={name}>
                     {column.map((group) => (
                       <List
                         key={group.type}
@@ -556,8 +680,78 @@ function Results({
           </div>
         );
       })}
-      {level.status === "searching" && <Placeholders />}
+      {/* Below grey rows while more can come, so it never moves under a finger. */}
+      {level.status === "searching" ? (
+        <Placeholders />
+      ) : (
+        level.subject.kind === "search" && <BrowseRow look={look} />
+      )}
     </>
+  );
+}
+
+function SourceList({ look, level }: { look: Look; level: Level }) {
+  if (level.status === "searching") return <Placeholders />;
+  const rows = level.sources.flatMap((source) =>
+    source.folders.map((row) => ({ source: source.id, ...row })),
+  );
+  if (rows.length === 0) return null;
+  return (
+    <ul role="list">
+      {rows.map(({ source, uri, name }) => (
+        <FolderItem
+          key={source}
+          look={look}
+          name={name}
+          onOpen={() => {
+            openInSearch({ kind: "folder", source, uri, name });
+          }}
+        />
+      ))}
+    </ul>
+  );
+}
+
+/** The way to the folders, as a row of its own. */
+function BrowseRow({ look }: { look: Look }) {
+  return (
+    <ul role="list">
+      <FolderItem
+        look={look}
+        name="Browse folders"
+        onOpen={() => {
+          openInSearch({ kind: "browse" });
+        }}
+      />
+    </ul>
+  );
+}
+
+function FolderItem({
+  look: { icons },
+  name,
+  onOpen,
+}: {
+  look: Look;
+  name: string;
+  onOpen: () => void;
+}) {
+  return (
+    <li className="search-item" data-pick tabIndex={-1}>
+      <button type="button" data-enter onClick={onOpen}>
+        <span className="search-folder">
+          <icons.folder />
+        </span>
+        <span className="search-text">
+          <MusicText
+            text={name}
+            lines={2}
+            className="search-title leading-[22px]"
+          />
+        </span>
+        <icons.open />
+      </button>
+    </li>
   );
 }
 
@@ -582,7 +776,12 @@ function Missing({ level }: { level: Level }) {
   );
 }
 
-const headings = { tracks: "Songs", artists: "Artists", albums: "Albums" };
+const headings = {
+  folders: "Folders",
+  tracks: "Songs",
+  artists: "Artists",
+  albums: "Albums",
+};
 
 function List({
   look,
@@ -606,6 +805,17 @@ function List({
         <MusicText text={`${word} · ${source.name}`} lines={1} />
       </h2>
       <ul role="list">
+        {group.type === "folders" &&
+          group.rows.map((row) => (
+            <FolderItem
+              key={row.uri}
+              look={look}
+              name={row.name}
+              onOpen={() => {
+                openInSearch({ kind: "folder", source: source.id, ...row });
+              }}
+            />
+          ))}
         {group.type === "tracks" &&
           group.rows.map((row) => {
             const key = `row:${source.id}:${row.uri}`;
@@ -616,6 +826,7 @@ function List({
                 row={row}
                 source={source.name}
                 queued={queued.has(row.uri)}
+                inFolder={level.subject.kind === "folder"}
                 unfolded={level.unfolded.includes(key)}
                 onToggle={() => {
                   toggleUnfolded(level.id, key);
@@ -665,6 +876,7 @@ function SongRow({
   row,
   source,
   queued,
+  inFolder,
   unfolded,
   onToggle,
 }: {
@@ -672,11 +884,15 @@ function SongRow({
   row: TrackRow;
   source: string;
   queued: boolean;
+  /** A folder may give only the names of its songs. */
+  inFolder: boolean;
   unfolded: boolean;
   onToggle: () => void;
 }) {
   const { Cover, Badge } = look;
   const artists = artistsText(row);
+  // What is not known is not said.
+  const bare = inFolder && row.artists.length === 0 && row.lengthMs === null;
   return (
     <li
       className="search-song"
@@ -697,11 +913,13 @@ function SongRow({
           className="search-title leading-[22px]"
         />
         <span className="search-by">
-          <MusicText
-            text={artists}
-            lines={unfolded ? undefined : 1}
-            className="leading-[18px]"
-          />
+          {!bare && (
+            <MusicText
+              text={artists}
+              lines={unfolded ? undefined : 1}
+              className="leading-[18px]"
+            />
+          )}
           <span className="search-facts" data-queued={queued || undefined}>
             {Badge && <Badge uri={row.uri} />}
             {row.lengthMs !== null && (
@@ -728,7 +946,8 @@ function SongRow({
         <dl className="search-details">
           {(
             [
-              ["Album", row.album],
+              ["Artists", row.artists.length > 0 && <ArtistLinks song={row} />],
+              ["Album", row.album && <AlbumLink song={row} />],
               ["Source", source],
               ["Address", row.uri],
             ] as const
@@ -738,12 +957,16 @@ function SongRow({
                 <div key={name}>
                   <dt>{name}</dt>
                   <dd>
-                    <MusicText text={value} />
+                    {typeof value === "string" ? (
+                      <MusicText text={value} />
+                    ) : (
+                      value
+                    )}
                   </dd>
                 </div>
               ),
           )}
-          {row.lengthMs === null && (
+          {row.lengthMs === null && !bare && (
             <div>
               <dt className="sr-only">Length</dt>
               <dd>
@@ -817,16 +1040,18 @@ function AlbumItem({
         <span className="search-text">
           <MusicText
             text={name}
-            lines={1}
+            lines={artists.length ? 1 : 2}
             className="search-title leading-[22px]"
           />
-          <span className="search-by">
-            <MusicText
-              text={artistsText(row)}
-              lines={1}
-              className="leading-[18px]"
-            />
-          </span>
+          {artists.length > 0 && (
+            <span className="search-by">
+              <MusicText
+                text={artistsText(row)}
+                lines={1}
+                className="leading-[18px]"
+              />
+            </span>
+          )}
         </span>
         <icons.open />
       </button>

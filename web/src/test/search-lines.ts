@@ -25,6 +25,12 @@ export const album = (name: string, values: Row = {}): Row => ({
   ...values,
 });
 
+export const folder = (name: string, values: Row = {}): Row => ({
+  uri: `fake:folder:${name}`,
+  name,
+  ...values,
+});
+
 /** The first line: `["local", "YouTube"]` are IDs that are also their names. */
 export const start = (names: string[], link = false) => ({
   type: "start",
@@ -34,7 +40,13 @@ export const start = (names: string[], link = false) => ({
 
 export const answered = (
   id: string,
-  rows: { tracks?: Row[]; artists?: Row[]; albums?: Row[] } = {},
+  rows: {
+    folders?: Row[];
+    tracks?: Row[];
+    artists?: Row[];
+    albums?: Row[];
+    more?: boolean;
+  } = {},
   status = "done",
 ) => ({
   type: "source",

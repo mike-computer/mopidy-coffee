@@ -194,7 +194,7 @@
    * No message under this one needs room, and a low screen would show it
    * scrolled half away.
    */
-  .search-list:has(.search-empty) {
+  .search-list:has(.search-empty:last-child) {
     padding-bottom: 0;
   }
 
@@ -387,6 +387,59 @@
     }
   }
 
+  /* The square that stands where other rows have a cover. */
+  .search-folder {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: min(var(--radius), 14px);
+    background: var(--wash);
+  }
+
+  /* The cover of an opened artist or album, beside its name. */
+  .search-subject {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    & > * {
+      flex: none;
+    }
+    & > div {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+
+  /* The artists and the album of a song. */
+  .search-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+  }
+
+  /* A name of one letter is a target, too. */
+  .search-link {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 4px 12px;
+    border-radius: min(var(--radius), 14px);
+    background: var(--wash);
+    font-weight: 700;
+    cursor: pointer;
+
+    & > span {
+      min-width: 0;
+      max-width: 100%;
+    }
+  }
+
   .search-opened {
     padding: 0 20px 12px;
 
@@ -426,6 +479,7 @@
     font-size: 14px;
   }
 
+  .search-folders,
   .search-songs,
   .search-others {
     min-width: 0;
@@ -562,7 +616,9 @@
       grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
       align-items: start;
 
-      & > :only-child {
+      & > :only-child,
+      & > .search-folders,
+      & > .search-folders + :last-child {
         grid-column: 1 / -1;
       }
     }

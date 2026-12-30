@@ -11,7 +11,7 @@ from unittest import mock
 
 import pytest
 from mopidy import backend
-from mopidy.models import SearchResult, Track
+from mopidy.models import Ref, SearchResult, Track
 from mopidy.types import Uri
 
 from mopidy_coffee import bridge, sources
@@ -290,6 +290,7 @@ async def test_an_answer_larger_than_the_cache_is_still_given(
 def test_a_list_of_names_weighs_less_than_as_many_items() -> None:
     assert weigh(("a",) * 90) == 90
     assert weigh(Names([("a", "A")] * 90)) == 4
+    assert weigh(()) == 0
 
 
 @in_event_loop
@@ -461,3 +462,22 @@ async def test_waiting_covers_are_not_refused(mopidy: FakeMopidy) -> None:
         await asyncio.gather(first, *waiting, *others)
 
     assert calls.sent == ["slow", "d", "e", "a", "b", "c"]
+
+
+@in_event_loop
+async def test_a_large_folder_leaves_other_answers_in_the_cache(
+    mopidy: FakeMopidy,
+) -> None:
+    with mock.patch.object(sources, "CACHE_SIZE", 200):
+        source = await fake_source()
+    calls = Calls(source)
+    await calls.search("first")
+    refs = tuple(Ref.track(uri=Uri(f"fake:{n}"), name=str(n)) for n in range(200))
+
+    def browse() -> Any:
+        return source.library.calls.search({"any": ["folder"]}).map(lambda _: refs)
+
+    await source.ask(("browse", "fake:root"), browse)
+    await calls.search("first")
+
+    assert calls.sent == ["first"]
