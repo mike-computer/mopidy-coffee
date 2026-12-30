@@ -105,6 +105,7 @@ function lift(
 ): (drop: boolean) => void {
   const card = row.querySelector<HTMLElement>("[data-card]")!;
   const scroller = scrollerOf(row);
+  const list = row.closest("ol")!;
   const origin = row.getBoundingClientRect();
   row.dataset.lifted = "";
   /** By how much the card is off its row. */
@@ -130,6 +131,12 @@ function lift(
     const now = row.getBoundingClientRect();
     const box = card.getBoundingClientRect();
     const room = cardRoom(scroller);
+    // Over the list, not over what stands above it on the page. Where less of
+    // the list shows than the card is high, the screen's edge goes first.
+    const above = Math.min(
+      Math.max(room.top, list.getBoundingClientRect().top),
+      room.bottom - box.height,
+    );
     // It goes with the pointer, but not out of sight.
     const within = (by: number, start: number, end: number, size: number) =>
       clamp(by, start, Math.max(start, end - size));
@@ -142,7 +149,7 @@ function lift(
       ),
       y: within(
         pointer.y - from.y - (now.top - origin.top),
-        room.top - (box.top - off.y),
+        above - (box.top - off.y),
         room.bottom - (box.top - off.y),
         box.height,
       ),

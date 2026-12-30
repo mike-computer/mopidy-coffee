@@ -366,21 +366,30 @@ test("line: the dragged card lies over the route", async ({ page }, {
   await page.mouse.up();
 });
 
-for (const look of looks) {
-  test(`${look}: the dragged card stays in sight`, async ({ page }, {
+// A phone, the least room (a small phone on its side) and a desktop.
+const rooms = [
+  ["phone", null],
+  ["phone", { width: 568, height: 320 }],
+  ["desktop", null],
+] as const;
+
+for (const [look, [screen, size]] of looks.flatMap((look) =>
+  rooms.map((room) => [look, room] as const),
+)) {
+  const where = size ? "a low screen" : screen;
+  test(`${look}: the dragged card stays in sight, ${where}`, async ({ page }, {
     project,
   }) => {
-    test.skip(!["phone", "desktop"].includes(project.name));
-    const low = project.name === "phone";
-    // The least room: a small phone on its side.
-    if (low) await page.setViewportSize({ width: 568, height: 320 });
+    test.skip(project.name !== screen);
+    const touch = screen === "phone";
+    if (size) await page.setViewportSize(size);
     await open(page, look, songs(30));
     await grip(page, 8).evaluate((button) => {
       button.scrollIntoView({ block: "center" });
     });
     const from = await centre(grip(page, 8));
     const { width, height } = page.viewportSize()!;
-    const hand = low ? await finger(page) : null;
+    const hand = touch ? await finger(page) : null;
     if (hand) await hand.down(from);
     else {
       await page.mouse.move(from.x, from.y);
@@ -395,8 +404,22 @@ for (const look of looks) {
       if (hand) await hand.move(at, to);
       else await page.mouse.move(to.x, to.y, { steps: 10 });
       at = to;
-      await frames(page);
-      await frames(page);
+      // Until the edge has scrolled the list to its end.
+      await page.evaluate(() => {
+        Object.assign(window, { listTop: undefined });
+      });
+      await page.waitForFunction(
+        () => {
+          const list = document.querySelector("[data-tlid]")!.closest("ol")!;
+          const { top } = list.getBoundingClientRect();
+          const seen = window as { listTop?: number };
+          const still = seen.listTop === top;
+          seen.listTop = top;
+          return still;
+        },
+        undefined,
+        { polling: 150 },
+      );
 
       // Its upper and its lower edge are drawn, and nothing lies on them.
       await expect
@@ -406,12 +429,24 @@ for (const look of looks) {
             .evaluate((card) => {
               const box = card.getBoundingClientRect();
               const x = box.left + box.width / 2;
-              return [box.top + 4, box.bottom - 4].map((y) =>
-                card.contains(document.elementFromPoint(x, y)),
+              const list = card.closest("ol")!.getBoundingClientRect();
+              // What the page keeps free for Line's dock.
+              const covered = parseFloat(
+                getComputedStyle(document.documentElement).scrollPaddingBottom,
               );
+              const room =
+                window.innerHeight - (covered || 0) - Math.max(list.top, 0);
+              return [
+                ...[box.top + 4, box.bottom - 4].map((y) =>
+                  card.contains(document.elementFromPoint(x, y)),
+                ),
+                // Where less of the list shows than the card is high, it
+                // lies over what is above the list instead.
+                box.top >= list.top - 1 || room < box.height,
+              ];
             }),
         )
-        .toEqual([true, true]);
+        .toEqual([true, true, true]);
     }
     if (hand) await hand.up();
     else await page.mouse.up();
