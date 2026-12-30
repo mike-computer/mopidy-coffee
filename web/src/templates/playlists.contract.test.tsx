@@ -1,4 +1,4 @@
-/** How every look finds, opens and adds stored playlists. */
+/** How every look finds, opens, adds and saves stored playlists. */
 import {
   act,
   fireEvent,
@@ -12,7 +12,8 @@ import { dismissNotice } from "../core/notice";
 import { closeSearch, searchDepth } from "../core/search-page";
 import { applyMessage } from "../core/store";
 import { describeTemplates } from "../test/contract";
-import { snapshot } from "../test/messages";
+import { findAxeViolations } from "../test/axe";
+import { entry, snapshot, state } from "../test/messages";
 import {
   album,
   answered,
@@ -135,6 +136,268 @@ async function back(depth: number) {
   press("Back");
   await reached(depth);
 }
+
+const nameField = () =>
+  inDialog().getByRole<HTMLInputElement>("textbox", {
+    name: "Name of the new playlist",
+  });
+/** The line above that field. */
+const line = () =>
+  dialog().querySelector(".search-save [role=status]")?.textContent;
+const queue = (...tlids: number[]) => {
+  act(() => {
+    applyMessage(
+      snapshot({ state: state({ queue: tlids.map((id) => entry(id)) }) }),
+    );
+  });
+};
+
+function type(name: string) {
+  nameField().focus();
+  fireEvent.change(nameField(), { target: { value: name } });
+}
+
+/** As Enter in the field does. */
+async function enter() {
+  fireEvent.submit(nameField().form!);
+  await act(settled);
+}
+
+/** As a tap on the button does, which some browsers do not focus. */
+const tapSave = () =>
+  act(async () => {
+    button("Save").focus();
+    press("Save");
+    await settled();
+  });
+
+const answer = (status: number, json?: unknown) =>
+  act(async () => {
+    server.commands.at(-1)!.answer(status, json);
+    await settled();
+  });
+
+describeTemplates("saving the queue", (show) => {
+  async function ready(...names: string[]) {
+    const view = await show();
+    queue(1, 2);
+    await playlists(...names);
+    return view;
+  }
+
+  test("The list of playlists has a form", async () => {
+    await ready();
+
+    expect(line()).toBe("Save the queue as a playlist");
+    expect(nameField().value).toBe("");
+    expect(nameField().maxLength).toBe(60);
+    expect(nameField().getAttribute("autocomplete")).toBe("off");
+    expect(button("Save").getAttribute("aria-disabled")).toBeNull();
+  });
+
+  test("The form stands above the list while it loads and after it failed", async () => {
+    await show();
+    queue(1);
+    open();
+    press("Playlists");
+    expect(nameField()).toBeTruthy();
+
+    await send(start(["m3u"]), answered("m3u", {}, "failed"), complete);
+
+    expect(nameField()).toBeTruthy();
+    expect(said()).toContain("m3u did not answer.");
+  });
+
+  test.each([
+    ["Enter", enter],
+    ["Save", tapSave],
+  ])("The queue is saved from the page (%s)", async (_, save) => {
+    await ready("Monday");
+    list().scrollTop = 40;
+    type("Friday");
+
+    await save();
+    expect(server.commands.map(({ path, body }) => [path, body])).toEqual([
+      ["playlists/save", { name: "Friday" }],
+    ]);
+    await answer(204);
+
+    expect(said()).toContain("Playlist saved");
+    expect(nameField().value).toBe("");
+    expect(document.activeElement).toBe(list());
+    expect(server.requests).toHaveLength(2);
+    expect(server.requests.at(-1)!.body).toMatchObject({ type: "playlists" });
+    // The old list stays until the new one is there.
+    expect(button(/^Monday/)).toBeTruthy();
+    expect(list().scrollTop).toBe(40);
+    await listed("Friday", "Monday");
+    expect(button(/^Friday/)).toBeTruthy();
+  });
+
+  test("A taken name can be changed at once", async () => {
+    await ready("Friday");
+    type("Friday");
+
+    await tapSave();
+    await answer(409, { code: "name_taken", message: "no" });
+
+    expect(line()).toBe("This name is taken. Choose another.");
+    expect(document.activeElement).toBe(nameField());
+    expect(nameField().selectionStart).toBe(0);
+    expect(nameField().selectionEnd).toBe(6);
+    expect(noButton("Dismiss")).toBeNull();
+    expect(server.requests).toHaveLength(1);
+    fireEvent.change(nameField(), { target: { value: "Friday 2" } });
+    expect(line()).toBe("Save the queue as a playlist");
+  });
+
+  test.each([
+    [502, { code: "mopidy_error" }, "That did not work. Try again."],
+    [504, { sent: true }, "No answer from Mopidy. It may still happen."],
+  ])("A failed save keeps the name (%i)", async (status, body, notice) => {
+    await ready();
+    type("Friday");
+
+    await enter();
+    await answer(status, body);
+
+    expect(said()).toContain(notice);
+    expect(document.activeElement).toBe(list());
+    expect(nameField().value).toBe("Friday");
+    expect(server.requests).toHaveLength(1);
+  });
+
+  test("An empty queue cannot be saved from the page", async () => {
+    await ready();
+    type("Friday");
+
+    queue();
+
+    expect(line()).toBe("The queue is empty: nothing to save.");
+    expect(button("Save").getAttribute("aria-disabled")).toBe("true");
+    await tapSave();
+    await enter();
+    expect(server.commands).toEqual([]);
+    expect(nameField().value).toBe("Friday");
+  });
+
+  test.each(["", "   "])(
+    "Save without a name asks for one (%j)",
+    async (name) => {
+      await ready();
+      fireEvent.change(nameField(), { target: { value: name } });
+
+      await tapSave();
+
+      expect(server.commands).toEqual([]);
+      expect(document.activeElement).toBe(nameField());
+    },
+  );
+
+  test("A slow save is sent once", async () => {
+    await ready();
+    type("Friday");
+
+    await tapSave();
+    expect(button("Save").getAttribute("aria-busy")).toBe("true");
+    await tapSave();
+    await enter();
+
+    expect(server.commands).toHaveLength(1);
+    await answer(204);
+    expect(button("Save").getAttribute("aria-busy")).toBeNull();
+  });
+
+  test.each([204, 409, 502])(
+    "A late answer does not take the focus: on a playlist (%i)",
+    async (status) => {
+      await ready("Monday");
+      type("Friday");
+      await enter();
+      act(() => {
+        button(/^Monday/).focus();
+      });
+
+      await answer(status);
+
+      expect(document.activeElement).toBe(button(/^Monday/));
+    },
+  );
+
+  test.each([204, 409, 502])(
+    "A late answer does not take the focus: in an opened one (%i)",
+    async (status) => {
+      await ready("Monday");
+      type("Friday");
+      await enter();
+      press(/^Monday/);
+      await reached(3);
+      await send(
+        start(["m3u"]),
+        answered("m3u", { tracks: songs(2) }),
+        complete,
+      );
+      act(() => {
+        button("Back").focus();
+      });
+      const before = server.requests.length;
+
+      await answer(status);
+
+      expect(document.activeElement).toBe(button("Back"));
+      // The list below is asked for again, to be there on the way back.
+      const asked = server.requests.slice(before).map(({ body }) => body);
+      expect(asked.map((body) => body["type"])).toEqual(
+        status === 204 ? ["playlists"] : [],
+      );
+    },
+  );
+
+  test("Typing a name is not a shortcut", async () => {
+    await ready("Monday", "Tuesday");
+    act(() => {
+      nameField().focus();
+    });
+
+    const passed = Array.from("1 / 2 -").map((name) => key(name));
+    fireEvent.change(nameField(), { target: { value: "1 / 2 -" } });
+    await act(settled);
+
+    expect(passed).not.toContain(false);
+    expect(document.activeElement).toBe(nameField());
+    expect(nameField().value).toBe("1 / 2 -");
+    expect(server.commands).toEqual([]);
+    key("ArrowDown");
+    expect(focused()).toContain("Monday");
+    act(() => {
+      nameField().focus();
+    });
+    key("Escape");
+    await reached(1);
+    expect(rows()).toEqual(["Browse folders", "Playlists"]);
+  });
+
+  test("Every playlist page is readable and accessible", async () => {
+    const { baseElement } = await ready("Friday");
+    expect(await findAxeViolations(baseElement)).toEqual([]);
+
+    type("Friday");
+    await enter();
+    await answer(409);
+    expect(await findAxeViolations(baseElement)).toEqual([]);
+
+    queue();
+    expect(await findAxeViolations(baseElement)).toEqual([]);
+
+    press(/^Friday/);
+    await send(
+      start(["m3u"]),
+      answered("m3u", { tracks: songs(2), more: true }),
+      complete,
+    );
+    expect(await findAxeViolations(baseElement)).toEqual([]);
+  });
+});
 
 describeTemplates("playlists", (show) => {
   async function ready() {
