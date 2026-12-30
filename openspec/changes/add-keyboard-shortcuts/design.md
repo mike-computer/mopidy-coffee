@@ -2,7 +2,7 @@
 
 ## Context
 
-All actions exist in `core/player.ts`, `core/queue-actions.ts`, `core/search-page.ts` and as buttons. This change adds keys to them; the server does not change. Everything below was built in a throwaway copy and driven with real key presses in Chromium 159 and in Playwright's WebKit 27.2, which is Safari's engine without macOS. Both behaved the same. The existing unit tests and layout checks passed unchanged. Section 7 says what only a Mac can show.
+All actions exist in `core/player.ts`, `core/queue-actions.ts`, `core/search-page.ts` and as buttons. This change adds keys to them; the server does not change. Everything below was built in a throwaway copy and driven with real key presses in Chromium 159 and in Playwright's WebKit 27.2, which is Safari's engine without macOS. Both behaved the same. The existing unit tests passed unchanged, and so did the layout checks. The help, the rows and Esc were also checked on all nine screens of `make layout`. Section 7 says what only a Mac can show.
 
 Keep it to normal use. What is left out is listed under "Later"; do not add it.
 
@@ -90,7 +90,7 @@ function handleKey(event: KeyboardEvent): void {
 function isOwn(event: KeyboardEvent, key: string): boolean {
   const element = event.target as Element;
   if (element.matches('input[type="range"]')) return key.startsWith("Arrow");
-  if (element.matches("button, input[type=checkbox]")) {
+  if (element.matches("button")) {
     // After a click with the mouse, Space is meant for the player.
     return key.endsWith("Enter") || (key === "Space" && !pressed);
   }
@@ -134,7 +134,7 @@ While a text is said, the "Undo" button gets the class `sr-only` instead of its 
 
 ## 5. The help sheet, its button and the tooltips
 
-**Sheet:** `Shortcuts` in `Dialogs.tsx`, inside `Modal` with a new prop `wide`: width `min(52rem, 100vw - 24px)`, and the title gets `tabIndex={-1}` and the focus, or the sheet would open at its end. Three groups, "Everywhere", "In the search" and "In the queue", each a `dl` with rows of at least 36 px, words on the left and `kbd` on the right; two columns from 768 px on (`md:columns-2`, `break-inside-avoid`), one below, where the sheet scrolls. Below them a checkbox "Use - + / ? and 1 to 4" (24 px, in a label of 44 px) and "Turn them off if speech input or a screen reader presses them by mistake. Only this device changes." While off, these rows say "Off" instead of their keys. Do not strike them through: `line-through` is already a class of Line and takes the rows out of the layout.
+**Sheet:** `Shortcuts` in `Dialogs.tsx`, inside `Modal` with a new prop `wide`: width `min(52rem, 100vw - 24px)`, and the title gets `tabIndex={-1}` and the focus, or the sheet would open at its end. Three groups, "Everywhere", "In the search" and "In the queue", each a `dl` with rows of at least 36 px, words on the left and `kbd` on the right; two columns from 768 px on (`md:columns-2`, `break-inside-avoid`), one below, where the sheet scrolls. Below them, 16 px apart, a `button` with `role="switch"` and `aria-checked` in the style of the dialog's other buttons, "Use - + / ? and 1 to 4" with "On" or "Off" (`aria-hidden`) at its right end, and "Turn them off if speech input or a screen reader presses them by mistake. Only this device changes." While off, these rows say "Off" instead of their keys. Do not strike them through: `line-through` is already a class of Line and takes the rows out of the layout. *Alternative:* a checkbox; the check for 44 px targets rejects it.
 
 **Ways to open it:** `?`; a button "Keyboard shortcuts" at the end of the dialog "Choose a look", on every device; and `ShortcutsButton` (in `Controls.tsx`) right after "Change look" on the player, shown only with `@media (any-hover: hover) and (any-pointer: fine)`. *Alternative:* the button on phones too: one more icon that means nothing there.
 
