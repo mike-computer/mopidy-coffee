@@ -38,7 +38,7 @@ Each change delivers the shared logic once and its UI in both Pour and Line.
 | `add-queue` | View the queue; play an entry, remove, reorder, clear, shuffle; repeat, random, single and consume modes. Undo after removing, clearing, moving or shuffling. Waiting time per upcoming song ("in 7 min"), hidden when it cannot be known (random on, unknown length) | merged |
 | `add-search-engine` | Server side of search, see "Search" below. Needs only `add-app-foundation`, so it can run alongside `add-templates` | merged |
 | `add-search-ui` | Shared search session in the frontend core and the search popup in Pour and Line, see "Search" below. After `add-search-engine` and `add-templates` | merged |
-| `add-keyboard-shortcuts` | See "Keyboard shortcuts" below. After the other Wave 2 changes | todo |
+| `add-keyboard-shortcuts` | See "Keyboard shortcuts" below. After the other Wave 2 changes | spec |
 
 ### Search
 
@@ -70,14 +70,14 @@ Search is the feature users touch most and the main reason for replacing mopidy-
 
 ### Keyboard shortcuts
 
-One shortcut registry in the shared core, identical in every template; templates only display it.
+One shortcut registry in the shared core, identical in every template; templates only display it. No shortcut is a letter (decided by the user on 2026-12-30), so next, previous, mute, shuffle, repeat, undo and going to the queue have no key.
 
-- Global: play/pause, next, previous, seek, volume, mute, open search, open queue, shuffle, repeat, undo, close or go back, and `?` for a help sheet listing them all.
-- In search: move through results, add to end, play next, play now, switch type filter, all without the mouse.
-- In the queue: move through entries, play, remove, reorder.
+- Everywhere: Space play/pause, Left and Right seek 5 seconds, `-` and `+` volume, `/` open search, Esc close or go back, and `?` for a help sheet listing them all.
+- In search: Down and Up move through results, Enter adds to the end or opens an artist or album, Shift+Enter plays next, Ctrl or Cmd+Enter plays now, 1 to 4 switch the type filter, all without the mouse.
+- In the queue: Down and Up move through entries, Enter plays, Delete (Backspace on a Mac) removes, Alt+Up and Alt+Down reorder.
 - Playback and volume shortcuts keep working while the search popup is open. It is a modal dialog with key handling of its own.
 - Never fire while typing in a field or on a focused control that uses the same key, and never override browser or screen-reader shortcuts.
-- Single-letter shortcuts can be turned off (WCAG 2.1.4). Button tooltips show the shortcut on devices with a keyboard.
+- Shortcuts made of a sign or a digit can be turned off (WCAG 2.1.4). Button tooltips show the shortcut on devices with a keyboard.
 
 ## Wave 3: library (after search)
 
