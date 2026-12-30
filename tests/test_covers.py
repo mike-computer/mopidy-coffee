@@ -322,11 +322,25 @@ def test_an_image_of_mopidys_web_server_is_redirected(
         found = server.post(f"{base}/api/covers", {"uris": ["pics:a"]})
         url = f"{base}/api/cover/{found.json()['covers']['pics:a']}"
         response = server.get(url)
+        # Nothing tried to download it: it would be taken for broken by now.
+        again = server.post(f"{base}/api/covers", {"uris": ["pics:a"]})
 
+    assert again.json() == found.json()
+    assert again.json()["covers"]["pics:a"]
     assert response.status == 302
     assert not response.headers["Location"].startswith("/")
     assert urljoin(url, response.headers["Location"]) == "/local/a.jpg"
     assert response.headers["Cache-Control"] == "private, max-age=86400"
+
+
+def test_the_download_starts_when_the_cover_is_found(
+    tmp_path: Path, images: ImageServer
+) -> None:
+    with showing(tmp_path, [images.url("jpeg")]) as (server, [uri]):
+        find(server, uri)
+
+        # No page has asked for the image yet.
+        assert images.requested.wait(LIMIT)
 
 
 def test_an_unknown_id_is_not_found(tmp_path: Path, images: ImageServer) -> None:

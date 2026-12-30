@@ -37,6 +37,7 @@ class ImageServer(ThreadingHTTPServer):
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), ImageHandler)
         self.requests: list[tuple[str, dict[str, str]]] = []
+        self.requested = threading.Event()  # A request has arrived.
         self.release = threading.Event()  # Ends what waits and what never ends.
         self.gate = threading.Event()  # "/gated" answers when it is set.
         # Set when the client has closed a body before its end.
@@ -57,6 +58,7 @@ class ImageHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         self.server.requests.append((self.path, dict(self.headers)))
+        self.server.requested.set()
         name, _, number = self.path.strip("/").partition("/")
         with suppress(ConnectionError):
             self.answer(name, number)

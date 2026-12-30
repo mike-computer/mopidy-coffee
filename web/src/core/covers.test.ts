@@ -258,3 +258,42 @@ test("Covers out of sight are forgotten", async () => {
   expect(page.held()).toContain("fake:2");
   expect(revoke.mock.calls).toEqual([["blob:fake:1"]]);
 });
+
+test("Covers out of sight are forgotten, but not that of the current song", async () => {
+  const page = await load();
+  const revoke = vi.spyOn(URL, "revokeObjectURL");
+  const current = entry(1000);
+  const stop = page.startCovers();
+  act(() => {
+    page.applyMessage(
+      snapshot({
+        state: state({
+          queue: [current],
+          playback: {
+            state: "playing",
+            current,
+            positionMs: 0,
+            streamTitle: null,
+          },
+        }),
+      }),
+    );
+  });
+  // Loaded first, so it is the oldest; no element shows it.
+  await wait(1000);
+  page.show(songs(299));
+  await wait(60_000);
+  expect(page.held()).toHaveLength(300);
+  // A row is taken off the page, and no observer says that it left the screen.
+  const left = songs(299).filter((uri) => uri !== "fake:1");
+  page.show([], left);
+  expect(revoke).not.toHaveBeenCalled();
+
+  page.show(["fake:300"], [...left, "fake:300"]);
+  await wait(1000);
+
+  expect(page.held()).toContain(current.uri);
+  expect(page.held()).not.toContain("fake:1");
+  expect(revoke.mock.calls).toEqual([["blob:fake:1"]]);
+  stop();
+});
