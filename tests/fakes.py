@@ -18,7 +18,13 @@ from mopidy.config import Config
 from mopidy.core import Core, CoreProxy
 from mopidy.mixer import MixerActor, MixerProxy
 from mopidy.models import SearchResult, Track
-from mopidy.types import DurationMs, Percentage, Uri, UriScheme
+from mopidy.types import (
+    DurationMs,
+    Percentage,
+    PlaybackState,
+    Uri,
+    UriScheme,
+)
 
 # Longer than anything may take, and shorter than pytest's own limit.
 LIMIT = 10
@@ -191,6 +197,15 @@ class FakeAudio(pykka.ThreadingActor, Audio):
         return True
 
     def pause_playback(self) -> bool:
+        if self._pending_uri:
+            # A song that was chosen while paused: GStreamer starts it, paused.
+            self.start_playback()
+            AudioListener.send(
+                "state_changed",
+                old_state=PlaybackState.PLAYING,
+                new_state=PlaybackState.PAUSED,
+                target_state=None,
+            )
         return True
 
     def stop_playback(self) -> bool:

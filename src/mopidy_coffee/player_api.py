@@ -3,8 +3,9 @@
 A function here sends what a command needs, as one lane call.
 """
 
+import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -37,6 +38,12 @@ def make_play(core: CoreProxy) -> MopidyFuture[None]:
     )
 
 
+def other_than(ids: Sequence[TracklistId], tlid: TracklistId) -> TracklistId | None:
+    """An entry by chance that is not `tlid`, or None if there is none."""
+    others = [other for other in ids if other != tlid]
+    return random.choice(others) if others else None
+
+
 def go_play(core: CoreProxy) -> MopidyFuture[None]:
     playback = core.playback
 
@@ -54,6 +61,9 @@ def go_play(core: CoreProxy) -> MopidyFuture[None]:
 def go_next(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
     playback = core.playback
 
+    def go_to(target: TracklistId) -> MopidyFuture[None]:
+        return then(playback.play(tlid=target), lambda _: note(last, left))
+
     def follow(answers: list[TracklistId | None]) -> MopidyFuture[None] | None:
         target, current = answers
         if current != left:
@@ -70,7 +80,16 @@ def go_next(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
                     lambda now: None if now is None else make_play(core),
                 ),
             )
-        return then(playback.play(tlid=target), lambda _: note(last, left))
+        if target != left:
+            return go_to(target)
+        # Random mode shuffles after every change of the queue, this song included.
+        return then(
+            core.tracklist.get_tl_tracks(),
+            lambda entries: go_to(
+                other_than([entry.tlid for entry in entries], TracklistId(left))
+                or target
+            ),
+        )
 
     # The target first: a change in between must not skip one song more.
     reads = [core.tracklist.get_next_tlid, playback.get_current_tlid]

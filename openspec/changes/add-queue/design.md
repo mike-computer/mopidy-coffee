@@ -50,6 +50,8 @@ What Mopidy does and the commands avoid, all seen on 4.0.5:
 | `add(uris=...)` looks them up inside core | undo uses `add(tracks=...)`. It is deprecated without a replacement; a `DeprecationWarning` that Mopidy does not log |
 | Every `move` sends an event | undo of a shuffle does not move (section 2) |
 
+**Next in random mode.** The same trap hit the merged `go_next`: after a change of the queue, `get_next_tlid()` can name the current song, and next started it again. When it does and the queue has other entries, next plays one of those, chosen by `other_than` in `player_api.py`, which remove shares. Without random mode, the current song is only named while it is the only one.
+
 **The commands.** Each returns the name of its step, or `None` when nothing changed. A step is kept only after its change is done: `change.map(lambda _: history.keep(step))`, below called `kept(change, step)`.
 
 - **Remove.** `step.played` is `0 if random else max(after_current - 1, 0)`. For the current song:

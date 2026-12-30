@@ -1,5 +1,6 @@
 """The commands of the player, over HTTP, against a real Core."""
 
+import random
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -205,6 +206,25 @@ def test_pressing_next_again_does_not_put_off_the_way_out(
     done(server, "next", {"tlid": second})
 
     assert playing(mopidy) == ("stopped", None)
+
+
+def test_next_in_random_mode_goes_to_another_song(
+    mopidy: FakeMopidy, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Mopidy's "new random order" is then the order of the queue.
+    monkeypatch.setattr(random, "shuffle", lambda _: None)
+    mopidy.core.tracklist.set_random(True).get(timeout=LIMIT)
+    first, *_ = queue(mopidy, *SONGS)
+    start(mopidy, first)
+    queue(mopidy, "fake:4")
+    assert mopidy.core.tracklist.get_next_tlid().get(timeout=LIMIT) == first
+    mopidy.controls.position_ms = 9_000
+
+    done(server, "next", {"tlid": first})
+
+    state, current = playing(mopidy)
+    assert state == "playing"
+    assert current != first
 
 
 def test_two_people_press_next_together(mopidy: FakeMopidy, server: Server) -> None:

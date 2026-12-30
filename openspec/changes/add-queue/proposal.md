@@ -21,6 +21,7 @@ Pour and Line show the queue, but nobody can change it from Mopidy Coffee yet. T
 
 ### Modified Capabilities
 
+- `playback-control`: next in random mode never starts the current song again while the queue has another one.
 - `api-requests`: a command may answer with data (200) instead of an empty 204.
 - `now-showing`: the place for messages also shows the offer to undo; the queue may scroll to follow an entry that the user moves.
 - `layout-robustness`: the passing time and a new track may change waiting times in the queue.
@@ -35,7 +36,7 @@ Pour and Line show the queue, but nobody can change it from Mopidy Coffee yet. T
 
 ## Impact
 
-- **Python**: new `queue_api.py`; routes in `web.py`.
+- **Python**: new `queue_api.py`; routes in `web.py`; `go_next` in `player_api.py`.
 - **Web**: new `core/queue-actions.ts`, `core/undo.ts`, `core/waits.ts`, `shared/QueueControls.tsx` and `shared/drag.ts`; `api/commands.ts`, `core/commands.ts`, `core/queue.ts`, `core/store.ts`, `shared/Controls.tsx`, `shared/Messages.tsx` and `shared/Dialogs.tsx` grow; `QueueTools.tsx`, `Modes.tsx`, `QueueList.tsx`, `QueueRow.tsx`, the icons and the styles of both templates.
 - **Tests**: `tests/fakes.py` learns to choose a song while paused. Tests that look for "the button" of a row now have several to choose from (tasks 6 and 8).
 - **Existing APIs used** (installed versions): Mopidy 4.0.5 `core.tracklist` and `core.playback`; React 19.3, zustand 5.1.1, valibot.
