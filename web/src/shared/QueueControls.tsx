@@ -57,22 +57,29 @@ export type RowIcons = Record<
   ReactNode
 >;
 
+/** Rows that are going. Several may go in one update. */
+const gone = new WeakSet<Element>();
+
 /**
- * A row that goes gives the focus to the next one, else the previous one. The
- * row is the closest `li` of the returned element's.
+ * A row that goes gives the focus to the next one that stays, else the previous
+ * one. The row is the closest `li` of the returned element's.
  */
 function useFocusHeir() {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const row = ref.current!.closest("li")!;
+    gone.delete(row);
     // In the cleanup of a layout effect the row is still in the document.
     return () => {
+      gone.add(row);
       if (!row.contains(document.activeElement)) return;
-      const rows = [...row.parentElement!.children].filter((other) =>
-        other.querySelector("[data-remove]"),
+      const rows = [...row.parentElement!.children].filter(
+        (other) => other === row || other.querySelector("[data-remove]"),
       );
       const at = rows.indexOf(row);
-      const heir = rows[at + 1] ?? rows[at - 1];
+      const heir = [...rows.slice(at + 1), ...rows.slice(0, at).reverse()].find(
+        (other) => !gone.has(other),
+      );
       const button = heir?.querySelector<HTMLElement>("[data-remove]");
       if (button) button.focus();
       else focusQueueHeading();
@@ -87,11 +94,14 @@ export function RowActions({
   state,
   className,
   icons,
+  moveFirst = false,
 }: {
   entry: Entry;
   state: RowState;
   className: string;
   icons: RowIcons;
+  /** "Move" stands before "Remove", where a look puts it there. */
+  moveFirst?: boolean;
 }) {
   const [moving, setMoving] = useState(false);
   const removing = useCommand(`remove-${String(tlid)}`)?.status === "pending";
@@ -109,6 +119,18 @@ export function RowActions({
     turn(true, '[data-step="earlier"]');
   });
 
+  const move = movable && (
+    <ControlButton
+      label={`Move ${title}`}
+      pending={false}
+      disabled={false}
+      {...grip}
+      className="touch-none"
+      data-grip=""
+    >
+      {icons.move}
+    </ControlButton>
+  );
   return (
     <div ref={row} className={className} data-moving={open || undefined}>
       {open ? (
@@ -122,6 +144,7 @@ export function RowActions({
         />
       ) : (
         <>
+          {moveFirst && move}
           <ControlButton
             label={`Remove ${title}`}
             pending={removing}
@@ -133,18 +156,7 @@ export function RowActions({
           >
             {icons.remove}
           </ControlButton>
-          {movable && (
-            <ControlButton
-              label={`Move ${title}`}
-              pending={false}
-              disabled={false}
-              {...grip}
-              className="touch-none"
-              data-grip=""
-            >
-              {icons.move}
-            </ControlButton>
-          )}
+          {!moveFirst && move}
         </>
       )}
     </div>

@@ -253,3 +253,15 @@ test("the buttons of the queue are named, and the modes show whether they are on
   );
   expect(button("Consume")).toBeTruthy();
 });
+
+test("removing with the keyboard keeps the place when several songs go", () => {
+  serve([a, b, c, d]);
+  render(<List />);
+  act(() => {
+    button("Remove Song 3").focus();
+  });
+
+  serve([a, b]);
+
+  expect(document.activeElement).toBe(button("Remove Song 2"));
+});

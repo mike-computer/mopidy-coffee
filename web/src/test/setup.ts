@@ -4,13 +4,19 @@ import { afterEach } from "vitest";
 // Testing Library unmounts by itself only with vitest's globals, which are off.
 afterEach(cleanup);
 
-// jsdom has neither. As in a browser, `close` is announced a moment later.
+// jsdom has neither. As in a browser, `close` is announced a moment later, a
+// modal dialog takes the focus, and gives it back when what had it still stands.
+const openers = new WeakMap<HTMLDialogElement, Element | null>();
 HTMLDialogElement.prototype.showModal = function () {
+  openers.set(this, document.activeElement);
   this.open = true;
+  this.querySelector<HTMLElement>("button, [href], input")?.focus();
 };
 HTMLDialogElement.prototype.close = function () {
   if (!this.open) return;
   this.open = false;
+  const opener = openers.get(this);
+  if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
   queueMicrotask(() => this.dispatchEvent(new Event("close")));
 };
 

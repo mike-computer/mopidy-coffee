@@ -1,4 +1,7 @@
-/** One entry of the queue: a station on the route, its drawing and its text. */
+/**
+ * One entry of the queue: a station on the route, its drawing, which plays it,
+ * its text, which opens the details, and its buttons.
+ */
 import { memo } from "react";
 
 import { openDialog } from "../../core/dialog";
@@ -7,11 +10,30 @@ import { type RowState, sameEntry } from "../../core/queue";
 import type { Entry } from "../../core/store";
 import { artistsText } from "../../shared/music";
 import { MusicText } from "../../shared/MusicText";
+import { PlayEntry, RowActions } from "../../shared/QueueControls";
 import { Badge } from "./Badge";
 import { Cover } from "./Cover";
+import {
+  DoneIcon,
+  EarlierIcon,
+  FrontIcon,
+  LaterIcon,
+  MoveIcon,
+  PlayIcon,
+  RemoveIcon,
+} from "./icons";
 import { colours, Route, trainLane } from "./route";
 import { sourceOf } from "./sources";
 import { Train } from "./Train";
+
+const icons = {
+  remove: <RemoveIcon />,
+  move: <MoveIcon />,
+  front: <FrontIcon />,
+  earlier: <EarlierIcon />,
+  later: <LaterIcon />,
+  done: <DoneIcon />,
+};
 
 export const QueueRow = memo(
   function QueueRow({
@@ -20,6 +42,7 @@ export const QueueRow = memo(
     before,
     after,
     headed,
+    wait,
   }: {
     entry: Entry;
     state: RowState;
@@ -28,6 +51,8 @@ export const QueueRow = memo(
     after: number | null;
     /** A heading stands above, through which the route has changed its lane. */
     headed: boolean;
+    /** How long it still waits, where that is known. */
+    wait: string | undefined;
   }) {
     const { line } = sourceOf(entry.uri);
     return (
@@ -46,8 +71,17 @@ export const QueueRow = memo(
         >
           <Route line={line} before={before} after={after} headed={headed} />
           {state === "current" && <Train />}
-          <div className="line-card">
-            <Cover entry={entry} size="row" />
+          <div className="line-card" data-card>
+            {state === "current" ? (
+              <Cover entry={entry} size="row" />
+            ) : (
+              <PlayEntry entry={entry} className="line-go">
+                <Cover entry={entry} size="row" />
+                <span className="line-go-badge">
+                  <PlayIcon />
+                </span>
+              </PlayEntry>
+            )}
             <button
               type="button"
               className="line-row-text"
@@ -68,7 +102,15 @@ export const QueueRow = memo(
                   <span>{formatTime(entry.lengthMs)}</span>
                 )}
               </span>
+              {/* Its room is kept, so that a pause does not move the list. */}
+              {state === "next" && <span className="line-wait">{wait}</span>}
             </button>
+            <RowActions
+              entry={entry}
+              state={state}
+              className="line-actions"
+              icons={icons}
+            />
             {state === "played" && <span className="sr-only">Played</span>}
           </div>
         </div>
@@ -81,5 +123,6 @@ export const QueueRow = memo(
     old.before === next.before &&
     old.after === next.after &&
     old.headed === next.headed &&
+    old.wait === next.wait &&
     sameEntry(old.entry, next.entry),
 );

@@ -580,11 +580,72 @@
 
   .pour-tools {
     grid-area: tools;
+    display: flex;
+    gap: 4px;
     height: 44px;
+    /* The words line up with the heading. */
+    margin-left: -10px;
   }
+  .pour-tool,
+  .pour-mode {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .pour-tool {
+    gap: 6px;
+    height: 44px;
+    padding: 0 10px;
+    border-radius: 22px;
+    font-size: 15px;
+
+    & .pour-icon {
+      width: 20px;
+      height: 20px;
+    }
+  }
+
   .pour-modes {
     grid-area: modes;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
     height: 52px;
+  }
+  .pour-mode {
+    flex-direction: column;
+    border-radius: 16px;
+    background: var(--pour-tint);
+    font-size: 13px;
+    line-height: 17px;
+
+    & .pour-icon {
+      width: 20px;
+      height: 20px;
+    }
+    &[aria-pressed="true"] {
+      background: var(--pour-ink);
+      color: var(--pour-paper);
+    }
+  }
+
+  .pour-tool,
+  .pour-mode,
+  .pour-actions button,
+  .pour-play-entry {
+    &[aria-disabled="true"] {
+      opacity: 0.45;
+      cursor: default;
+    }
+    /* Late, so that a quick answer shows nothing. */
+    @media (prefers-reduced-motion: no-preference) {
+      &[aria-busy="true"] .pour-icon {
+        animation: pour-pulse 0.9s ease-in-out 0.4s infinite;
+      }
+    }
   }
 
   .pour-close {
@@ -630,6 +691,12 @@
     content-visibility: auto;
     contain-intrinsic-size: auto 68px;
 
+    /* Room for the waiting time below the artist. */
+    &[data-state="next"] {
+      height: 88px;
+      contain-intrinsic-size: auto 88px;
+    }
+
     &[data-state="current"] {
       height: 80px;
       contain-intrinsic-size: auto 80px;
@@ -659,6 +726,67 @@
     gap: 12px;
     height: 100%;
     padding: 0 8px 0 20px;
+  }
+
+  /* The drawing plays the song, and its badge says so. */
+  .pour-play-entry {
+    position: relative;
+    display: block;
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .pour-badge {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--pour-paper);
+    border-radius: 50%;
+    background: var(--pour-ink);
+    color: var(--pour-paper);
+
+    & .pour-icon {
+      width: 12px;
+      height: 12px;
+    }
+  }
+
+  .pour-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+
+    & button {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+  }
+
+  .pour-wait {
+    height: 20px;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 20px;
+    white-space: nowrap;
+  }
+
+  /* On a narrow phone the four buttons take the drawing's place too. */
+  @media (max-width: 559px) {
+    .pour-row:has([data-moving]) .pour-play-entry {
+      display: none;
+    }
   }
 
   .pour-row-text {
@@ -970,6 +1098,47 @@
 
   /* Landscape keeps the queue's head in one row. */
   @media (min-width: 560px) and (max-height: 559px) {
+    /* Icons only; the buttons keep their names. */
+    .pour-mode {
+      & > span {
+        display: none;
+      }
+      & .pour-icon {
+        width: 24px;
+        height: 24px;
+      }
+    }
+    .pour-modes {
+      gap: 4px;
+    }
+    .pour-tools {
+      gap: 0;
+      margin: 0;
+    }
+    .pour-tool {
+      padding: 0 8px;
+    }
+    /* The waiting time beside the text, in a lower row. */
+    .pour-row[data-state="next"] {
+      height: 68px;
+      contain-intrinsic-size: auto 68px;
+
+      & .pour-row-text {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) max-content;
+        align-content: center;
+        column-gap: 8px;
+
+        & > :not(.pour-wait) {
+          grid-column: 1;
+        }
+      }
+      & .pour-wait {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        align-self: center;
+      }
+    }
     .pour-queue {
       top: calc(56px + env(safe-area-inset-top));
       padding: 0 0 calc(60px + env(safe-area-inset-bottom));
@@ -1019,6 +1188,7 @@
     padding-top: 0;
   }
   .pour-row,
+  .pour-row[data-state="next"],
   .pour-row[data-state="current"] {
     height: 52px;
     contain-intrinsic-size: auto 52px;

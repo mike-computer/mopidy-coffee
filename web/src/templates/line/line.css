@@ -575,13 +575,77 @@
 
   .line-tools {
     grid-area: tools;
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
     height: 44px;
+  }
+  .line-tool,
+  .line-mode {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: var(--line-wash);
+    --hole: var(--line-wash);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .line-tool {
+    height: 44px;
+    padding: 0 10px;
+    font-size: 14px;
+    gap: 6px;
+
+    & .line-glyph {
+      display: none;
+      width: 20px;
+      height: 20px;
+    }
   }
 
   .line-modes {
     grid-area: modes;
     align-self: end;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
     height: 52px;
+  }
+  .line-mode {
+    flex-direction: column;
+    font-size: 13px;
+    line-height: 17px;
+
+    & .line-glyph {
+      width: 26px;
+      height: 22px;
+    }
+    &[aria-pressed="true"] {
+      background: var(--line-ink);
+      color: #ffffff;
+      --hole: var(--line-ink);
+    }
+  }
+  .line-hole {
+    fill: var(--hole, #ffffff);
+  }
+
+  .line-tool,
+  .line-mode,
+  .line-actions button,
+  .line-go {
+    &[aria-disabled="true"] {
+      opacity: 0.45;
+      cursor: default;
+    }
+    /* Late, so that a quick answer shows nothing. */
+    @media (prefers-reduced-motion: no-preference) {
+      &[aria-busy="true"] .line-glyph {
+        animation: line-pulse 0.9s ease-in-out 0.4s infinite;
+      }
+    }
   }
 
   .line-map {
@@ -609,9 +673,9 @@
    * visible part and still scrolls exactly, and so that the line is continuous.
    */
   .line-row {
-    height: 80px;
+    height: 96px;
     content-visibility: auto;
-    contain-intrinsic-size: auto 80px;
+    contain-intrinsic-size: auto 96px;
 
     &[data-state="played"] {
       height: 56px;
@@ -638,7 +702,7 @@
       & .line-card {
         height: calc(100% - 8px);
         margin: 4px 8px 4px 72px;
-        padding-right: 8px;
+        padding-right: 0;
         border-radius: 8px;
         background: var(--c);
         color: var(--on);
@@ -650,7 +714,7 @@
         background: var(--on);
         color: var(--c);
       }
-      & .line-row-text:focus-visible {
+      & :focus-visible {
         outline-color: var(--on);
       }
     }
@@ -668,12 +732,96 @@
     /* Above the route, which is positioned too. */
     position: relative;
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-columns: 44px minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 8px;
     height: 100%;
     margin-left: 72px;
-    padding: 0 12px 0 4px;
+    padding: 0 8px 0 4px;
+  }
+
+  /* The drawing plays the song, and its badge says so. */
+  .line-go {
+    position: relative;
+    display: block;
+    width: 44px;
+    height: 44px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .line-go-badge {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--line-ink);
+    border-radius: 50%;
+    background: #ffffff;
+    color: var(--line-ink);
+
+    & .line-glyph {
+      width: 12px;
+      height: 12px;
+    }
+  }
+
+  /* "Remove" above "Move". */
+  .line-actions {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+
+    & button {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    & .line-glyph {
+      width: 20px;
+      height: 20px;
+    }
+  }
+
+  .line-wait {
+    height: 20px;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 20px;
+    white-space: nowrap;
+  }
+
+  /* Two rows of two, where the drawing was. */
+  @media (max-width: 559px) {
+    .line-row:has([data-moving]) {
+      & .line-card {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      & .line-go {
+        display: none;
+      }
+      & .line-actions {
+        display: grid;
+        grid-template-columns: 44px 44px;
+        gap: 4px 0;
+      }
+    }
+  }
+
+  /* Without room the colour of the line says where a song is from. */
+  @media (max-width: 339px) {
+    .line-row-by [data-badge] {
+      display: none;
+    }
+    .line-row-by {
+      grid-template-columns: minmax(0, max-content) max-content;
+    }
   }
 
   .line-row-text {
@@ -979,9 +1127,36 @@
     .line-notice {
       bottom: calc(83px + env(safe-area-inset-bottom));
     }
-    .line-row[data-state="current"] {
+    .line-row:not([data-state="played"]) {
       height: 80px;
       contain-intrinsic-size: auto 80px;
+    }
+    .line-actions {
+      flex-direction: row;
+    }
+    .line-mode {
+      & > span {
+        display: none;
+      }
+    }
+    .line-modes {
+      gap: 4px;
+    }
+    /* The waiting time beside the text. */
+    .line-row[data-state="next"] .line-row-text {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) max-content;
+      align-content: center;
+      column-gap: 8px;
+
+      & > :not(.line-wait) {
+        grid-column: 1;
+      }
+      & .line-wait {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        align-self: center;
+      }
     }
     .line-queue {
       padding-bottom: calc(139px + env(safe-area-inset-bottom));
@@ -1228,13 +1403,36 @@
       & .line-row-in {
         --station: 34px;
       }
+      /* The drawing and the title above, the wait and the buttons below. */
       & .line-card {
         grid-template-columns: 48px minmax(0, 1fr);
+        grid-template-rows: 68px 44px;
         column-gap: 8px;
-        height: 110px;
-        margin: 52px 4px 2px;
+        height: 112px;
+        margin: 52px 4px 0;
         padding: 0 4px 0 8px;
       }
+    }
+    .line-go {
+      width: 48px;
+      height: 48px;
+    }
+    .line-actions {
+      grid-area: 2 / 1 / auto / -1;
+      flex-direction: row;
+      justify-self: end;
+    }
+    /* The buttons take the place of the wait, and point as the queue runs. */
+    .line-row:has([data-moving]) .line-wait {
+      display: none;
+    }
+    .line-arrow {
+      rotate: -90deg;
+    }
+    .line-wait {
+      position: absolute;
+      bottom: 12px;
+      left: 8px;
     }
     .line-thumb {
       width: 48px;
@@ -1318,8 +1516,8 @@
       }
     }
     .line-row-title {
-      font-size: 17px;
-      line-height: 25px;
+      font-size: 16px;
+      line-height: 23px;
     }
     .line-run {
       top: var(--across);
@@ -1368,7 +1566,30 @@
     }
   }
 
+  /* Below 1200 px the modes are icons beside the queue's other controls. */
+  @media (min-width: 900px) and (max-width: 1199px) and (min-height: 560px) {
+    .line-mode > span {
+      display: none;
+    }
+    .line-modes {
+      gap: 4px;
+    }
+  }
+
   @media (min-width: 1200px) and (min-height: 560px) {
+    .line-tool .line-glyph {
+      display: block;
+    }
+    .line-mode {
+      flex-direction: row;
+      gap: 8px;
+      font-size: 14px;
+
+      & .line-glyph {
+        width: 20px;
+        height: 20px;
+      }
+    }
     .line-search-bar {
       width: 440px;
     }
@@ -1414,7 +1635,7 @@
 }
 @media (min-width: 900px) and (min-height: 560px) {
   .line-row[data-state] .line-row-title {
-    -webkit-line-clamp: 3;
+    -webkit-line-clamp: 2;
   }
 }
 

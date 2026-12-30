@@ -37,8 +37,11 @@ export function useWaits(queue: Entry[] | undefined): Map<number, string> {
     const tick = () => {
       setNow(performance.now());
     };
-    // At once too: `now` is from when the times were last known.
-    const first = window.setTimeout(tick);
+    // At once too, as of now: `now` is from when the times were last known.
+    const began = performance.now();
+    const first = window.setTimeout(() => {
+      setNow(began);
+    });
     const timer = window.setInterval(tick, TICK);
     return () => {
       window.clearTimeout(first);
