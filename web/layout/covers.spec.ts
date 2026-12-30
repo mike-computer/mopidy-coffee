@@ -296,7 +296,9 @@ for (const look of looks) {
     const last = page.locator('[data-tlid="1000"]');
     await last.scrollIntoViewIfNeeded();
     const picture = last.locator(".cover > :nth-child(2)").first();
-    await expect(picture).toBeAttached(LOADED);
+    // Not `expect`: each time it looks in vain, Playwright describes all 1,000
+    // rows for its report. That held the page up for seconds, on CI for 15.
+    await picture.waitFor({ state: "attached" });
   });
 
   test(`${look}: the drawing stays without a cover`, async ({ page }) => {

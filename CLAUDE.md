@@ -68,7 +68,7 @@ pnpm -C web e2e   # Playwright against that Mopidy
 | `web/src/shared/` | UI used by every template: dialogs, messages, player and queue controls, the search popup, dragging (`drag.ts`), the one key listener (`use-shortcuts.ts`), `CoverPicture` (a cover over its drawing), `MusicText` (the only way to show a title or name) |
 | `web/src/templates/<name>/` | One template: layout, colours, and one file per control place |
 | `web/src/test/` | Test setup, sample messages, a fake `EventSource`, and `findAxeViolations` for accessibility checks of rendered UI |
-| `scripts/` | Behind `make check`, `make lessons`, `make wheel` and the commit message hook |
+| `scripts/` | Behind `make check`, `make lessons`, `make wheel` and the commit message hook; `merge-pr.sh` merges only what CI has passed |
 | `dev/mopidy/` | Docker Compose dev Mopidy: YouTube, test tones in `file:///music` and in mopidy-local, no real audio output |
 | `.claude/settings.json`, `.claude/hooks/` | Format edited files, and gate finishing (see "Standards and lessons") |
 
@@ -167,7 +167,9 @@ The user fixes the features; the agent team decides technical and visual design.
 | `verifier` | nothing | Runs the OpenSpec verify checklist on the PR |
 | `scout` | nothing | Quick lookups |
 
-Pipeline per change: spec-writer, spec-reviewer (at most 2 rounds), lead approval, implementer, code-reviewer and verifier in parallel, fixes, archive, CI green, squash merge by the lead.
+Pipeline per change: spec-writer, spec-reviewer (at most 2 rounds), lead approval, implementer, code-reviewer and verifier in parallel, fixes, archive, CI green, squash merge by the lead with `scripts/merge-pr.sh`, retrospective.
+
+**Retrospective: shift left.** After every merge the lead asks of each finding of a reviewer, CI or the user, and of each long wait: what is the earliest step that could have caught or avoided it? Then the lead moves the check there, in this order of preference: a tool (lint rule, test, script), the spec, the definition of the agent in `.claude/agents/`, an entry in `lessons.md`. Change only what happened twice or cost a whole round, remove steps that no longer find anything, and tell the user in a line or two what changed. These changes go in a small PR of their own (`chore(process): ...`).
 
 - Each change lives on `change/<id>` in an isolated git worktree. Writers start from `origin/main` or `origin/change/<id>`, push, and finish with `git switch --detach` so the next agent can check the branch out. Read-only agents use `git switch --detach origin/change/<id>`.
 - Never push to `main`, and never force-push a branch someone else may hold.
