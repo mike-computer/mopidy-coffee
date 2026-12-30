@@ -11,6 +11,7 @@ import {
   NowIcon,
   OpenIcon,
   PlayNextIcon,
+  PlaylistIcon,
   SearchIcon,
 } from "./icons";
 import { lines } from "./schemes";
@@ -25,6 +26,7 @@ const look: Look = {
     back: BackIcon,
     open: OpenIcon,
     folder: FolderIcon,
+    playlist: PlaylistIcon,
     now: NowIcon,
     next: PlayNextIcon,
     end: EndIcon,

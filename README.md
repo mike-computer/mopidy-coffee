@@ -18,6 +18,9 @@ On every device that has the page open:
 - see the covers of songs, albums and artists where your sources have them; the others get a drawing
 - browse the folders of your sources, and add an album or a whole folder of songs
 - go from a song to its artists and its album, and back with the browser's back button
+- save the queue as a playlist, and open or add the playlists that your sources have
+
+Saved playlists are the files of Mopidy's own `m3u` extension, in its `playlists_dir` or, when that is not set, in the `m3u` folder of Mopidy's data folder: `~/.local/share/mopidy/m3u` for a user, `/var/lib/mopidy/m3u` for the system service. A playlist that exists is never overwritten.
 
 It has two looks, and each user picks one on their own device while everyone shares the same queue:
 
@@ -27,7 +30,7 @@ It has two looks, and each user picks one on their own device while everyone sha
 At a computer, the keyboard works too:
 
 - Space plays or pauses, Left and Right seek 5 seconds, `-` and `+` change the volume
-- `/` opens the search, Down and Up move through the results, Enter adds a song or opens an artist, album or folder, Shift+Enter plays next, Ctrl or Cmd+Enter plays now
+- `/` opens the search, Down and Up move through the results, Enter adds a song or opens an artist, album, folder or playlist, Shift+Enter plays next, Ctrl or Cmd+Enter plays now
 - in the queue, Down and Up move, Enter plays, Delete removes, and Alt or Option with Up and Down moves a song
 
 Press `?`, or choose "Keyboard shortcuts" under "Change look", for the whole list. The same sheet turns the signs and digits off on a device, for speech input or a screen reader.

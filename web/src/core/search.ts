@@ -27,6 +27,9 @@ export type Subject =
   /** The list of the sources that have folders. */
   | { kind: "browse" }
   | { kind: "folder"; source: string; uri: string; name: string }
+  /** The list of the stored playlists of all sources. */
+  | { kind: "playlists" }
+  | { kind: "playlist"; source: string; uri: string; name: string }
   | { kind: "artist"; source: string; uri: string | null; name: string }
   | {
       kind: "album";
@@ -60,6 +63,8 @@ export type Level = {
   arrived: string[];
   /** Lists shown whole, and unfolded rows. */
   unfolded: string[];
+  /** What it lists has changed since it was asked for. */
+  outdated: boolean;
 };
 
 type SearchState = {
@@ -193,6 +198,23 @@ export function retry(id: number): void {
   ask(id, level.subject.kind === "search" ? missing : []);
 }
 
+/** What a level lists has changed. It is asked again once it is shown. */
+export function outdate(id: number): void {
+  patch(id, () => ({ outdated: true }));
+}
+
+/**
+ * For the view that shows a level. Not sooner: the server takes a request for
+ * what is opened in place of the one before, so this would end that of a level
+ * above. The rows stay until the answer replaces them.
+ */
+export function refreshOutdated(id: number): void {
+  if (!find(id)?.outdated) return;
+  patch(id, () => ({ outdated: false }));
+  drop(id);
+  ask(id);
+}
+
 export function stopSearch(id: number): void {
   drop(id);
   patch(id, ({ sources }) => ({
@@ -300,7 +322,11 @@ export function noteOf({ status, sources, subject, link }: Level): Note {
   if (stopped) return note(`Stopped before ${stopped} answered.`, "retry");
 
   if (sources.some(({ more }) => more)) {
-    return note("Only the first 2000 entries are listed.");
+    return note(
+      subject.kind === "playlist"
+        ? "Only the first 500 songs are listed."
+        : "Only the first 2000 entries are listed.",
+    );
   }
 
   const tracks = sum(sources, (source) => source.tracks.length);
@@ -313,7 +339,10 @@ export function noteOf({ status, sources, subject, link }: Level): Note {
     const counted = (count: number, one: string, many = `${one}s`) =>
       note(`${String(count)} ${count === 1 ? one : many}`);
     if (subject.kind === "browse") return counted(others, "source");
-    const onlySongs = (subject.kind === "album" || link) && tracks > 0;
+    if (subject.kind === "playlists") return counted(others, "playlist");
+    const onlySongs =
+      (subject.kind === "album" || subject.kind === "playlist" || link) &&
+      tracks > 0;
     if (onlySongs || (subject.kind === "folder" && others === 0)) {
       return counted(tracks, "song");
     }
@@ -322,6 +351,7 @@ export function noteOf({ status, sources, subject, link }: Level): Note {
     }
     return counted(tracks + others, "result");
   }
+  if (subject.kind === "playlists") return note("There are no playlists yet.");
   if (subject.kind !== "search") return note("Nothing is listed here.");
   return note(link ? "Nothing was found at this link." : "Nothing was found.");
 }
@@ -345,6 +375,7 @@ function newLevel(subject: Subject): Level {
     sources: [],
     arrived: [],
     unfolded: [],
+    outdated: false,
   };
 }
 
@@ -402,6 +433,7 @@ function ask(id: number, sources: string[] = []): void {
 
 function openBody(subject: Exclude<Subject, { kind: "search" }>) {
   if (subject.kind === "browse") return { type: "sources" };
+  if (subject.kind === "playlists") return { type: "playlists" };
   const { source, uri, name } = subject;
   if (subject.kind !== "artist") return { source, type: subject.kind, uri };
   return { source, type: "artist", name, ...(uri !== null && { uri }) };

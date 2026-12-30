@@ -1816,7 +1816,7 @@
       border-radius: 8px;
       font-weight: 700;
     }
-    & .search-opened .search-add {
+    & :is(.search-opened, .search-save) .search-add {
       min-height: 46px;
       border: 2px solid var(--line-ink);
     }

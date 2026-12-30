@@ -15,6 +15,7 @@ Mistakes already made in this repo. Loaded in every session and by every subagen
 - **Unset `GIT_*` before running `git` in a temporary repository.** Git hooks set `GIT_DIR`, so tests started by `pre-push` committed to the real branch and set `core.bare` on the shared checkout. pytest is covered by `tests/conftest.py`; scripts are not.
 - **Give each headless browser its own `--user-data-dir` and debugging port.** Agents sharing a port captured each other's pages.
 - **Scroll with a finger by raw `Input.dispatchTouchEvent` events.** `Input.synthesizeScrollGesture` scrolled nothing in headless Chromium, so a slider seemed to swallow the scroll.
+- **Commit before breaking code on purpose, and restore it also on SIGTERM.** A round of such checks ran out of time and left a line deleted in the work tree.
 
 ## Repository
 
@@ -22,6 +23,7 @@ Mistakes already made in this repo. Loaded in every session and by every subagen
 
 ## Code
 
+- **An answer of a source is not yet knowledge.** A failed lookup of mopidy-youtube answers with an artist without a name, and `file` answers a missing file with its name; the first was remembered for good. Check with `results.says_more`.
 - **Remove the code a test is for once, and see the test fail.** A test that passes without it proves nothing: in the hub, pending first-client reads picked up the change under test. For browser tests, check that the build succeeded, or they run the old `static/`.
 - **Wait until a call's gate is reached before a test cancels or times it out.** A short timeout alone may drop the call before it is sent; use `limit_in_hand`. In the web, a playing song moves in a slow test: hold `playbackReceivedAt`, not the clock, which also paces what is sent.
 - **Add a test that fails without a check whenever a comment explains why it is needed.** Several such checks had none.

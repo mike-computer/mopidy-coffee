@@ -47,6 +47,24 @@ def in_event_loop[**P](test: Callable[P, Awaitable[None]]) -> Callable[P, None]:
     return run
 
 
+def parsed(uri: str, **fields: object) -> Track:
+    """A song as Mopidy parses it from JSON, with `__model__` in it and in its
+    artist and album: what core's saved queue and mopidy-youtube's cache give.
+    `Track.replace` fails for such a song.
+    """
+    return Track.model_validate(
+        {
+            "__model__": "Track",
+            "uri": uri,
+            "name": f"Title of {uri}",
+            "artists": [{"__model__": "Artist", "name": "Ann"}],
+            "album": {"__model__": "Album", "uri": "parsed:album", "name": "Blue"},
+            "length": 1000,
+            **fields,
+        }
+    )
+
+
 class Gate:
     """A door in an actor's way. While it is closed, the actor stands still."""
 

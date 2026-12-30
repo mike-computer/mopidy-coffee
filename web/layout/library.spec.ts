@@ -343,6 +343,7 @@ for (const look of looks) {
         await drawn(page);
         const browse = row(page, "Browse folders");
         await expect(browse).toHaveCount(0);
+        await expect(row(page, "Playlists")).toHaveCount(0);
         await expect(popup(page).locator(".search-waiting")).toBeAttached();
 
         if (way === "is stopped") {
@@ -364,7 +365,7 @@ for (const look of looks) {
         const last = await list(page).evaluate(
           (element) => element.lastElementChild!.textContent,
         );
-        expect(last).toBe("Browse folders");
+        expect(last).toBe("Browse foldersPlaylists");
         const place = await browse.boundingBox();
         // Long enough for anything that would still come.
         await page.waitForTimeout(300);

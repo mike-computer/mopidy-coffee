@@ -9,8 +9,9 @@ const TIMEOUT = 20_000;
  * - `failed`: the server refused it, or Mopidy did.
  * - `not-done`: Mopidy was busy and never got it.
  * - `uncertain`: it may have happened, or may still happen.
+ * - `taken`: something of that name exists, so nothing was changed.
  */
-type CommandResult = "done" | "failed" | "not-done" | "uncertain";
+type CommandResult = "done" | "failed" | "not-done" | "uncertain" | "taken";
 
 export type Answer = {
   result: CommandResult;
@@ -45,6 +46,7 @@ export async function postCommand(
       return { result: "done", undo: step };
     }
     if (response.ok) return ended("done");
+    if (response.status === 409) return ended("taken");
     if (response.status !== 504) return ended("failed");
     return ended(readTimeout(await response.text()));
   } catch {

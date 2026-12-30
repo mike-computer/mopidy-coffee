@@ -1,7 +1,12 @@
 import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { dismissCommand, runCommand, useCommand } from "./commands";
+import {
+  dismissCommand,
+  runCommand,
+  sendCommand,
+  useCommand,
+} from "./commands";
 import { store } from "./store";
 
 /** One request at a time, answered when the test decides. */
@@ -173,4 +178,13 @@ test("a command that waits for its turn is pending and not sent", async () => {
   turnCame();
   expect(await done).toBe(true);
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("A name that is taken is not a failed command", async () => {
+  answer(409, '{"code":"name_taken","message":"no"}');
+
+  const done = sendCommand("save", "playlists/save", { name: "Friday" });
+
+  expect((await done).result).toBe("taken");
+  expect(store.getState().commands).toEqual({});
 });

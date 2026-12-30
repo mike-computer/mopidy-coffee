@@ -3,7 +3,9 @@
 import asyncio
 import logging
 import unicodedata
+from collections import defaultdict
 from collections.abc import AsyncGenerator, Iterable
+from contextlib import suppress
 from functools import partial
 from itertools import batched
 
@@ -11,8 +13,10 @@ from mopidy.models import Album, Ref, SearchResult, Track
 from mopidy.types import DistinctField, Query, SearchField, Uri
 
 from .bridge import MopidyFuture, in_turn
+from .links import is_web_address
 from .results import (
     MAX_LISTED,
+    MAX_OPENED_TRACKS,
     Answer,
     Names,
     best_names,
@@ -24,9 +28,11 @@ from .results import (
     from_tracks,
     in_album_order,
     merge,
+    says_more,
     with_details,
 )
-from .sources import Source
+from .song_memory import SongMemory
+from .sources import Source, find_owner
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +50,7 @@ SEARCH_ONLY_ARTISTS = ("youtube:", "yt:")
 # How many of the songs that browsing an artist lists are looked up.
 BROWSED_TRACKS = 25
 FOLDER_SONGS = 100  # So many are looked up, and can be added at once.
+DETAILS_LIMIT = 5.0  # For the songs of a playlist; below the limit for adding it.
 
 
 def can_open_uri(source: Source, uri: str) -> bool:
@@ -121,6 +128,93 @@ class Question:
         if _kind(uri) == "album":
             answer = in_album_order(answer)
         self.found = merge(self.found, answer)
+
+    async def list_playlists(self) -> None:
+        """The stored playlists of the source, listed like albums."""
+        library = self._source.library
+        refs = await self._source.ask(
+            ("playlists",),
+            # Cut before the event loop sees it, like a folder.
+            lambda: library.playlists.as_list().map(
+                lambda refs: tuple(refs or ())[: MAX_LISTED + 1]
+            ),
+            fresh=True,
+        )
+        self.found = from_refs(refs)
+
+    async def open_playlist(
+        self, uri: str, sources: Iterable[Source], memory: SongMemory
+    ) -> None:
+        """The songs of a stored playlist, with what is known about them.
+
+        `sources` are the owners of the songs. The playlist gives only addresses
+        and titles; the rest comes from memory, else from the owners.
+        """
+        library = self._source.library
+        tracks = await self._source.ask(
+            ("playlist", uri),
+            lambda: library.playlists.lookup(Uri(uri)).map(
+                lambda playlist: (
+                    tuple(playlist.tracks[: MAX_OPENED_TRACKS + 1]) if playlist else ()
+                )
+            ),
+            fresh=True,
+        )
+        unique: dict[str, Track] = {}
+        for track in tracks[:MAX_OPENED_TRACKS]:
+            unique.setdefault(track.uri, track)
+        self.found = Answer(
+            tuple(unique.values()), more=len(tracks) > MAX_OPENED_TRACKS
+        )
+        remembered = await asyncio.to_thread(memory.recall, list(unique))
+        self.found = with_details(self.found, remembered)
+        await self._look_up_details(sources, memory)
+
+    async def _look_up_details(
+        self, sources: Iterable[Source], memory: SongMemory
+    ) -> None:
+        """Ask their owners about the songs of which only a title is known."""
+        sources = list(sources)
+        unknown: defaultdict[Source, list[str]] = defaultdict(list)
+        for track in self.found.tracks:
+            # A dead radio station takes 5 s, and has no length anyway.
+            if says_more(track) or is_web_address(track.uri):
+                continue
+            if owner := find_owner(sources, track.uri):
+                unknown[owner].append(track.uri)
+        found: list[Track] = []
+
+        async def ask(owner: Source, uris: list[str]) -> None:
+            # Only a source with a lookup of its own for many is quicker with them,
+            # and a running call cannot be stopped: so others get their turn.
+            size = BROWSED_TRACKS if owner.can("lookup_many") else 1
+            failed = False
+            for part in batched(uris, size, strict=False):
+                try:
+                    details = await Question(owner)._lookup(part)
+                    # Of a song that is gone, `file` still gives the file's
+                    # name and mopidy-youtube "Unknown": not better than the
+                    # listed title.
+                    details = tuple(filter(says_more, details))
+                    if len(part) == 1:
+                        # Some sources answer with another address than asked.
+                        address = {"uri": Uri(part[0])}
+                        details = tuple(d.model_copy(update=address) for d in details)
+                    found.extend(details)
+                    self.found = with_details(self.found, details)
+                except Exception as error:
+                    if not failed:  # A broken source fails for every song.
+                        logger.warning(
+                            "Mopidy Coffee: %s could not give details of songs: %r",
+                            owner.name,
+                            error,
+                        )
+                    failed = True
+
+        with suppress(TimeoutError):
+            async with asyncio.timeout(DETAILS_LIMIT):
+                await asyncio.gather(*(ask(*owned) for owned in unknown.items()))
+        await asyncio.to_thread(memory.remember, found)
 
     async def show_root(self) -> None:
         """The source itself, as a folder. Asks nobody."""

@@ -5,6 +5,7 @@ happens in worker threads and never on the web server's event loop.
 """
 
 import asyncio
+import logging
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -18,10 +19,14 @@ from mopidy.backend import (
     BackendProxy,
     LibraryProvider,
     LibraryProviderProxy,
+    PlaylistsProvider,
+    PlaylistsProviderProxy,
 )
 from mopidy.core import CoreProxy
 from mopidy.types import TracklistId
 from pykka.messages import ProxyGetAttr
+
+logger = logging.getLogger(__name__)
 
 type MopidyFuture[T] = pykka.Future[T]
 
@@ -34,6 +39,8 @@ METHODS = (
     "lookup_many",
     "search",
 )
+# Those of a playlists provider without which its playlists cannot be shown.
+PLAYLIST_METHODS = ("as_list", "lookup")
 
 # An answer that takes longer means that somebody else was using the backend.
 QUIET = 0.01
@@ -103,17 +110,23 @@ def find_audio() -> AudioProxy | None:
 
 @dataclass(frozen=True)
 class Library:
-    """A backend's library. Calls to `calls` must go through its own lane."""
+    """A backend's library and playlists. Calls to them must go through its lane."""
 
     schemes: tuple[str, ...]
     name: str  # Of the root directory, else the first scheme.
     methods: frozenset[str]  # Those that the backend overrides.
     backend: BackendProxy
     root: str | None = None  # The URI of its root directory.
+    playlist_methods: frozenset[str] = frozenset()  # Those that it overrides.
+    has_songs: bool = True  # Whether there is a library at all.
 
     @property
     def calls(self) -> LibraryProviderProxy:
         return self.backend.library
+
+    @property
+    def playlists(self) -> PlaylistsProviderProxy:
+        return self.backend.playlists
 
 
 def find_backends() -> list[BackendProxy]:
@@ -122,26 +135,40 @@ def find_backends() -> list[BackendProxy]:
     return [cast(BackendProxy, ref.proxy()) for ref in refs]
 
 
+def overridden(provider: object, base: type, names: tuple[str, ...]) -> frozenset[str]:
+    """Those of the methods that the provider has of its own."""
+    return frozenset(
+        name
+        for name in names
+        if provider is not None
+        and getattr(type(provider), name) is not getattr(base, name)
+    )
+
+
 def describe_library(backend: BackendProxy) -> MopidyFuture[Library | None]:
-    """What the backend's library can do, or None if it has none."""
-    # The proxy cannot return the provider itself, only call into it.
-    provider = backend.actor_ref.ask(ProxyGetAttr(attr_path=("library",)), block=False)
+    """What the backend's library and playlists can do, or None if it has neither."""
+    # The proxy cannot return a provider itself, only call into it.
+    library, playlists = (
+        backend.actor_ref.ask(ProxyGetAttr(attr_path=(name,)), block=False)
+        for name in ("library", "playlists")
+    )
 
     def describe(answers: Any) -> Library | None:
-        schemes, library = answers
-        if library is None or not schemes:
+        schemes, library, playlists = answers
+        if (library is None and playlists is None) or not schemes:
             return None
-        root = library.root_directory
-        methods = frozenset(
-            name
-            for name in METHODS
-            if getattr(type(library), name) is not getattr(LibraryProvider, name)
+        root = None if library is None else library.root_directory
+        return Library(
+            schemes=tuple(schemes),
+            name=(root and root.name) or schemes[0],
+            methods=overridden(library, LibraryProvider, METHODS),
+            backend=backend,
+            root=root.uri if root else None,
+            playlist_methods=overridden(playlists, PlaylistsProvider, PLAYLIST_METHODS),
+            has_songs=library is not None,
         )
-        name = (root and root.name) or schemes[0]
-        root_uri = root.uri if root else None
-        return Library(tuple(schemes), name, methods, backend, root_uri)
 
-    return backend.uri_schemes.join(provider).map(describe)
+    return backend.uri_schemes.join(library, playlists).map(describe)
 
 
 def let_others_finish(backend: BackendProxy) -> MopidyFuture[bool]:
@@ -189,6 +216,23 @@ def then[T, U](
         return result.get() if isinstance(result, pykka.Future) else result
 
     return first.map(run)
+
+
+def or_undo[T, U](
+    call: Callable[[], MopidyFuture[T]], undo: Callable[[], MopidyFuture[U]]
+) -> T:
+    """For a `follow` of `then`: the answer of `call`.
+
+    If `call` raises, `undo` is called and waited for before the error goes on.
+    """
+    try:
+        return call().get()
+    except Exception:
+        try:
+            undo().get()
+        except Exception as error:
+            logger.warning("Mopidy Coffee: could not undo a failed change: %r", error)
+        raise
 
 
 def in_turn[T](

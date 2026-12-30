@@ -3,7 +3,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from http import HTTPStatus
 from typing import Any
 from urllib.parse import urlsplit
@@ -150,8 +150,14 @@ class CommandHandler(ApiHandler):
         self, send: Callable[[CoreProxy], MopidyFuture[T]], max_wait: float = 15
     ) -> T:
         """Let core do something, also when the client leaves meanwhile."""
+        return await self.carry_out(
+            self._core_lane.call(lambda: send(self._core), max_wait)
+        )
+
+    async def carry_out[T](self, call: Awaitable[T]) -> T:
+        """The answer of a call to Mopidy, or the error of a command."""
         try:
-            return await self._core_lane.call(lambda: send(self._core), max_wait)
+            return await call
         except MopidyTimeout as timeout:
             raise ApiError(
                 HTTPStatus.GATEWAY_TIMEOUT,

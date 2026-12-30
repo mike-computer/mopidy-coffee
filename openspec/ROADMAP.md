@@ -86,7 +86,7 @@ These pages use one shared layout that takes each template's colours and type.
 | Change | Scope | Status |
 | --- | --- | --- |
 | `add-library-pages` | Artist and album pages; add a whole album to the queue; browse each source's folders | merged |
-| `add-playlists` | View stored playlists, add one to the queue, save the queue as a playlist | impl |
+| `add-playlists` | View stored playlists, add one to the queue, save the queue as a playlist | merged |
 
 ## Wave 4: release 0.1.0
 
@@ -129,6 +129,9 @@ Rare cases left out on purpose. They end in the generic message or in Mopidy's o
 - Folders: opening the popup again at the folder where one was; jumping to a letter in a long one; artists and lengths in folders with more than 100 songs; entries beyond the first 2,000; adding a folder with everything below it, or all songs of an artist.
 - Folders: a reload deep in folders shows the start page, and each step then needs its own Back; one that is open for more than 5 minutes is read again when it is added; "My Youtube artists" of a channel with very many playlists may need "Try again".
 - Song details: if the queue row that opened them is removed while its album is open, closing leaves the focus on the page body.
+- Playlists: songs beyond the first 500; a filter or natural order for hundreds of them; deleting, renaming or changing one; saving when `m3u` is disabled; entries that are albums or folders; names with control characters.
+- Playlists: on a disk that ignores case, an existing `Friday.M3U8` is not listed and could be replaced; another program that creates the same name in the same milliseconds; an empty playlist that stays after the disk was full; a save that runs out of time while the queue is read says "It may still happen".
+- Playlists: a damaged `songs.db` is not repaired; a song whose tags changed keeps the remembered ones.
 
 ## Not planned
 

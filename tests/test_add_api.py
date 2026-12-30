@@ -9,15 +9,25 @@ from unittest import mock
 
 import pytest
 from mopidy import backend
-from mopidy.models import Ref, SearchResult, Track
+from mopidy.models import Artist, Ref, SearchResult, Track
 from mopidy.types import DurationMs, Uri
 
-from mopidy_coffee import add_api
+from mopidy_coffee import add_api, search
 from mopidy_coffee.hub import StateHub
 
 from .fakes import LIMIT, FakeMopidy, Gate, limit_in_hand, running_mopidy
 from .mopidy_http import Response, Server, running_server
 from .test_browse_api import Shelf, folder, open_folder, shelf
+from .test_playlist_api import (
+    Extra,
+    open_playlist,
+    playlist,
+    stored,
+    tape,
+    tapes,
+    write_m3u,
+)
+from .test_playlist_api import serving as playlists_served
 
 ADD = "/api/queue/add"
 VIDEO = "dQw4w9WgXcQ"
@@ -661,3 +671,167 @@ def test_only_true_makes_it_a_folder(shopping: tuple[FakeMopidy, Server, Any]) -
 
     assert response.status == 204, response.body
     assert queued(mopidy) == ["fake:9"]
+
+
+# A stored playlist can be added.
+
+
+def add_playlist(
+    server: Server, uri: str = "m3u:Mix.m3u8", at: str = "end"
+) -> Response:
+    return server.post(ADD, {"uri": uri, "at": at, "playlist": True})
+
+
+def recording(uri: str, name: str) -> Track:
+    artists = frozenset([Artist(name="Ann")])
+    return Track(uri=Uri(uri), name=name, artists=artists, length=DurationMs(1000))
+
+
+def in_queue(mopidy: FakeMopidy) -> list[tuple[str, str | None, list[str], int | None]]:
+    tracks = mopidy.core.tracklist.get_tracks().get(timeout=LIMIT)
+    return [
+        (
+            str(track.uri),
+            track.name,
+            [artist.name or "" for artist in track.artists],
+            track.length,
+        )
+        for track in tracks
+    ]
+
+
+@pytest.mark.parametrize("place", ["end", "next", "now"])
+def test_a_stored_playlist_is_added_in_its_own_order(
+    tmp_path: Path, place: str
+) -> None:
+    write_m3u(
+        tmp_path,
+        "Mix",
+        ("Listed B", "fake:b"),
+        ("Listed A", "other:a"),
+        ("Again", "fake:b"),
+        ("Twin", "fake:twin"),
+        ("Twin", "other:twin"),
+    )
+    songs = [
+        ("fake:b", "B", ["Ann"], 1000),
+        ("other:a", "A", ["Ann"], 1000),
+        # Two songs with the same title, artist and length.
+        ("fake:twin", "Twin", ["Ann"], 1000),
+        ("other:twin", "Twin", ["Ann"], 1000),
+    ]
+    with playlists_served(tmp_path) as (mopidy, server):
+        for uri, name, _, _ in songs:
+            mopidy.controls.tracks[uri] = recording(uri, name)
+        play_two(mopidy)
+
+        response = add_playlist(server, at=place)
+
+        assert response.status == 204, response.body
+        uris = [song[0] for song in songs]
+        if place == "end":
+            assert queued(mopidy) == ["fake:1", "fake:2", *uris]
+            assert in_queue(mopidy)[2:] == songs
+        else:
+            assert queued(mopidy) == ["fake:1", *uris, "fake:2"]
+            assert in_queue(mopidy)[1:5] == songs
+        assert playing(mopidy)[1] == ("fake:b" if place == "now" else "fake:1")
+
+
+def test_only_the_first_500_songs_of_a_playlist_are_added(tmp_path: Path) -> None:
+    write_m3u(tmp_path, "Mix", *((str(n), f"nobody:{n}") for n in range(1000)))
+    with playlists_served(tmp_path) as (mopidy, server):
+        response = add_playlist(server)
+
+        assert response.status == 204, response.body
+        assert queued(mopidy) == [f"nobody:{n}" for n in range(500)]
+
+
+def test_the_songs_of_a_playlist_are_waited_for_less_than_adding_may_take() -> None:
+    # Or a stuck source would end the adding before it gives up on the details.
+    assert search.DETAILS_LIMIT < add_api.LOOKUP_LIMIT
+
+
+def test_a_playlist_is_added_although_a_source_is_stuck(tmp_path: Path) -> None:
+    write_m3u(tmp_path, "Known", ("A", "shelf:1"))
+    write_m3u(tmp_path, "Mix", ("Slow", "tape:song:1"), ("A", "shelf:1"))
+    library = tape()
+    with tapes(tmp_path, tape=library, shelf=shelf()) as (mopidy, server):
+        # So that the other song is there however slow the machine is.
+        open_playlist(server, "m3u:Known.m3u8")
+        library.gate.close()
+        with (
+            limit_in_hand(search, "DETAILS_LIMIT") as run_out,
+            ThreadPoolExecutor(1) as person,
+        ):
+            adding = person.submit(add_playlist, server)
+            library.gate.wait_until_reached()
+
+            assert server.post("/api/mixer/volume", {"volume": 20}).status == 204
+            assert not adding.done()
+            run_out()
+            response = adding.result(timeout=LIMIT)
+
+        assert response.status == 204, response.body
+        assert in_queue(mopidy) == [
+            ("tape:song:1", "Slow", [], None),
+            ("shelf:1", "Title of shelf:1", ["Ann"], 1000),
+        ]
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "m3u:Empty.m3u8",
+        "m3u:Gone.m3u8",
+        "shelf:album:1",  # Its source has no playlists.
+        "nobody:1",
+    ],
+)
+def test_a_playlist_that_is_gone_is_not_found(tmp_path: Path, uri: str) -> None:
+    write_m3u(tmp_path, "Empty")
+    with playlists_served(tmp_path, libraries={"shelf": shelf()}) as (mopidy, server):
+        mopidy.add("fake:1")
+
+        error_of(add_playlist(server, uri), 404, "not_found")
+
+        assert queued(mopidy) == ["fake:1"]
+
+
+@pytest.mark.parametrize("flag", ["true", 1, None])
+def test_only_true_names_a_stored_playlist(tmp_path: Path, flag: object) -> None:
+    write_m3u(tmp_path, "Mix", ("A", "fake:1"))
+    with playlists_served(tmp_path) as (mopidy, server):
+        body = {"uri": "m3u:Mix.m3u8", "at": "end", "playlist": flag}
+
+        error_of(server.post(ADD, body), 404, "not_found")
+
+        assert queued(mopidy) == []
+
+
+@pytest.mark.parametrize(
+    ("status", "code"), [(502, "mopidy_error"), (504, "mopidy_timeout")]
+)
+def test_a_playlist_that_cannot_be_read_adds_nothing(
+    tmp_path: Path, status: int, code: str
+) -> None:
+    source = Extra(stored(playlist("tube:1", "One", Track(uri=Uri("fake:1")))))
+    limit = 1.0 if status == 504 else add_api.LOOKUP_LIMIT
+    with (
+        mock.patch.object(add_api, "LOOKUP_LIMIT", limit),
+        playlists_served(tmp_path, sources={"tube": source}) as (mopidy, server),
+    ):
+        if status == 502:
+            source.playlists.broken = True
+        else:
+            source.playlists.gate.close()
+
+        with ThreadPoolExecutor(1) as person:
+            adding = person.submit(add_playlist, server, "tube:1")
+            source.playlists.gate.wait_until_reached()
+
+            body = error_of(adding.result(timeout=LIMIT), status, code)
+
+        assert queued(mopidy) == []
+    if status == 504:
+        assert body["sent"] is False

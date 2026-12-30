@@ -6,7 +6,8 @@ it never waits for a lookup.
 
 import asyncio
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
+from functools import partial
 from http import HTTPStatus
 from typing import Any, Literal
 
@@ -20,6 +21,7 @@ from .links import to_uri
 from .results import Answer, make_folder_rows, make_rows
 from .search import FOLDER_SONGS, Question, can_open_uri
 from .search_api import read_text
+from .song_memory import SongMemory
 from .sources import Source, Sources, find_owner
 
 logger = logging.getLogger(__name__)
@@ -57,18 +59,31 @@ def add(
     return then(tracklist.index().join(core.playback.get_current_tlid()), insert)
 
 
-async def find_tracks(source: Source, uri: str, *, folder: bool) -> Sequence[Track]:
-    """The songs to add. With `folder`, `uri` names a folder, not something to open."""
-    if not folder:
-        known = source.find_track(uri)
-        if known:
-            return [known]
-    if not (source.can("browse") if folder else can_open_uri(source, uri)):
-        return []
+async def find_tracks(
+    source: Source,
+    uri: str,
+    *,
+    folder: bool,
+    playlist: Callable[[Question, str], Awaitable[None]] | None = None,
+) -> Sequence[Track]:
+    """The songs to add.
+
+    With `folder`, `uri` names a folder, and with `playlist`, which opens it, a
+    stored playlist; else a song or something to open.
+    """
+    opening = playlist
+    if opening is None:
+        if not folder:
+            known = source.find_track(uri)
+            if known:
+                return [known]
+        if not (source.can("browse") if folder else can_open_uri(source, uri)):
+            return []
+        opening = Question.open_folder if folder else Question.open_uri
     question = Question(source)
     try:
         async with asyncio.timeout(LOOKUP_LIMIT) as limit:
-            await (question.open_folder if folder else question.open_uri)(uri)
+            await opening(question, uri)
     except Exception as error:
         if limit.expired():
             raise ApiError(
@@ -81,6 +96,9 @@ async def find_tracks(source: Source, uri: str, *, folder: bool) -> Sequence[Tra
             "Mopidy Coffee: %s could not look up a song: %r", source.name, error
         )
         raise not_done() from error
+    if playlist:
+        # One for each address, as the opened playlist lists them.
+        return question.found.tracks
     tracks = await asyncio.to_thread(listed_tracks, question.found, folder=folder)
     if folder and len(tracks) > FOLDER_SONGS:
         raise invalid(f"A folder with more than {FOLDER_SONGS} songs is not added.")
@@ -95,9 +113,11 @@ def listed_tracks(found: Answer, *, folder: bool) -> list[Track]:
 
 
 class AddHandler(CommandHandler):
-    def initialize(self, *, sources: Sources, hub: StateHub, **options: Any) -> None:  # ty: ignore[incompatible-method-override]
+    def initialize(  # ty: ignore[incompatible-method-override]
+        self, *, sources: Sources, hub: StateHub, memory: SongMemory, **options: Any
+    ) -> None:
         super().initialize(**options)
-        self._sources, self._hub = sources, hub
+        self._sources, self._hub, self._memory = sources, hub, memory
 
     async def post(self) -> None:
         loop = asyncio.get_running_loop()
@@ -111,8 +131,19 @@ class AddHandler(CommandHandler):
         uri = to_uri(text)
         uri = text if uri is None else uri
         folder = body.get("folder") is True
-        source = find_owner(await self._sources.ready(), uri)
-        tracks = await find_tracks(source, uri, folder=folder) if source else []
+        owners = songs = await self._sources.ready()
+        playlist = None
+        if body.get("playlist") is True:
+            owners = await self._sources.with_playlists()
+            playlist = partial(
+                Question.open_playlist, sources=songs, memory=self._memory
+            )
+        source = find_owner(owners, uri)
+        tracks = (
+            await find_tracks(source, uri, folder=folder, playlist=playlist)
+            if source
+            else []
+        )
         if not tracks:
             raise ApiError(HTTPStatus.NOT_FOUND, "not_found", "There is no such song.")
         ending = self._hub.is_ending()

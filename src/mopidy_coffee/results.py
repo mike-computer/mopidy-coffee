@@ -29,7 +29,7 @@ class Answer:
     albums: tuple[Album, ...] = ()
     # Only of a folder, which is neither cached nor merged as an `Answer`.
     folders: tuple[Ref, ...] = ()
-    more: bool = False  # The folder has more entries than are listed.
+    more: bool = False  # The folder or playlist has more entries than are listed.
 
     def __len__(self) -> int:  # All items, so that an empty answer is falsy.
         return len(self.tracks) + len(self.artists) + len(self.albums)
@@ -79,9 +79,19 @@ def from_refs(refs: tuple[Ref, ...]) -> Answer:
 
 
 def with_details(found: Answer, known: Iterable[Track]) -> Answer:
+    """The songs as they are known better, by their addresses.
+
+    A title that was listed stays if the better knowledge has none.
+    """
     details = {track.uri: track for track in known}
-    tracks = tuple(details.get(track.uri, track) for track in found.tracks)
-    return replace(found, tracks=tracks)
+
+    def better(track: Track) -> Track:
+        detail = details.get(track.uri)
+        if detail is None:
+            return track
+        return detail.model_copy(update={"name": detail.name or track.name})
+
+    return replace(found, tracks=tuple(better(track) for track in found.tracks))
 
 
 def from_names(names: Iterable[str] | None) -> Names:
@@ -119,7 +129,7 @@ def by_artist(answer: Answer, name: str, uri: str | None) -> Answer:
 
     tracks = tuple(track for track in answer.tracks if is_theirs(track.artists))
     of_tracks = [
-        track.album.replace(artists=track.album.artists or track.artists)
+        track.album.model_copy(update={"artists": track.album.artists or track.artists})
         for track in tracks
         if track.album
     ]
@@ -146,6 +156,15 @@ def in_album_order(answer: Answer) -> Answer:
         ),
     )
     return Answer(tuple(tracks), answer.artists, answer.albums)
+
+
+def says_more(track: Track) -> bool:
+    """Whether more than a title is known: a named artist, or a length.
+
+    A source that failed may still answer, with an artist without a name and a
+    length of 0.
+    """
+    return bool(track.length) or any(artist.name for artist in track.artists)
 
 
 def fold(text: str) -> str:
@@ -225,6 +244,16 @@ def make_folder_rows(found: Answer) -> Json:
     }
 
 
+def make_playlist_rows(found: Answer) -> Json:
+    """The songs of a stored playlist: a row for each, also for equal recordings."""
+    return {
+        "tracks": [make_track_row(track) for track in found.tracks],
+        "artists": [],
+        "albums": [],
+        "more": found.more,
+    }
+
+
 def _by_name(artists: Iterable[Artist]) -> list[Artist]:
     """A model holds them in a set, whose order changes from run to run."""
     return sorted(artists, key=lambda artist: (artist.name or "", artist.uri or ""))
@@ -245,7 +274,7 @@ def _derive_albums(tracks: Iterable[Track], query: str) -> Iterator[Album]:
         artists = album.artists or track.artists
         context = [fold(name) for name in names_of(artists)]
         if rank(query, fold(album.name), context) < 4:
-            yield album.replace(artists=artists)
+            yield album.model_copy(update={"artists": artists})
 
 
 def _track_rows(tracks: Iterable[Track], *, alike: bool = False) -> list[Json]:

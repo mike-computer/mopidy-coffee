@@ -18,6 +18,7 @@ from cachetools import TTLCache
 from mopidy.models import Ref, Track
 
 from .bridge import (
+    PLAYLIST_METHODS,
     ActorLane,
     Library,
     MopidyFuture,
@@ -55,14 +56,18 @@ def weigh(answer: Sized) -> int:
 
 
 class _Call:
-    def __init__(self, send: Callable[[], MopidyFuture[Any]]) -> None:
+    def __init__(self, send: Callable[[], MopidyFuture[Any]], *, keep: bool) -> None:
         self.send = send
+        self.keep = keep  # Whether the answer may be cached.
         self.answer: asyncio.Future[Any] = asyncio.Future()
         self.callers = 0
 
 
 class Source:
-    """A backend's library. Every call to it must go through `ask`."""
+    """A backend's library and playlists.
+
+    Every read of them must go through `ask`, every change through `command`.
+    """
 
     def __init__(self, library: Library, lane: ActorLane, cache: Cache) -> None:
         self.library = library
@@ -99,6 +104,7 @@ class Source:
         send: Callable[[], MopidyFuture[T]],
         *,
         background: bool = False,
+        fresh: bool = False,
     ) -> T:
         """The cached answer, or that of one call that all who ask share.
 
@@ -106,8 +112,10 @@ class Source:
         Waits without a limit, so the caller needs one of its own.
         A `background` call is sent only when no other waits, and its answer is
         not cached: it would push out search results. Such calls are not limited.
+        A `fresh` answer is neither taken from the cache nor kept there, for what
+        others may change at any time.
         """
-        cached: Any = self._cache.get((self.id, key))
+        cached: Any = None if fresh else self._cache.get((self.id, key))
         if cached is not None:
             return cached
         queue = self._background if background else self._waiting
@@ -115,7 +123,7 @@ class Source:
         if call is None:
             if not background and len(self._waiting) >= MAX_WAITING:
                 raise SourceOverloaded(self.name)
-            call = self._calls[key] = queue[key] = _Call(send)
+            call = self._calls[key] = queue[key] = _Call(send, keep=not fresh)
             if self._worker is None:
                 self._worker = asyncio.create_task(self._work())
         call.callers += 1
@@ -126,6 +134,16 @@ class Source:
             # By identity: the key may already belong to a newer call.
             if not call.callers and queue.get(key) is call:
                 del self._calls[key], queue[key]
+
+    async def command[T](
+        self, send: Callable[[], MopidyFuture[T]], max_wait: float
+    ) -> T:
+        """Let the backend change something.
+
+        Never shared and never in the queue of reads: it takes the next turn in
+        the lane. Raises MopidyTimeout like `ActorLane.call`.
+        """
+        return await self._lane.call(send, max_wait)
 
     async def _work(self) -> None:
         try:
@@ -150,7 +168,7 @@ class Source:
             call.answer.exception()  # Perhaps nobody waits for it any more.
         else:
             call.answer.set_result(answer)
-            if keep and answer:
+            if keep and call.keep and answer:
                 with suppress(ValueError):  # Larger than the whole cache.
                     self._cache[self.id, key] = answer
         finally:
@@ -191,7 +209,22 @@ class Sources:
             self._found.append(Source(library, lane, self._cache))
 
     async def ready(self) -> list[Source]:
-        """The sources, sorted by ID. Soon after the start some may be missing."""
+        """The sources with songs, sorted by ID.
+
+        Soon after the start some may be missing.
+        """
+        return [source for source in await self._all() if source.library.has_songs]
+
+    async def with_playlists(self) -> list[Source]:
+        """The sources whose playlists can be listed and read."""
+        wanted = set(PLAYLIST_METHODS)
+        return [
+            source
+            for source in await self._all()
+            if source.library.playlist_methods >= wanted
+        ]
+
+    async def _all(self) -> list[Source]:
         if self._describing:
             left = self._deadline - asyncio.get_running_loop().time()
             await asyncio.wait(self._describing, timeout=max(left, 0))

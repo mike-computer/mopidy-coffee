@@ -35,6 +35,7 @@ from .player_api import (
     go_back,
     go_next,
 )
+from .playlist_api import SaveHandler
 from .queue_api import (
     ClearHandler,
     History,
@@ -46,6 +47,7 @@ from .queue_api import (
     UndoHandler,
 )
 from .search_api import OpenHandler, SearchHandler
+from .song_memory import SongMemory
 from .sources import Sources
 
 # Built from web/ by `make build-web`; gitignored, but shipped in the wheel.
@@ -118,6 +120,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     sources = Sources()
     io_loop.add_callback(sources.start)
     checks = {"allowed_origins": frozenset(config["http"]["allowed_origins"])}
+    memory = SongMemory(config)
     template = config["coffee"]["template"]
     page = {"index": STATIC_DIR / "index.html", "template": template}
     search = {"sources": sources, "requests": defaultdict(set), **checks}
@@ -154,7 +157,11 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
             SearchHandler,
             search,
         ),
-        (absolute_rule(base + r"/api/open"), OpenHandler, search),
+        (
+            absolute_rule(base + r"/api/open"),
+            OpenHandler,
+            {"memory": memory, **search},
+        ),
         (absolute_rule(base + r"/api/covers"), CoversHandler, covers),
         (
             absolute_rule(base + r"/api/cover/([0-9a-f]{32})"),
@@ -164,7 +171,12 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
         (
             absolute_rule(base + r"/api/queue/add"),
             AddHandler,
-            {"sources": sources, "hub": hub, **commands},
+            {"sources": sources, "hub": hub, "memory": memory, **commands},
+        ),
+        (
+            absolute_rule(base + r"/api/playlists/save"),
+            SaveHandler,
+            {"sources": sources, "memory": memory, **commands},
         ),
         (absolute_rule(player + "play"), PlayHandler, commands),
         (absolute_rule(player + "pause"), PauseHandler, commands),

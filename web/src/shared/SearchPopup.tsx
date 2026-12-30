@@ -6,12 +6,22 @@ import {
   type ComponentType,
   type CSSProperties,
   type RefObject,
+  useEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { flushSync } from "react-dom";
 
-import { type Place, queuedUris, useAdd, useAddedText } from "../core/add";
+import {
+  type ListKind,
+  type Place,
+  queuedUris,
+  useAdd,
+  useAddedText,
+} from "../core/add";
+import { useCommand } from "../core/commands";
+import { SAVE, saveQueue } from "../core/playlists";
 import {
   type AlbumRow,
   type ArtistRow,
@@ -23,6 +33,8 @@ import {
   type Level,
   levelAt,
   noteOf,
+  outdate,
+  refreshOutdated,
   retry,
   setDraft,
   setKind,
@@ -54,7 +66,15 @@ export type Look = {
   /** The look's class, under which it styles the popup. */
   className: string;
   icons: Record<
-    "search" | "clear" | "close" | "back" | "open" | "folder" | Place | "done",
+    | "search"
+    | "clear"
+    | "close"
+    | "back"
+    | "open"
+    | "folder"
+    | "playlist"
+    | Place
+    | "done",
     ComponentType
   >;
   Cover: ComponentType<{
@@ -108,6 +128,9 @@ function Popup({ look, depth }: { look: Look; depth: number }) {
         {level ? (
           <>
             <Opened look={look} level={level} />
+            {level.subject.kind === "playlists" && (
+              <SaveQueue level={level} list={list} />
+            )}
             <Results look={look} level={level} queued={queued} />
           </>
         ) : (
@@ -365,12 +388,16 @@ function Opened({ look, level }: { look: Look; level: Level }) {
         <look.icons.back />
         Back
       </button>
-      {subject.kind === "browse" ? (
+      {subject.kind === "browse" || subject.kind === "playlists" ? (
         <h2 className="search-name">
-          <MusicText text="Folders" />
+          <MusicText
+            text={subject.kind === "browse" ? "Folders" : "Playlists"}
+          />
         </h2>
       ) : subject.kind === "folder" ? (
         <FolderHead look={look} level={level} folder={subject} />
+      ) : subject.kind === "playlist" ? (
+        <PlaylistHead look={look} level={level} playlist={subject} />
       ) : (
         <ItemHead look={look} item={subject} />
       )}
@@ -413,6 +440,65 @@ function ItemHead({
       </div>
       {item.kind === "album" && (
         <AddAll look={look} uri={item.uri} title={item.name} />
+      )}
+    </>
+  );
+}
+
+/** As many as the server lists and adds of a playlist. */
+const PLAYLIST_SONGS = 500;
+
+/** What the line of a playlist says, and what its buttons take, if anything. */
+function playlistFacts({ sources }: Level): {
+  line: string;
+  adds: string | null;
+} {
+  const songs = sources.reduce(
+    (total, source) => total + source.tracks.length,
+    0,
+  );
+  // A single song has buttons of its own.
+  if (songs === 0) return { line: "Playlist", adds: null };
+  if (songs === 1) return { line: "Playlist · 1 song", adds: null };
+  if (sources.some(({ more }) => more)) {
+    const first = `first ${String(PLAYLIST_SONGS)} songs`;
+    return { line: `Playlist · adds its ${first}`, adds: `its ${first}` };
+  }
+  const all = `${String(songs)} songs`;
+  return { line: `Playlist · ${all}`, adds: all };
+}
+
+function PlaylistHead({
+  look,
+  level,
+  playlist,
+}: {
+  look: Look;
+  level: Level;
+  playlist: Extract<Level["subject"], { kind: "playlist" }>;
+}) {
+  const { line, adds } = playlistFacts(level);
+  return (
+    <>
+      <div className="search-subject">
+        <look.Cover
+          entry={{ album: playlist.name, uri: playlist.uri }}
+          size="row"
+        />
+        <div>
+          <h2 className="search-name">
+            <MusicText text={playlist.name} />
+          </h2>
+          <p className="search-kind">{line}</p>
+        </div>
+      </div>
+      {adds && (
+        <AddAll
+          look={look}
+          uri={playlist.uri}
+          title={`${playlist.name}, ${adds}`}
+          list="playlist"
+        />
       )}
     </>
   );
@@ -465,7 +551,7 @@ function FolderHead({
           look={look}
           uri={folder.uri}
           title={`${folder.name}, ${adds}`}
-          folder
+          list="folder"
         />
       )}
     </>
@@ -489,7 +575,7 @@ function AddAll(props: {
   look: Look;
   uri: string;
   title: string;
-  folder?: boolean;
+  list?: ListKind;
 }) {
   return (
     <div className="search-acts">
@@ -506,7 +592,7 @@ function AddButton({
   uri,
   title,
   word,
-  folder,
+  list,
   keyed = false,
 }: {
   look: Look;
@@ -514,16 +600,11 @@ function AddButton({
   uri: string;
   title: string;
   word: string;
-  folder?: boolean | undefined;
+  list?: ListKind | undefined;
   /** A button of a result, which a shortcut stands for. */
   keyed?: boolean;
 }) {
-  const { pending, added, disabled, onPress } = useAdd(
-    uri,
-    title,
-    place,
-    folder,
-  );
+  const { pending, added, disabled, onPress } = useAdd(uri, title, place, list);
   const tooltip = useTooltip();
   const Icon = added ? icons.done : icons[place];
   return (
@@ -569,6 +650,98 @@ function NoteLine({
         </button>
       )}
     </div>
+  );
+}
+
+/** The form that keeps the queue as a playlist, above the list of them. */
+function SaveQueue({
+  level,
+  list,
+}: {
+  level: Level;
+  list: RefObject<HTMLDivElement | null>;
+}) {
+  const [name, setName] = useState("");
+  const [taken, setTaken] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const empty = useAppState(({ player }) => !player?.queue.length);
+  const pending = useCommand(SAVE)?.status === "pending";
+  // Also of a save that was answered while something else was shown.
+  useEffect(() => {
+    refreshOutdated(level.id);
+  }, [level.id, level.outdated]);
+
+  const save = async () => {
+    if (empty || pending) return;
+    if (!name.trim()) {
+      field.current?.focus();
+      return;
+    }
+    const result = await saveQueue(name);
+    // Not if the user has gone on meanwhile.
+    const here = form.current?.contains(document.activeElement);
+    if (result === "taken") {
+      setTaken(true); // Until the next letter.
+      if (here) {
+        field.current?.focus();
+        field.current?.select();
+      }
+      return;
+    }
+    if (result === "done") {
+      setName("");
+      outdate(level.id);
+    }
+    // A phone's keyboard would cover the message.
+    if (here) list.current?.focus({ preventScroll: true });
+  };
+
+  // Here, not at the bottom, where a phone's keyboard covers it.
+  const line = empty
+    ? "The queue is empty: nothing to save."
+    : taken
+      ? "This name is taken. Choose another."
+      : "Save the queue as a playlist";
+  return (
+    <form
+      ref={form}
+      className="search-save"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <p role="status">{line}</p>
+      <div className="search-save-row">
+        <div className="search-field">
+          <input
+            ref={field}
+            type="text"
+            maxLength={60}
+            enterKeyHint="done"
+            // Or a browser may offer the user's own name, and take Down and Esc.
+            autoComplete="off"
+            aria-label="Name of the new playlist"
+            placeholder="Name"
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              setTaken(false);
+            }}
+          />
+        </div>
+        <button
+          type="submit"
+          className="search-add"
+          data-place="end"
+          aria-busy={pending || undefined}
+          aria-disabled={empty || undefined}
+        >
+          Save
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -712,7 +885,7 @@ function SourceList({ look, level }: { look: Look; level: Level }) {
   );
 }
 
-/** The way to the folders, as a row of its own. */
+/** The ways to the folders and the playlists, as rows of their own. */
 function BrowseRow({ look }: { look: Look }) {
   return (
     <ul role="list">
@@ -723,16 +896,27 @@ function BrowseRow({ look }: { look: Look }) {
           openInSearch({ kind: "browse" });
         }}
       />
+      <FolderItem
+        look={look}
+        icon={look.icons.playlist}
+        name="Playlists"
+        onOpen={() => {
+          openInSearch({ kind: "playlists" });
+        }}
+      />
     </ul>
   );
 }
 
 function FolderItem({
   look: { icons },
+  icon: Icon = icons.folder,
   name,
   onOpen,
 }: {
   look: Look;
+  /** Where it is not a folder. */
+  icon?: ComponentType;
   name: string;
   onOpen: () => void;
 }) {
@@ -740,7 +924,7 @@ function FolderItem({
     <li className="search-item" data-pick tabIndex={-1}>
       <button type="button" data-enter onClick={onOpen}>
         <span className="search-folder">
-          <icons.folder />
+          <Icon />
         </span>
         <span className="search-text">
           <MusicText
@@ -795,7 +979,9 @@ function List({
   queued: Set<string>;
 }) {
   const { source } = group;
-  const word = headings[group.type];
+  const { kind } = level.subject;
+  // They are listed like albums.
+  const word = kind === "playlists" ? "Playlists" : headings[group.type];
   const heading = useRef<HTMLHeadingElement>(null);
   const shownWhole = level.unfolded.includes(group.key);
   return (
@@ -826,7 +1012,7 @@ function List({
                 row={row}
                 source={source.name}
                 queued={queued.has(row.uri)}
-                inFolder={level.subject.kind === "folder"}
+                inFolder={kind === "folder" || kind === "playlist"}
                 unfolded={level.unfolded.includes(key)}
                 onToggle={() => {
                   toggleUnfolded(level.id, key);
@@ -845,7 +1031,13 @@ function List({
           ))}
         {group.type === "albums" &&
           group.rows.map((row) => (
-            <AlbumItem key={row.uri} look={look} row={row} source={source.id} />
+            <AlbumItem
+              key={row.uri}
+              look={look}
+              row={row}
+              source={source.id}
+              kind={kind === "playlists" ? "playlist" : "album"}
+            />
           ))}
       </ul>
       {group.foldable && (
@@ -884,7 +1076,7 @@ function SongRow({
   row: TrackRow;
   source: string;
   queued: boolean;
-  /** A folder may give only the names of its songs. */
+  /** A folder or playlist may give only the names of its songs. */
   inFolder: boolean;
   unfolded: boolean;
   onToggle: () => void;
@@ -1021,10 +1213,12 @@ function AlbumItem({
   look: { Cover, icons },
   row,
   source,
+  kind,
 }: {
   look: Look;
   row: AlbumRow;
   source: string;
+  kind: "album" | "playlist";
 }) {
   const { uri, name, artists } = row;
   return (
@@ -1033,7 +1227,11 @@ function AlbumItem({
         type="button"
         data-enter
         onClick={() => {
-          openInSearch({ kind: "album", source, uri, name, artists });
+          openInSearch(
+            kind === "album"
+              ? { kind, source, uri, name, artists }
+              : { kind, source, uri, name },
+          );
         }}
       >
         <Cover entry={{ album: name, uri }} size="row" />
