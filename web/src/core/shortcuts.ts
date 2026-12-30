@@ -1,10 +1,12 @@
 /**
  * Every keyboard shortcut: its keys, where it works and what it does, in words.
- * The only place that knows keys.
+ * The only place that knows keys: `shared/use-shortcuts.ts` listens for them,
+ * the help and the tooltips show them.
  */
+import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
-type Group = "everywhere" | "search" | "queue";
+export type Group = "everywhere" | "search" | "queue";
 
 type Shortcut = {
   group: Group;
@@ -42,6 +44,12 @@ const list = {
   },
   find: { group: "everywhere", does: "Search", keys: ["/"] },
   close: { group: "everywhere", does: "Close or go back", keys: ["Escape"] },
+  help: {
+    group: "everywhere",
+    does: "Show or hide this help",
+    keys: ["?"],
+    always: true,
+  },
   pickResult: {
     group: "search",
     does: "Move through the results",
@@ -102,6 +110,9 @@ export type ShortcutId = keyof typeof list;
 export const shortcuts: Record<ShortcutId, Shortcut> = list;
 
 const ids = Object.keys(list) as ShortcutId[];
+
+export const shortcutsOf = (group: Group) =>
+  ids.filter((id) => shortcuts[id].group === group);
 
 /** Whether it is made of signs or digits, which can be turned off. */
 export const isSign = (id: ShortcutId) => shortcuts[id].keys[0]!.length === 1;
@@ -168,6 +179,8 @@ function remembered(): boolean {
 
 const signsStore = createStore(() => ({ on: remembered() }));
 
+export const useSigns = () => useStore(signsStore, ({ on }) => on);
+
 export function setSigns(on: boolean): void {
   signsStore.setState({ on });
   try {
@@ -175,4 +188,22 @@ export function setSigns(on: boolean): void {
   } catch {
     // Then the choice lasts as long as the page.
   }
+}
+
+/** A mouse or trackpad: such a device has a keyboard, and shows tooltips. */
+const KEYBOARD = "(any-hover: hover) and (any-pointer: fine)";
+
+/**
+ * Makes the `title` of a control that a shortcut stands for, or for one of the
+ * shortcut's keys. Undefined on a device without a keyboard.
+ */
+export function useTooltip() {
+  const signs = useSigns();
+  const shown = window.matchMedia(KEYBOARD).matches;
+  return (id: ShortcutId, text: string, nth?: number): string | undefined => {
+    if (!shown || (isSign(id) && !signs)) return undefined;
+    const { keys } = shortcuts[id];
+    const named = nth === undefined ? keys : [keys[nth]!];
+    return `${text} (${named.map((key) => capsOf(key).join("+")).join(", ")})`;
+  };
 }

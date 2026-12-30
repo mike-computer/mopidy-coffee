@@ -40,6 +40,7 @@ import {
   useSearchDepth,
 } from "../core/search-page";
 import { formatTime } from "../core/position";
+import { type ShortcutId, useTooltip } from "../core/shortcuts";
 import { type Entry, useAppState } from "../core/store";
 import { Messages } from "./Messages";
 import { artistsText } from "./music";
@@ -152,6 +153,7 @@ function Head({
   list: RefObject<HTMLDivElement | null>;
 }) {
   const draft = useSearch(({ draft }) => draft);
+  const tooltip = useTooltip();
   return (
     <form
       role="search"
@@ -199,6 +201,7 @@ function Head({
         type="button"
         className="search-tap search-close"
         aria-label="Close search"
+        title={tooltip("close", "Close search")}
         onClick={closeSearch}
       >
         <icons.close />
@@ -225,6 +228,7 @@ function Filters({
 }) {
   const kind = useSearch(({ kind }) => kind);
   const wanted = useSearch(({ source }) => source);
+  const tooltip = useTooltip();
   // Another list is read from its start.
   const toTheTop = () => {
     list.current?.scrollTo({ top: 0, behavior: "instant" });
@@ -237,12 +241,13 @@ function Filters({
     // At a low height the two groups are one row that scrolls sideways.
     <div className="search-filters" data-scrolls-sideways>
       <div role="group" aria-label="Show" className="search-kinds">
-        {kinds.map(([id, name]) => (
+        {kinds.map(([id, name], nth) => (
           <button
             key={id}
             type="button"
             className="search-filter"
             data-kind={id}
+            title={tooltip("filter", name, nth)}
             aria-pressed={kind === id}
             onClick={() => {
               if (id !== kind) toTheTop();
@@ -383,6 +388,12 @@ const names: Record<Place, string> = {
   end: "Add to end",
 };
 
+const keysOf: Record<Place, ShortcutId> = {
+  now: "addNow",
+  next: "addNext",
+  end: "addEnd",
+};
+
 function AddAll(props: { look: Look; uri: string; title: string }) {
   return (
     <div className="search-acts">
@@ -407,6 +418,7 @@ function AddButton({
   word: string;
 }) {
   const { pending, added, disabled, onPress } = useAdd(uri, title, place);
+  const tooltip = useTooltip();
   const Icon = added ? icons.done : icons[place];
   return (
     <button
@@ -414,6 +426,7 @@ function AddButton({
       className="search-add"
       data-place={place}
       aria-label={`${names[place]}: ${title}`}
+      title={tooltip(keysOf[place], names[place])}
       aria-busy={pending || undefined}
       // Not `disabled`: it keeps the focus when random mode is switched on.
       aria-disabled={disabled || undefined}

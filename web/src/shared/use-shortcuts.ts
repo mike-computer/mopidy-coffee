@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { flushSync } from "react-dom";
 
-import { currentDialog } from "../core/dialog";
+import { closeDialog, currentDialog, openDialog } from "../core/dialog";
 import { say } from "../core/notice";
 import { closePage, isPageOpen } from "../core/page";
 import { changeVolume, playOrPause, seekBy } from "../core/player";
@@ -130,6 +130,10 @@ const run: Record<ShortcutId, (nth: number) => void> = {
     field?.select();
   },
   close: closePage,
+  help: () => {
+    if (currentDialog()?.kind === "shortcuts") closeDialog();
+    else openDialog({ kind: "shortcuts" });
+  },
   pickResult: (nth) => {
     pick(results(), nth ? -1 : 1, isInSight);
   },

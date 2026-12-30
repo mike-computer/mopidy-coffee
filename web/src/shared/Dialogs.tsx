@@ -4,8 +4,17 @@
  */
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 
-import { closeDialog, useDialog } from "../core/dialog";
+import { closeDialog, openDialog, useDialog } from "../core/dialog";
 import { formatTime } from "../core/position";
+import {
+  capsOf,
+  type Group,
+  isSign,
+  setSigns,
+  shortcuts,
+  shortcutsOf,
+  useSigns,
+} from "../core/shortcuts";
 import type { Entry } from "../core/store";
 import { chooseTemplate, templates, useTemplates } from "../core/template";
 import { MusicText } from "./MusicText";
@@ -21,6 +30,17 @@ export function Dialogs() {
         // Another look has replaced the control that opened the list of looks.
         <Modal key="templates" title="Choose a look" orphaned={focusLooks}>
           <Looks />
+        </Modal>
+      );
+    case "shortcuts":
+      return (
+        <Modal
+          key="shortcuts"
+          title="Keyboard shortcuts"
+          orphaned={focusLooks}
+          wide
+        >
+          <Shortcuts />
         </Modal>
       );
     case "song":
@@ -59,14 +79,18 @@ function focusEntry(tlid: number): void {
 function Modal({
   title,
   orphaned,
+  wide = false,
   children,
 }: {
   title: string;
   /** Where the focus goes when the control that opened the dialog is gone. */
   orphaned: () => void;
+  /** Two columns where there is room, and the focus on the title. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   // As when it opened: the dialog keeps its subject.
   const fallback = useRef(orphaned);
   useLayoutEffect(() => {
@@ -75,6 +99,7 @@ function Modal({
     const opener = document.activeElement;
     const orphaned = fallback.current;
     element.showModal();
+    heading.current?.focus();
     return () => {
       // Closed while still in the page, the browser gives the focus back.
       element.close();
@@ -89,9 +114,15 @@ function Modal({
       onClose={() => {
         if (!ref.current?.open) closeDialog();
       }}
-      className="m-auto max-h-[85dvh] w-[min(28rem,calc(100vw-24px))] overflow-y-auto rounded-look bg-surface p-4 font-body text-on-surface select-text backdrop:bg-black/60"
+      className={`m-auto max-h-[85dvh] ${wide ? "w-[min(52rem,calc(100vw-24px))]" : "w-[min(28rem,calc(100vw-24px))]"} overflow-y-auto rounded-look bg-surface p-4 font-body text-on-surface select-text backdrop:bg-black/60`}
     >
-      <h2 id="dialog-title" className="mb-3 text-xl font-semibold">
+      <h2
+        id="dialog-title"
+        // Or a long list would open at its end, at its first control.
+        ref={wide ? heading : undefined}
+        tabIndex={wide ? -1 : undefined}
+        className="mb-3 text-xl font-semibold"
+      >
         {title}
       </h2>
       {children}
@@ -147,7 +178,87 @@ function Looks() {
       <p className="mt-3 text-sm text-muted">
         Only this device changes. Everyone shares the same queue.
       </p>
+      <button
+        type="button"
+        className={`${button} mt-3 w-full`}
+        onClick={() => {
+          openDialog({ kind: "shortcuts" });
+        }}
+      >
+        Keyboard shortcuts
+      </button>
     </>
+  );
+}
+
+const groups: [Group, string][] = [
+  ["everywhere", "Everywhere"],
+  ["search", "In the search"],
+  ["queue", "In the queue"],
+];
+
+/** Every shortcut and what it does, and the switch for signs and digits. */
+function Shortcuts() {
+  const signs = useSigns();
+  return (
+    <>
+      <div className="gap-x-10 md:columns-2">
+        {groups.map(([group, name]) => (
+          <section key={group} className="mb-4 break-inside-avoid">
+            <h3 className="mb-1 font-semibold">{name}</h3>
+            <dl>
+              {shortcutsOf(group).map((id) => (
+                <div
+                  key={id}
+                  className="flex min-h-9 items-center justify-between gap-3"
+                >
+                  <dt>{shortcuts[id].does}</dt>
+                  <dd className="flex shrink-0 gap-2 text-sm">
+                    {isSign(id) && !signs
+                      ? "Off"
+                      : shortcuts[id].keys.map((key) => (
+                          <Caps key={key} caps={capsOf(key)} />
+                        ))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={signs}
+        className={`${button} flex w-full items-center justify-between gap-3 text-left`}
+        onClick={() => {
+          setSigns(!signs);
+        }}
+      >
+        <span>Use - + / ? and 1 to 4</span>
+        <span aria-hidden="true">{signs ? "On" : "Off"}</span>
+      </button>
+      <p className="mt-2 text-sm text-muted">
+        Turn them off if speech input or a screen reader presses them by
+        mistake. Only this device changes.
+      </p>
+    </>
+  );
+}
+
+/** Keys that are pressed together. */
+function Caps({ caps }: { caps: string[] }) {
+  return (
+    <span className="flex gap-1">
+      {caps.map((cap) => (
+        <kbd
+          key={cap}
+          className="min-w-7 rounded-md border border-current px-1.5 py-0.5 text-center font-body font-semibold"
+        >
+          {cap}
+        </kbd>
+      ))}
+    </span>
   );
 }
 

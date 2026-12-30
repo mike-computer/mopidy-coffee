@@ -16,6 +16,7 @@ import {
   useMode,
   useQueueTools,
 } from "../core/queue-actions";
+import { useTooltip } from "../core/shortcuts";
 import { type Entry, store, useAppState } from "../core/store";
 import { ControlButton } from "./Controls";
 import { inSight, useGrip } from "./drag";
@@ -36,10 +37,12 @@ export function PlayEntry({
   className: string;
   children: ReactNode;
 }) {
+  const tooltip = useTooltip();
   const command = useCommand(`play-${String(entry.tlid)}`);
   return (
     <ControlButton
       label={`Play ${entry.title}`}
+      title={tooltip("playSong", "Play")}
       pending={command?.status === "pending"}
       disabled={false}
       onPress={() => {
@@ -120,6 +123,7 @@ export function RowActions({
   const [moving, setMoving] = useState(false);
   const removing = useCommand(`remove-${String(tlid)}`)?.status === "pending";
   const row = useFocusHeir();
+  const tooltip = useTooltip();
   const movable = state === "next" || state === "plain";
   const open = moving && movable;
 
@@ -136,6 +140,7 @@ export function RowActions({
   const move = movable && (
     <ControlButton
       label={`Move ${title}`}
+      title={tooltip("moveSong", "Move")}
       pending={false}
       disabled={false}
       {...grip}
@@ -161,6 +166,7 @@ export function RowActions({
           {moveFirst && move}
           <ControlButton
             label={`Remove ${title}`}
+            title={tooltip("removeSong", "Remove")}
             pending={removing}
             disabled={false}
             onPress={() => {

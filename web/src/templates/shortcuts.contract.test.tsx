@@ -10,9 +10,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { State } from "../api/messages";
 import { forgetAdded } from "../core/add";
+import { closeDialog, openDialog } from "../core/dialog";
 import { dismissNotice } from "../core/notice";
 import { closeSearch, searchDepth } from "../core/search-page";
+import { shortcuts, shortcutsOf } from "../core/shortcuts";
 import { applyMessage } from "../core/store";
+import { findAxeViolations } from "../test/axe";
 import { describeTemplates } from "../test/contract";
 import { entry, snapshot, state } from "../test/messages";
 import {
@@ -47,6 +50,7 @@ afterEach(async () => {
   }
   act(dismissNotice);
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 /** Until the browser has gone back, which takes a moment. */
@@ -169,6 +173,46 @@ const focused = () => {
 const focusedTlid = () => focused()?.getAttribute("data-tlid") ?? null;
 const rowOf = (tlid: number) =>
   document.querySelector<HTMLElement>(`[data-tlid="${String(tlid)}"]`)!;
+
+const help = () =>
+  screen.getByRole<HTMLDialogElement>("dialog", { name: "Keyboard shortcuts" });
+const helpShown = () =>
+  screen.queryByRole("dialog", { name: "Keyboard shortcuts" }) !== null;
+const click = (name: string | RegExp) => {
+  const button = screen.getByRole("button", { name });
+  act(() => {
+    button.focus();
+  });
+  fireEvent.click(button);
+};
+const signSwitch = () =>
+  within(help()).getByRole("switch", { name: "Use - + / ? and 1 to 4" });
+/** What the help says about each shortcut of a group. */
+const rows = (group: string) =>
+  [
+    ...within(help())
+      .getByRole("heading", { name: group })
+      .parentElement!.querySelectorAll("dl > div"),
+  ].map((row) => [
+    row.querySelector("dt")!.textContent,
+    row.querySelector("dd")!.textContent,
+  ]);
+
+/** A device with a mouse or trackpad. */
+function hasMouse(): void {
+  vi.spyOn(window, "matchMedia").mockImplementation((media) =>
+    Object.assign(new EventTarget() as MediaQueryList, {
+      media,
+      matches: media === "(any-hover: hover) and (any-pointer: fine)",
+    }),
+  );
+}
+
+const titleOf = (element: HTMLElement) => element.getAttribute("title");
+const titles = () =>
+  [...document.querySelectorAll("[title]")]
+    .map((element) => element.getAttribute("title")!)
+    .filter((title) => title.endsWith(")"));
 
 const sent = () => server.commands.map(({ path, body }) => [path, body]);
 
@@ -570,5 +614,208 @@ describeTemplates("keyboard shortcuts", (show) => {
     });
 
     expect(focused()?.textContent).toBe(chosen);
+  });
+
+  test("The help opens and closes with one key", async () => {
+    await ready();
+    const opener = screen.getByRole("button", { name: "Change look" });
+    act(() => {
+      opener.focus();
+    });
+
+    press("?");
+    expect(helpShown()).toBe(true);
+    press("?");
+    await act(settled);
+    expect(helpShown()).toBe(false);
+    expect(document.activeElement).toBe(opener);
+
+    await searched(found);
+    press("?");
+    expect(helpShown()).toBe(true);
+    press("?");
+    await act(settled);
+    expect(helpShown()).toBe(false);
+    expect(document.activeElement).toBe(results());
+    expect(searchDepth()).toBe(1);
+  });
+
+  test("The help opens without a keyboard", async () => {
+    await ready();
+
+    click("Change look");
+    click("Keyboard shortcuts");
+    await act(settled);
+
+    // At its title, not at its first control, which stands at the end.
+    expect(document.activeElement).toBe(
+      within(help()).getByRole("heading", { name: "Keyboard shortcuts" }),
+    );
+  });
+
+  test("The help lists what works", async () => {
+    await ready();
+    press("?");
+
+    const groups = [
+      ["Everywhere", "everywhere"],
+      ["In the search", "search"],
+      ["In the queue", "queue"],
+    ] as const;
+    for (const [name, group] of groups) {
+      expect(rows(name).map(([does]) => does)).toEqual(
+        shortcutsOf(group).map((id) => shortcuts[id].does),
+      );
+    }
+    expect(within(help()).getAllByRole("term")).toHaveLength(
+      Object.keys(shortcuts).length,
+    );
+    expect(rows("Everywhere").map(([, keys]) => keys)).toEqual([
+      "Space",
+      "LeftRight",
+      "-+",
+      "/",
+      "Esc",
+      "?",
+    ]);
+    expect(await findAxeViolations(help())).toEqual([]);
+    fireEvent.click(signSwitch());
+    expect(await findAxeViolations(help())).toEqual([]);
+  });
+
+  test("Only the player keys work in a small dialog", async () => {
+    await ready();
+    const dialogs = [
+      () => {
+        press("?");
+      },
+      () => {
+        openDialog({ kind: "song", entry: song(2), streamTitle: null });
+      },
+      () => {
+        openDialog({ kind: "templates" });
+      },
+    ];
+
+    for (const open of dialogs) {
+      act(open);
+      const passed = [press("/"), press("ArrowDown"), press("2")];
+
+      expect(passed).not.toContain(false);
+      expect(searchDepth()).toBe(0);
+      expect(focused()).toBeNull();
+      expect(press("+")).toBe(false);
+      click("Close");
+      await act(settled);
+    }
+    expect(paths()[0]).toBe("mixer/volume");
+  });
+
+  test("A tooltip names the key", async () => {
+    hasMouse();
+    await ready({ state: "playing" });
+    const button = (name: string) =>
+      screen.getAllByRole("button", { name })[0]!;
+
+    expect(titleOf(button("Pause"))).toBe("Pause (Space)");
+    expect(titleOf(slider("Volume"))).toBe("Volume (-, +)");
+    expect(titleOf(slider("Song position"))).toBe(
+      "Song position (Left, Right)",
+    );
+    const openers = document.querySelectorAll<HTMLElement>(
+      '[data-opens="search"]',
+    );
+    expect([...openers].map(titleOf)).toEqual(
+      [...openers].map(() => "Search (/)"),
+    );
+    expect(titleOf(button("Play Song 3"))).toBe("Play (Enter)");
+    expect(titleOf(button("Remove Song 3"))).toBe("Remove (Delete)");
+    expect(titleOf(button("Move Song 3"))).toBe("Move (Alt+Up, Alt+Down)");
+
+    await searched(everything);
+    const inPopup = (name: string) =>
+      within(dialog()).getAllByRole("button", { name })[0]!;
+    expect(titleOf(inPopup("Close search"))).toBe("Close search (Esc)");
+    expect(titleOf(inPopup("All"))).toBe("All (1)");
+    expect(titleOf(inPopup("Artists"))).toBe("Artists (3)");
+    expect(titleOf(inPopup("Add to end: Title of local:1"))).toBe(
+      "Add to end (Enter)",
+    );
+    expect(titleOf(inPopup("Play next: Title of local:1"))).toBe(
+      "Play next (Shift+Enter)",
+    );
+    expect(titleOf(inPopup("Play now: Title of local:1"))).toBe(
+      "Play now (Ctrl+Enter)",
+    );
+  });
+
+  test("a device without a mouse gets no tooltips for keys", async () => {
+    await ready({ state: "playing" });
+
+    await searched(everything);
+
+    expect(titles()).toEqual([]);
+  });
+
+  test("Signs that are turned off do nothing", async () => {
+    hasMouse();
+    await ready();
+    press("?");
+    fireEvent.click(signSwitch());
+    expect(signSwitch().getAttribute("aria-checked")).toBe("false");
+    expect(rows("Everywhere").map(([, keys]) => keys)).toEqual([
+      "Space",
+      "LeftRight",
+      "Off",
+      "Off",
+      "Esc",
+      "Off",
+    ]);
+    expect(rows("In the search").at(-1)![1]).toBe("Off");
+    click("Close");
+    await act(settled);
+
+    const passed = [press("+"), press("/"), press("?")];
+    expect(passed).not.toContain(false);
+    expect(searchDepth()).toBe(0);
+    expect(helpShown()).toBe(false);
+    expect(titleOf(slider("Volume"))).toBeNull();
+    expect(titleOf(slider("Song position"))).not.toBeNull();
+
+    await searched(everything);
+    expect(press("2")).toBe(true);
+    expect(within(dialog()).getByText("Muse")).toBeTruthy();
+    const artists = within(dialog()).getByRole("button", { name: "Artists" });
+    expect(titleOf(artists)).toBeNull();
+    press("ArrowDown");
+    expect(focused()).not.toBeNull();
+    press("Enter");
+    press(" ");
+    press("ArrowRight");
+    await waitFor(() => {
+      expect(paths()).toContain("playback/seek");
+    });
+    expect(paths()).toContain("queue/add");
+    expect(paths()).toContain("playback/play");
+    expect(paths()).not.toContain("mixer/volume");
+    press("Escape");
+    await closed();
+  });
+
+  test("The switch is remembered", async () => {
+    const view = await ready();
+    press("?");
+    fireEvent.click(signSwitch());
+    view.unmount();
+    act(closeDialog);
+    await ready();
+
+    click("Change look");
+    click("Keyboard shortcuts");
+    expect(signSwitch().getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(signSwitch());
+
+    expect(signSwitch().getAttribute("aria-checked")).toBe("true");
+    expect(localStorage.getItem("mopidy-coffee.sign-keys")).toBe("on");
   });
 });
