@@ -217,7 +217,7 @@ Icons are the symbols of each concept's `index.html`: `i-x`, `i-move`, `i-up`, `
 - In random mode rows can be moved, so they need the room for both buttons: Line's stacked buttons do not fit into less than 88 px.
 - With `content-visibility: auto`, change `contain-intrinsic-size` wherever the height of a row changes.
 - In Line the waiting time is beside the text button, not in it, because on a wide screen it stands below the drawing, outside the button's box.
-- Line's modes need 456 px from 1200 px on, so that each word and icon has 8 px on both sides.
+- Line's modes need 472 px from 1200 px on, so that each word and icon has 8 px on both sides.
 - Hide the words of the modes with `display: none`. Words that are only hidden from sight fail the layout checks.
 - Up to 339 px wide, Line hides the source badge in the rows; the colour of the line says it too.
 - All classes go into `@layer components`.

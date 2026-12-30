@@ -1625,7 +1625,7 @@
       width: 440px;
     }
     .line-queue-head {
-      grid-template-columns: max-content minmax(0, 1fr) 220px 456px;
+      grid-template-columns: max-content minmax(0, 1fr) 220px 472px;
     }
   }
 }
