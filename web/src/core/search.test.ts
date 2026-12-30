@@ -6,6 +6,7 @@ import {
   artist,
   complete,
   fakeSources,
+  folder,
   start,
   track,
 } from "../test/search";
@@ -19,6 +20,7 @@ import {
   search,
   searchStore,
   stopSearch,
+  type Subject,
 } from "./search";
 
 let server: ReturnType<typeof fakeSources>;
@@ -416,4 +418,116 @@ test("a new search keeps the type and shows every source", async () => {
 
   expect(state().kind).toBe("albums");
   expect(state().source).toBeNull();
+});
+
+const jazz = {
+  kind: "folder",
+  source: "a",
+  uri: "a:jazz",
+  name: "Jazz",
+} as const;
+
+/** The only source of a folder has answered. */
+async function opened(
+  rows: Parameters<typeof answered>[1],
+  status = "done",
+  subject: Subject = jazz,
+) {
+  openSubject(subject, 0);
+  await send(-1, start(["a"]), answered("a", rows, status), complete);
+}
+
+test("a folder is asked for by its source and address", () => {
+  openSubject(jazz, 0);
+
+  expect(request().path).toBe("open");
+  expect(request().body).toEqual({
+    session: expect.any(String) as string,
+    source: "a",
+    type: "folder",
+    uri: "a:jazz",
+  });
+});
+
+test("a folder lists folders first, then songs, artists and albums", async () => {
+  await opened({
+    albums: [album("B")],
+    artists: [artist("A")],
+    ...songs("a:1"),
+    folders: [folder("Sub")],
+  });
+
+  expect(blocks()).toEqual(["a folders", "a tracks", "a artists", "a albums"]);
+});
+
+test.each([
+  ["1 song", songs("a:1")],
+  ["2 songs", songs("a:1", "a:2")],
+  ["1 entry", { folders: [folder("Sub")] }],
+  ["3 entries", { folders: [folder("Sub")], ...songs("a:1", "a:2") }],
+])("a folder counts its %s", async (text, rows) => {
+  await opened(rows);
+
+  expect(noteOf(level()).text).toBe(text);
+});
+
+test.each([
+  ["1 source", ["a"]],
+  ["2 sources", ["a", "b"]],
+])("the list of sources counts %s", async (text, ids) => {
+  openSubject({ kind: "browse" }, 0);
+  const lines = ids.map((id) => answered(id, { folders: [folder(id)] }));
+
+  await send(-1, start(ids), ...lines, complete);
+
+  expect(noteOf(level()).text).toBe(text);
+});
+
+test("A cut folder says so", async () => {
+  await opened({ folders: [folder("Sub")], more: true });
+
+  expect(noteOf(level())).toEqual({
+    text: "Only the first 2000 entries are listed.",
+    action: null,
+  });
+});
+
+test("A folder that failed can be tried again", async () => {
+  await opened({ folders: [folder("Sub")] }, "failed");
+  expect(noteOf(level())).toEqual({
+    text: "a did not answer.",
+    action: "retry",
+  });
+  expect(blocks()).toEqual(["a folders"]);
+
+  retry(level().id);
+
+  expect(request().body).toMatchObject({ type: "folder", uri: "a:jazz" });
+  // The names stay in their place meanwhile.
+  expect(blocks()).toEqual(["a folders"]);
+});
+
+test("A folder whose source has gone is empty", async () => {
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(new Response(null, { status: 400 })),
+  );
+
+  openSubject(jazz, 0);
+  await settled();
+
+  expect(noteOf(level())).toEqual({
+    text: "Nothing is listed here.",
+    action: null,
+  });
+});
+
+test("The sources are listed anew every time", async () => {
+  await opened({ folders: [folder("a")] }, "done", { kind: "browse" });
+
+  openSubject({ kind: "browse" }, 0);
+
+  expect(server.requests.map(({ body }) => body)).toEqual([
+    { session: expect.any(String) as string, type: "sources" },
+    { session: expect.any(String) as string, type: "sources" },
+  ]);
 });

@@ -9,6 +9,10 @@ const entrySchema = v.object({
   artists: v.array(v.string()),
   album: v.nullable(v.string()),
   lengthMs: v.nullable(v.number()),
+  /** Only of an album that has an address. */
+  albumUri: v.optional(v.string()),
+  /** In the order of `artists`, only if any of them has an address. */
+  artistUris: v.optional(v.array(v.nullable(v.string()))),
 });
 
 const sections = {

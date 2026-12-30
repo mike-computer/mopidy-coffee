@@ -16,10 +16,12 @@ import {
   type AlbumRow,
   type ArtistRow,
   clearRecent,
+  countOf,
   type Group,
   groupsOf,
   type Kind,
   type Level,
+  levelAt,
   noteOf,
   retry,
   setDraft,
@@ -72,9 +74,7 @@ export function SearchPopup({ look }: { look: Look }) {
 }
 
 function Popup({ look, depth }: { look: Look; depth: number }) {
-  const level = useSearch(
-    ({ levels }) => levels[Math.min(depth, levels.length) - 1],
-  );
+  const level = useSearch((state) => levelAt(state, depth));
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const note = level && noteOf(level);
@@ -291,9 +291,6 @@ function Filters({
   );
 }
 
-const countOf = ({ tracks, artists, albums }: SourceState) =>
-  tracks.length + artists.length + albums.length;
-
 function stateOf(source: SourceState): string {
   switch (source.status) {
     case "searching":
@@ -365,11 +362,15 @@ function Opened({ look, level }: { look: Look; level: Level }) {
         Back
       </button>
       <h2 className="search-name">
-        <MusicText text={subject.name} />
+        <MusicText
+          text={subject.kind === "browse" ? "Folders" : subject.name}
+        />
       </h2>
       <p className="search-kind">
-        {subject.kind === "artist" ? (
-          "Artist"
+        {subject.kind !== "album" ? (
+          subject.kind === "artist" ? (
+            "Artist"
+          ) : null
         ) : (
           <MusicText
             text={
@@ -582,7 +583,12 @@ function Missing({ level }: { level: Level }) {
   );
 }
 
-const headings = { tracks: "Songs", artists: "Artists", albums: "Albums" };
+const headings = {
+  folders: "Folders",
+  tracks: "Songs",
+  artists: "Artists",
+  albums: "Albums",
+};
 
 function List({
   look,

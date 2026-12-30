@@ -11,7 +11,7 @@ Test first in every task: write the named scenarios as tests, see them fail, the
 
 ## 2. Shared core
 
-- [ ] 2.1 **Session and history.** The schemas in `api/`, `base`, `levelAt`, `openSubject`, `showSearch`, `groupsOf`, `noteOf` and `openBody` in `core/search.ts`; `openSearch`, `openInSearch` and `submitSearch` in `core/search-page.ts`; `folder` in `core/add.ts`; the test support (sections 3 and 6).
+- [x] 2.1 **Session and history.** The schemas in `api/`, `base`, `levelAt`, `openSubject`, `showSearch`, `groupsOf`, `noteOf` and `openBody` in `core/search.ts`; `openSearch`, `openInSearch` and `submitSearch` in `core/search-page.ts`; `folder` in `core/add.ts`; the test support (sections 3 and 6).
   - Tests in `core/search-page.test.ts`: "Browsing leads from the start page to an album and back", also after a reload in between (history state without levels), "The last search is still there afterwards", "A search from an album of the page starts at the results", "`/` in an opened folder keeps the folder" (`openSearch` changes neither the level nor the depth), and the close button two steps deep with the address `#/queue`. In `core/search.test.ts`: "A cut folder says so", "A folder that failed can be tried again", "A folder whose source has gone is empty", "The sources are listed anew every time", and the words for songs, entries and sources.
 
 ## 3. The popup, in both looks
