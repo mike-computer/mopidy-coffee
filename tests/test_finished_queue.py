@@ -4,13 +4,15 @@ import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
+from mopidy.config import Config
 from mopidy.types import TracklistId
 
 from mopidy_coffee import bridge, player_api
 from mopidy_coffee.frontend import CoffeeFrontend
+from mopidy_coffee.place_file import PlaceFile
 
 from .fakes import LIMIT, FakeMopidy, running_mopidy
 from .mopidy_http import EventStream, Server, running_server
@@ -474,10 +476,33 @@ def test_a_new_queue_is_not_taken_for_the_old_one(tmp_path: Path, song: str) -> 
         running_server(mopidy.core, tmp_path) as server,
         server.events() as events,
     ):
+        CoffeeFrontend.start(config={}, core=mopidy.core)
         events.state()
+        assert (tmp_path / "coffee" / "heard.json").read_text() == "null"
         assert mopidy.add(song) == ids
+        # This reads the queue. It would play if all before it had been heard.
+        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
 
-        assert heard(server) is None
+        assert current(mopidy) is None
+
+
+def test_only_one_of_two_equal_songs_was_heard(tmp_path: Path) -> None:
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+        server.events() as events,
+    ):
+        CoffeeFrontend.start(config={}, core=mopidy.core)
+        events.state()
+        [first] = mopidy.add("fake:1")
+        mopidy.play()
+        until_current(events, first)
+        mopidy.core.playback.next().get(timeout=LIMIT)
+        until_current(events, None)
+        mopidy.add("fake:2", "fake:1")
+
+        with running_server(mopidy.core, tmp_path) as restarted:
+            assert heard(restarted) == first
 
 
 def test_another_song_with_the_same_number_was_not_heard(tmp_path: Path) -> None:
@@ -542,12 +567,31 @@ def test_a_single_song_plays_with_repeat_and_consume(tmp_path: Path) -> None:
         assert current(mopidy) == "fake:1"
 
 
-@pytest.mark.parametrize("silence", ["pause", "stop"])
-@pytest.mark.parametrize("since", ["before", "after"])
-def test_an_added_song_does_not_end_a_silence_by_itself(
-    tmp_path: Path, silence: str, since: str
+def test_a_place_that_cannot_be_written_is_only_logged(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """The last song is silenced before or after the addition, and then removed."""
+    (tmp_path / "coffee" / "heard.json").mkdir(parents=True)
+
+    config = cast("Config", {"core": {"data_dir": tmp_path}})
+    PlaceFile(config).save((1, "fake:1"))
+
+    assert "could not keep what was heard" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("silence", "since"),
+    [
+        ("pause", "before"),
+        ("pause", "after"),
+        ("stop", "before"),
+        ("stop", "after"),
+        (None, "never"),
+    ],
+)
+def test_an_added_song_does_not_end_a_silence_by_itself(
+    tmp_path: Path, silence: str | None, since: str
+) -> None:
+    """The last song may be silenced before or after the addition; it is removed."""
     with (
         running_mopidy() as mopidy,
         running_server(mopidy.core, tmp_path) as server,
@@ -561,6 +605,7 @@ def test_an_added_song_does_not_end_a_silence_by_itself(
         playback = mopidy.core.playback
 
         def be_silent() -> None:
+            assert silence
             getattr(playback, silence)().get(timeout=LIMIT)
             while events.until("playback")["playback"]["state"] == "playing":
                 pass
