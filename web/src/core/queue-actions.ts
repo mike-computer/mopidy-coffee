@@ -4,7 +4,7 @@
  */
 import { runCommand, useCommand } from "./commands";
 import type { ButtonState } from "./player";
-import { applyMoves, splitQueue } from "./queue";
+import { applyMoves, reveal, splitQueue } from "./queue";
 import { type AppState, type Move, store, useAppState } from "./store";
 import { runStep } from "./undo";
 
@@ -61,6 +61,27 @@ export function clear(): void {
   void runStep("clear", "queue/clear", {}, "Queue cleared");
 }
 
+const CLEAR_PLAYED = "clear-played";
+
+function clearPlayed(): void {
+  if (isPending(CLEAR_PLAYED)) return;
+  void runStep(
+    CLEAR_PLAYED,
+    "queue/clear",
+    { only: "played" },
+    "Played songs cleared",
+  );
+}
+
+export function useClearPlayed(): ButtonState {
+  return {
+    label: "Clear played",
+    pending: useCommand(CLEAR_PLAYED)?.status === "pending",
+    disabled: false, // It stands only beside played songs.
+    onPress: clearPlayed,
+  };
+}
+
 export function toggleMode(mode: Mode): void {
   const { player } = store.getState();
   if (isPending(mode) || !player) return;
@@ -98,10 +119,11 @@ function moveTo(tlid: number, target: number, held: boolean): void {
   setMove(tlid, target === 0 ? start : others[target - 1]!, held);
 }
 
-/** One place up or down, or to the front. */
+/** One place up or down, or to the front. The song stays among those shown. */
 export function stepMove(tlid: number, to: "first" | -1 | 1): void {
   const at = arrangeable(store.getState()).indexOf(tlid);
   moveTo(tlid, to === "first" ? 0 : at + to, false);
+  reveal(tlid, store.getState());
 }
 
 /** Into the place of another entry, while the finger is still on it. */

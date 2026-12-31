@@ -1,6 +1,13 @@
 import { useMemo } from "react";
 
-import { type Entry, type Move, useAppState } from "./store";
+import {
+  type AppState,
+  type Entry,
+  type GroupId,
+  type Move,
+  store,
+  useAppState,
+} from "./store";
 
 export type SplitQueue =
   | { ordered: true; played: Entry[]; current: Entry | null; next: Entry[] }
@@ -35,14 +42,14 @@ export function splitQueue(
 /** How an entry stands to the current one; `plain` where the order says nothing. */
 export type RowState = "played" | "current" | "next" | "plain";
 
-export type QueueGroup = {
-  id: "played" | "now" | "next" | "all";
+type QueueGroup = {
+  id: GroupId;
   title: string;
   rows: { entry: Entry; state: RowState }[];
 };
 
 /** The groups that every look names, in the queue's order and without empty ones. */
-export function groupQueue(
+function groupQueue(
   queue: Entry[],
   place: Place,
   random: boolean,
@@ -78,6 +85,84 @@ export function groupQueue(
   return groups.filter(({ rows }) => rows.length > 0);
 }
 
+/** So many songs of a long group are shown: the last played, the first to come. */
+const PLAYED = 1;
+const NEXT = 10;
+
+export type ShownGroup = QueueGroup & {
+  /** How many songs it has, also those that are not in `rows`. */
+  total: number;
+  /** Whether songs before or after `rows` are hidden. */
+  cut: { before: boolean; after: boolean };
+  /** Whether it is long enough for a button that shows all or fewer. */
+  long: boolean;
+};
+
+/** The part of a group that is shown while it is folded, as for `slice`. */
+function foldedPart({ id, rows }: QueueGroup): [start: number, end: number] {
+  const { length } = rows;
+  switch (id) {
+    case "played":
+      return [Math.max(0, length - PLAYED), length];
+    case "now":
+      return [0, length];
+    case "next":
+      return [0, Math.min(NEXT, length)];
+    case "all": {
+      // The current song first, and as many as fit around it.
+      const at = rows.findIndex(({ state }) => state === "current");
+      const size = NEXT + 1;
+      const start = Math.max(0, Math.min(at, length - size));
+      return [start, Math.min(start + size, length)];
+    }
+  }
+}
+
+/**
+ * The groups with only the songs that matter now, unless the user wants all of
+ * one. Songs are hidden only at the start and at the end of the queue.
+ */
+function foldGroups(groups: QueueGroup[], unfolded: GroupId[]): ShownGroup[] {
+  return groups.map((group) => {
+    const total = group.rows.length;
+    const [start, end] = foldedPart(group);
+    // The button takes the room of a song, so it must stand for more than one.
+    const long = total - (end - start) > 1;
+    const folded = long && !unfolded.includes(group.id);
+    return {
+      ...group,
+      rows: folded ? group.rows.slice(start, end) : group.rows,
+      total,
+      long,
+      cut: { before: folded && start > 0, after: folded && end < total },
+    };
+  });
+}
+
+function setUnfolded(id: GroupId, whole: boolean): void {
+  store.setState(({ unfolded }) => ({
+    unfolded: [
+      ...unfolded.filter((other) => other !== id),
+      ...(whole ? [id] : []),
+    ],
+  }));
+}
+
+export function toggleGroup(id: GroupId): void {
+  setUnfolded(id, !store.getState().unfolded.includes(id));
+}
+
+/** Show the whole group of this entry if the entry is hidden in it. */
+export function reveal(tlid: number, { player, moves }: AppState): void {
+  if (!player) return;
+  const { queue, playback, options } = player;
+  const isIn = ({ rows }: QueueGroup) =>
+    rows.some(({ entry }) => entry.tlid === tlid);
+  const groups = groupQueue(applyMoves(queue, moves), playback, options.random);
+  const group = groups.find(isIn);
+  if (group && !foldGroups([group], []).some(isIn)) setUnfolded(group.id, true);
+}
+
 /**
  * Whether two entries show the same. Every message brings new objects, and
  * Mopidy reuses ids after a restart, so neither identity nor `tlid` tells.
@@ -106,4 +191,19 @@ export function useQueue(): Entry[] | undefined {
   const queue = useAppState(({ player }) => player?.queue);
   const moves = useAppState(({ moves }) => moves);
   return useMemo(() => queue && applyMoves(queue, moves), [queue, moves]);
+}
+
+/** The queue in the groups that a template shows; undefined as for `useQueue`. */
+export function useShownGroups(): ShownGroup[] | undefined {
+  const queue = useQueue();
+  const current = useAppState(({ player }) => player?.playback.current) ?? null;
+  const heard = useAppState(({ player }) => player?.playback.heard);
+  const random = useAppState(({ player }) => player?.options.random) ?? false;
+  const unfolded = useAppState((app) => app.unfolded);
+  return useMemo(
+    () =>
+      queue &&
+      foldGroups(groupQueue(queue, { current, heard }, random), unfolded),
+    [queue, current, heard, random, unfolded],
+  );
 }

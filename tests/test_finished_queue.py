@@ -346,3 +346,14 @@ def test_a_song_that_starts_again_in_consume_mode_plays_on(
         assert current(mopidy) == f"fake:{index}"
         state = mopidy.core.playback.get_state().get(timeout=LIMIT)
         assert state == "playing"
+
+
+def test_clearing_a_finished_queue_keeps_what_was_added_since(tmp_path: Path) -> None:
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, _):
+        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
+
+        post(server, "queue/clear", {"only": "played"})
+        assert queued(mopidy) == ["fake:9"]
+        post(server, "playback/play", {})
+
+        assert current(mopidy) == "fake:9"

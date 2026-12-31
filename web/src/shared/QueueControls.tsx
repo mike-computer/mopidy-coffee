@@ -6,13 +6,14 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { useCommand } from "../core/commands";
-import type { RowState } from "../core/queue";
+import { type RowState, type ShownGroup, toggleGroup } from "../core/queue";
 import {
   arrangeable,
   type Mode,
   playEntry,
   removeEntry,
   stepMove,
+  useClearPlayed,
   useMode,
   useQueueTools,
 } from "../core/queue-actions";
@@ -282,6 +283,78 @@ export function QueueToolButtons({
         <span>{clear.label}</span>
       </ControlButton>
     </>
+  );
+}
+
+/** Around a button that goes together with the songs it is for. */
+function Leaving({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const place = ref.current!;
+    // In the cleanup of a layout effect it is still in the document.
+    return () => {
+      if (place.contains(document.activeElement)) focusQueueHeading();
+    };
+  }, []);
+  return <div ref={ref}>{children}</div>;
+}
+
+const what: Record<ShownGroup["id"], string> = {
+  played: "played songs",
+  now: "songs",
+  next: "songs to come",
+  all: "songs in the queue",
+};
+
+/** Shows all of a long group, and then fewer again. */
+export function FoldButton({
+  group: { id, total, long, cut },
+  className,
+}: {
+  group: ShownGroup;
+  className: string;
+}) {
+  if (!long) return null;
+  const folded = cut.before || cut.after;
+  const text = folded ? `Show all ${String(total)}` : "Show fewer";
+  return (
+    <Leaving>
+      <ControlButton
+        label={`${text} ${what[id]}`}
+        pending={false}
+        disabled={false}
+        onPress={({ currentTarget, detail }) => {
+          const above = currentTarget.closest("li")!.previousElementSibling;
+          flushSync(() => {
+            toggleGroup(id);
+          });
+          if (!folded) {
+            currentTarget.scrollIntoView({
+              block: "nearest",
+              behavior: "instant",
+            });
+          } else if (detail === 0 && cut.after) {
+            // With the keys, go on at the first of the songs that came, which
+            // now stand between.
+            (above?.nextElementSibling as HTMLElement | null)?.focus();
+          }
+        }}
+        className={className}
+      >
+        <span>{text}</span>
+      </ControlButton>
+    </Leaving>
+  );
+}
+
+export function ClearPlayedButton({ className }: { className: string }) {
+  const clear = useClearPlayed();
+  return (
+    <Leaving>
+      <ControlButton {...clear} className={className}>
+        <span>{clear.label}</span>
+      </ControlButton>
+    </Leaving>
   );
 }
 

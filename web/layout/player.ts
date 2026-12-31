@@ -1,5 +1,5 @@
 /** Stands in for Mopidy: the page gets its state from the test. */
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 type Source = {
   closed: boolean;
@@ -44,4 +44,18 @@ export async function push(page: Page, message: unknown): Promise<void> {
   await page.evaluate((data) => {
     window.sources?.at(-1)?.onmessage?.(new MessageEvent("message", { data }));
   }, JSON.stringify(message));
+}
+
+/** Unfold a long queue, for as long as the page is open. */
+export async function showAll(page: Page): Promise<void> {
+  // Playwright would scroll to the button. As by a pointer: with the keys, the
+  // focus goes on to the first song that was hidden, and the list with it.
+  await page.getByRole("button", { name: /^Show all / }).evaluateAll((all) => {
+    for (const button of all) {
+      button.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, detail: 1 }),
+      );
+    }
+  });
+  await expect(page.getByRole("button", { name: /^Show all / })).toHaveCount(0);
 }

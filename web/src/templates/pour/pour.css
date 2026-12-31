@@ -687,11 +687,35 @@
     font-weight: 700;
   }
 
-  .pour-group {
+  .pour-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
     height: 36px;
     padding: 12px 20px 0;
     font-size: 15px;
     font-weight: 700;
+    white-space: nowrap;
+
+    /* What was played can be shown and cleared: as high as its buttons. */
+    &:has(.pour-folds) {
+      align-items: center;
+      height: 44px;
+      padding-block: 0;
+      padding-right: 6px;
+    }
+  }
+  .pour-count {
+    font-weight: 550;
+  }
+  .pour-folds {
+    display: flex;
+    margin-left: auto;
+  }
+  .pour-more {
+    display: grid;
+    place-items: center;
+    height: 56px;
   }
 
   /*
@@ -1118,9 +1142,12 @@
     .pour-close {
       display: none;
     }
-    .pour-group,
+    .pour-head,
     .pour-empty {
       padding-inline: calc(var(--pour-wave) + 16px) 16px;
+    }
+    .pour-more {
+      padding-left: var(--pour-wave);
     }
     /* A lifted card and the focus ring stay clear of the waves. */
     .pour-row-in {
@@ -1191,7 +1218,7 @@
       padding: 0 0 calc(60px + env(safe-area-inset-bottom));
     }
     /* Low headings and rows, so that two entries are seen whole. */
-    .pour-group {
+    .pour-head:not(:has(.pour-folds)) {
       height: 24px;
       padding-top: 2px;
     }
@@ -1230,7 +1257,7 @@
   .pour-queue {
     top: calc(52px + env(safe-area-inset-top));
   }
-  .pour-group {
+  .pour-head:not(:has(.pour-folds)) {
     height: 20px;
     padding-top: 0;
   }

@@ -26,7 +26,7 @@ import {
   shortenedTexts,
   tapProblems,
 } from "./checks.ts";
-import { installPlayer, push } from "./player.ts";
+import { installPlayer, push, showAll } from "./player.ts";
 
 type Look = {
   family: string;
@@ -147,7 +147,7 @@ function queueScroll(page: Page): Promise<number> {
 }
 
 async function scrollQueueToStart(page: Page): Promise<void> {
-  await page.locator('[data-tlid="1"]').scrollIntoViewIfNeeded();
+  await page.locator("[data-tlid]").first().scrollIntoViewIfNeeded();
   await drawn(page);
 }
 
@@ -274,6 +274,15 @@ for (const look of Object.keys(looks) as TemplateId[]) {
     const views = isDesktop(page, look) ? [""] : ["", "#/queue"];
     for (const view of views) {
       await open(page, look, view);
+      const long = oddQueues["120 tracks"]!;
+      for (const [order, options] of [
+        ["shortened", state().options],
+        ["shortened in random mode", { ...state().options, random: true }],
+      ] as const) {
+        await send(page, playing(long[60]!, long, { options }));
+        expect.soft(await failures(page), `${order} ${view}`).toEqual([]);
+        await showAll(page); // From here on, every track is drawn.
+      }
       for (const [name, queue] of Object.entries(oddQueues)) {
         const random = { repeat: false, random: true, single: false };
         const states = {
@@ -522,6 +531,7 @@ for (const look of Object.keys(looks) as TemplateId[]) {
     const far = page.locator('[data-tlid="50"]');
     await open(page, look, "#/queue");
     await send(page, playing(queue[0]!, queue));
+    await showAll(page);
     // As after "Remove": the focus is on the next row's button.
     await remove(2).focus();
     await send(page, playing(queue[0]!, without(2)));
@@ -555,6 +565,7 @@ for (const look of Object.keys(looks) as TemplateId[]) {
     const queue = Array.from({ length: 60 }, (_, i) => entry(i + 1));
     await open(page, look, "#/queue");
     await send(page, playing(queue[0]!, queue));
+    await showAll(page);
     const row = page.locator('[data-tlid="30"]');
     // Only its upper edge shows.
     await row.evaluate((element) => {
@@ -800,6 +811,7 @@ for (const look of Object.keys(looks) as TemplateId[]) {
       title: `Track ${String(track.tlid)}`,
     }));
     await send(page, playing(queue[0]!, queue));
+    await showAll(page);
 
     const laidOut = await laidOutEntries(page);
     expect(laidOut).toBeGreaterThan(1);

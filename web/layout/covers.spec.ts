@@ -13,7 +13,7 @@ import {
 } from "../src/test/search-lines.ts";
 import { contrastProblems, layoutProblems, moved } from "./checks.ts";
 import { installCovers, type Picture, type Rgb } from "./covers.ts";
-import { push } from "./player.ts";
+import { push, showAll } from "./player.ts";
 import { answer, drawn, openPage, openPopup, popup, submit } from "./search.ts";
 
 const looks: TemplateId[] = ["pour", "line"];
@@ -283,6 +283,7 @@ for (const look of looks) {
     await openPage(page, look, "#/queue");
     const { asked } = await installCovers(page, () => square(RED));
     await push(page, playing(queueOf(1000)));
+    await showAll(page);
     await allShown(page);
 
     expect(asked.length).toBeGreaterThan(1);

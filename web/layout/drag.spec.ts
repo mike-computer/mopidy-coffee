@@ -7,7 +7,7 @@ import { type CDPSession, expect, type Page, test } from "@playwright/test";
 import type { State } from "../src/api/messages";
 import type { TemplateId } from "../src/core/template.ts";
 import { entry, snapshot, state } from "../src/test/messages.ts";
-import { installPlayer, push } from "./player.ts";
+import { installPlayer, push, showAll } from "./player.ts";
 
 const looks: TemplateId[] = ["pour", "line"];
 
@@ -202,6 +202,7 @@ for (const look of looks) {
     test.skip(project.name !== "phone");
     test.slow();
     const commands = await open(page, look, songs(1000));
+    await showAll(page);
     const from = await centre(grip(page, 3));
     const hand = await finger(page);
     await hand.down(from);

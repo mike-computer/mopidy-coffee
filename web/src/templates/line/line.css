@@ -1059,6 +1059,38 @@
     stroke-width: 14px;
   }
 
+  /* Beside the buttons that show hidden songs or clear the played ones. */
+  .line-played,
+  .line-more {
+    --station: 50%;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 52px;
+    padding: 0 8px 0 80px;
+    white-space: nowrap;
+
+    & h3 {
+      font-size: 14px;
+      font-weight: 700;
+    }
+    & .line-route .line-way {
+      --seg: var(--pale);
+    }
+  }
+
+  /* The buttons say it as well, and there is no room for both. */
+  @media (max-width: 359px) {
+    .line-played h3 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      opacity: 0;
+    }
+  }
+
   .line-end {
     position: relative;
     height: 64px;
@@ -1417,7 +1449,6 @@
     .line-list {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(244px, 1fr));
-      grid-auto-rows: 164px;
       align-content: start;
 
       & > ol {
@@ -1591,6 +1622,20 @@
     }
     .line-through {
       display: none;
+    }
+    /* Above the cells, and one of them. */
+    .line-played {
+      grid-column: 1 / -1;
+      padding-left: 16px;
+
+      & .line-route {
+        display: none;
+      }
+    }
+    .line-more {
+      height: 164px;
+      padding: 52px 8px 0 16px;
+      align-items: start;
     }
     .line-end {
       height: 164px;
