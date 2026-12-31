@@ -592,7 +592,7 @@ describeTemplates("keyboard shortcuts", (show) => {
 
     expect(sent()).toEqual([["queue/add", { uri: "local:2", at: "end" }]]);
     const add = within(row as HTMLElement).getByRole("button", {
-      name: "Add to end: Title of local:2",
+      name: "Add to queue: Title of local:2",
     });
     expect(add.getAttribute("aria-busy")).toBe("true");
     await answer(0, 204);
@@ -631,6 +631,30 @@ describeTemplates("keyboard shortcuts", (show) => {
     press({ key: "Enter", shiftKey: true });
     press({ key: "Enter", ctrlKey: true });
     expect(paths()).toHaveLength(3);
+  });
+
+  test("Keys of what is switched off do nothing", async () => {
+    document.documentElement.dataset["jumps"] = "";
+    try {
+      await ready();
+      await searched(found);
+      press("ArrowDown");
+
+      press({ key: "Enter", shiftKey: true });
+      press({ key: "Enter", ctrlKey: true });
+      await act(settled);
+      expect(paths()).toEqual([]);
+
+      press("?");
+      const does = within(help())
+        .getAllByRole("term")
+        .map(({ textContent }) => textContent);
+      expect(does).not.toContain("Play next");
+      expect(does).not.toContain("Play now");
+      expect(does).toContain("Play the song");
+    } finally {
+      document.documentElement.dataset["jumps"] = "now next";
+    }
   });
 
   test("a result that cannot play next says nothing of it", async () => {
@@ -789,7 +813,7 @@ describeTemplates("keyboard shortcuts", (show) => {
     );
     // Everything that Enter opens.
     expect(rows("In the search").map(([does]) => does)).toContain(
-      "Add to the end, or open an artist, album, folder or playlist",
+      "Add to the queue, or open an artist, album, folder or playlist",
     );
     expect(rows("Everywhere").map(([, keys]) => keys)).toEqual([
       "Space",
@@ -859,8 +883,8 @@ describeTemplates("keyboard shortcuts", (show) => {
     expect(titleOf(inPopup("Close search"))).toBe("Close search (Esc)");
     expect(titleOf(inPopup("All"))).toBe("All (1)");
     expect(titleOf(inPopup("Artists"))).toBe("Artists (3)");
-    expect(titleOf(inPopup("Add to end: Title of local:1"))).toBe(
-      "Add to end (Enter)",
+    expect(titleOf(inPopup("Add to queue: Title of local:1"))).toBe(
+      "Add to queue (Enter)",
     );
     expect(titleOf(inPopup("Play next: Title of local:1"))).toBe(
       "Play next (Shift+Enter)",
@@ -877,7 +901,8 @@ describeTemplates("keyboard shortcuts", (show) => {
       server.requests.at(-1)!.send(complete);
       await settled();
     });
-    for (const place of ["Play now", "Play next", "Add to end"]) {
+    fireEvent.click(inPopup("More for Origin"));
+    for (const place of ["Play now", "Play next", "Add all to queue"]) {
       expect(titleOf(inPopup(`${place}: Origin`))).toBeNull();
     }
     expect(titleOf(inPopup("Back"))).toBe("Back (Esc)");

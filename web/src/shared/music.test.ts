@@ -1,7 +1,13 @@
 import { expect, test } from "vitest";
 
 import { entry } from "../test/messages";
-import { artistsText, byLine, drawingIndex, titleSize } from "./music";
+import {
+  addressBehind,
+  artistsText,
+  byLine,
+  drawingIndex,
+  titleSize,
+} from "./music";
 
 const a = (length: number) => "a".repeat(length);
 
@@ -94,4 +100,14 @@ test("tracks without an album are told apart by their address", () => {
   expect(drawingIndex(entry(1), 1000)).toBe(
     drawingIndex(entry(2, { uri: "fake:1" }), 1000),
   );
+});
+
+test.each([
+  ["a b.mp3", "file:///music/a%20b.mp3", true],
+  ["100%.mp3", "file:///music/100%.mp3", true],
+  ["Blue", "local:track:jazz/blue.mp3", false],
+  // Shown as the title already.
+  ["youtube:video:x", "youtube:video:x", false],
+])("the address behind the title %s", (title, uri, shown) => {
+  expect(addressBehind({ title, uri })).toBe(shown ? uri : null);
 });

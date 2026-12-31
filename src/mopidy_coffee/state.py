@@ -12,6 +12,8 @@ from mopidy.types import PlaybackState
 type Json = dict[str, Any]
 
 TOLERANCE_MS = 1000
+# What mopidy-youtube says of every video without an album.
+NO_ALBUM = "YouTube Playlist"
 
 
 def make_entry(tl_track: TlTrack) -> Json:
@@ -22,15 +24,18 @@ def make_entry(tl_track: TlTrack) -> Json:
 def make_track_row(track: Track) -> Json:
     """A track as clients get it. Any metadata may be missing."""
     artists = names_of(track.artists)
+    album = (track.album and track.album.name) or None
+    if album == NO_ALBUM and track.album and not track.album.uri:
+        album = None
     row: Json = {
         "uri": track.uri,
         "title": make_title(track.name, track.uri),
         "artists": artists,
-        "album": (track.album and track.album.name) or None,
+        "album": album,
         "lengthMs": track.length or None,
     }
     # Addresses are left out if there are none, so that a long queue does not grow.
-    if track.album and track.album.name and track.album.uri:
+    if album and track.album and track.album.uri:
         row["albumUri"] = track.album.uri
     uris = _uris_of(artists, track.artists)
     if any(uris):

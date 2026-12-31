@@ -45,8 +45,8 @@ function deferred() {
 }
 
 const modules = {
-  pour: { default: look("Pour") },
-  line: { default: look("Line") },
+  pour: { default: look("Pour"), Cover: () => null },
+  line: { default: look("Line"), Cover: () => null },
 };
 
 function fakeLoaders() {

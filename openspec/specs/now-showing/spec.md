@@ -78,6 +78,11 @@ Every template SHALL show all queue entries in their order with title, artists a
 - **WHEN** the queue is shown
 - **THEN** it says "The queue is empty"
 
+#### Scenario: Pour's queue fills the whole column
+- **GIVEN** Pour on a desktop, with a current song
+- **WHEN** the queue is shown
+- **THEN** every row, with the background of the current one, reaches from the wavy edge of the column to the edge of the screen
+
 ### Requirement: On a small screen the queue has its own address
 A template that hides its queue on small screens SHALL show it at the address `#/queue`. The browser's back button and the close control SHALL both lead back to the player. Where the queue is always shown, it SHALL be usable at both addresses, and `#/queue` SHALL move to it.
 
@@ -156,7 +161,7 @@ Every template SHALL show the newest failed command in words, whole also with a 
 - **THEN** the failure is shown in its place, and then the offer again
 
 ### Requirement: Shortened text can be read in full
-Wherever a title, artist or album may be shortened, activating it SHALL open a dialog with the full title, the stream title, all artists, the album, the length and the address of the track. It SHALL work by touch, mouse and keyboard.
+Wherever a title, artist or album may be shortened, activating it SHALL open a dialog with the full title, the stream title, all artists, the album, the length and the cover of the track. Its address SHALL be shown only when the title is no more than the last part of it. It SHALL work by touch, mouse and keyboard.
 
 #### Scenario: Tapping a shortened title shows it in full
 - **GIVEN** a current track whose title, artists and album are too long to fit
@@ -177,6 +182,11 @@ Wherever a title, artist or album may be shortened, activating it SHALL open a d
 - **GIVEN** the details of the current track are open
 - **WHEN** the next track starts
 - **THEN** the dialog still shows the track it was opened for
+
+#### Scenario: The details have no technical data
+- **GIVEN** a song with a title of its own
+- **WHEN** its details are opened
+- **THEN** they show its cover, title, length, artists and album, and not its address
 
 ### Requirement: A track without a cover has a drawing
 Every template SHALL show a drawing in its own style wherever a cover belongs, at once, until the cover has arrived, and for good when there is none. The same album SHALL always get the same drawing, on every device, and tracks without an album SHALL be told apart by their address.

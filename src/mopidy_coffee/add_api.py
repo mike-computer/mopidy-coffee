@@ -114,9 +114,16 @@ def listed_tracks(found: Answer, *, folder: bool) -> list[Track]:
 
 class AddHandler(CommandHandler):
     def initialize(  # ty: ignore[incompatible-method-override]
-        self, *, sources: Sources, hub: StateHub, memory: SongMemory, **options: Any
+        self,
+        *,
+        sources: Sources,
+        hub: StateHub,
+        memory: SongMemory,
+        places: frozenset[Place],
+        **options: Any,
     ) -> None:
         super().initialize(**options)
+        self._places = places
         self._sources, self._hub, self._memory = sources, hub, memory
 
     async def post(self) -> None:
@@ -127,6 +134,12 @@ class AddHandler(CommandHandler):
         place = body.get("at")
         if not text or place not in ("now", "next", "end"):
             raise invalid('uri must be a text, and at "now", "next" or "end".')
+        if place not in self._places:
+            raise ApiError(
+                HTTPStatus.FORBIDDEN,
+                "switched_off",
+                f'"Play {place}" is switched off here. Add songs to the queue instead.',
+            )
         # A pasted link, translated as in a search. "" is one that nobody opens.
         uri = to_uri(text)
         uri = text if uri is None else uri

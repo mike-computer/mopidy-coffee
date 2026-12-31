@@ -60,7 +60,7 @@ The state SHALL consist of the sections playback, mixer, options and queue. An u
 - **THEN** clients are told that the song plays until the next one is heard
 
 ### Requirement: Track data is safe to display
-Every queue entry and the current track SHALL have a non-empty title. Artists SHALL be a sorted list of the known names. Unknown album and length SHALL be `null`.
+Every queue entry and the current track SHALL have a non-empty title. Artists SHALL be a sorted list of the known names. Unknown album and length SHALL be `null`, also when a source gives a stand-in for a missing album.
 
 #### Scenario: A track without metadata still has a title
 - **GIVEN** a track without name, artists, album and length
@@ -81,6 +81,11 @@ Every queue entry and the current track SHALL have a non-empty title. Artists SH
 - **GIVEN** an empty queue and no mixer
 - **WHEN** a client connects
 - **THEN** the snapshot has no current track, an empty queue, and `null` for volume and mute
+
+#### Scenario: The stand-in for a missing album is not shown
+- **GIVEN** a video of mopidy-youtube, whose album is named "YouTube Playlist" and has no address
+- **WHEN** it is in the queue
+- **THEN** its album is `null`
 
 ### Requirement: The playback position stays correct without delaying Mopidy
 The system SHALL send the position as of the moment of sending. While clients are connected it SHALL compare the position with the audio output every 5 seconds and push it only when it is more than 1 second off from what clients were told. After a playback event, such as a seek, it SHALL push the position when it differs at all from what clients were told. Reading it SHALL NOT make core wait for a backend.

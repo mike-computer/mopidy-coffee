@@ -151,6 +151,28 @@ def test_a_song_is_played_now(shopping: tuple[FakeMopidy, Server, Any]) -> None:
     assert playing(mopidy) == ("playing", "fake:9")
 
 
+@pytest.mark.parametrize(("place", "other"), [("now", "next"), ("next", "now")])
+def test_what_is_switched_off_is_refused(
+    tmp_path: Path, place: str, other: str
+) -> None:
+    now, following = place != "now", place != "next"
+    with (
+        running_mopidy() as mopidy,
+        running_server(
+            mopidy.core, tmp_path, play_now=now, play_next=following
+        ) as server,
+    ):
+        play_two(mopidy)
+
+        body = error_of(add(server, "fake:9", place), 403, "switched_off")
+
+        assert body["message"].startswith(f'"Play {place}" is switched off')
+        assert queued(mopidy) == ["fake:1", "fake:2"]
+        assert playing(mopidy) == ("playing", "fake:1")
+        added(server, "fake:9", other)
+        added(server, "fake:8", "end")
+
+
 @pytest.mark.parametrize("place", ["end", "next", "now"])
 def test_an_album_is_added_in_its_own_order(
     shopping: tuple[FakeMopidy, Server, Any], place: str

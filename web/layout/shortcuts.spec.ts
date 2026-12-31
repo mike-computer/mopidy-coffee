@@ -518,7 +518,13 @@ for (const look of looks) {
           await expect(current).toBeFocused();
           await expect(current).toBeInViewport({ ratio: 0.99 });
           expect(await uncovered(current)).toBe(true);
-          await expect(current).not.toHaveCSS("outline-style", "none");
+          // Pour's desktop has the ring on the card, clear of the wavy edge.
+          const rings = await current.evaluate((element) =>
+            [element, element.querySelector("[data-card]")].map(
+              (part) => part && getComputedStyle(part).outlineStyle,
+            ),
+          );
+          expect(rings).toContain("solid");
         }
       });
     });
@@ -617,10 +623,7 @@ for (const look of looks) {
     test("a result whose button is hidden is answered in words", async ({
       page,
     }) => {
-      test.skip(
-        look !== "pour" || test.info().project.name !== "phone",
-        "only Pour hides buttons of a result, in a small window",
-      );
+      test.skip(test.info().project.name !== "phone", "the same at every size");
       await open(page, look);
       await searched(page);
       await page.keyboard.press("ArrowDown");

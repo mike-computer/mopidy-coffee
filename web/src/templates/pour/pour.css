@@ -69,6 +69,8 @@
 @layer components {
   .pour {
     --pour-side: clamp(380px, 31vw, 480px);
+    /* How far the queue's wavy edge reaches over the ink on a desktop. */
+    --pour-wave: 31px;
     /* Room left and right of a centred column of at most 600 px. */
     --pour-gutter: max(20px, 50vw - 300px);
     --pour-ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -1088,17 +1090,15 @@
       z-index: 5;
       top: 0;
       left: auto;
-      width: var(--pour-side);
+      width: calc(var(--pour-side) + var(--pour-wave));
       padding: 0;
+      /* The whole column has the wavy edge, so its rows reach it, too. */
+      mask:
+        var(--pour-edge-side) 0 0 / 32px 100% no-repeat,
+        linear-gradient(#000 0 0) var(--pour-wave) 0 / 100% 100% no-repeat;
 
       & > .pour-edge {
-        top: 0;
-        right: auto;
-        bottom: 0;
-        left: -31px;
-        width: 32px;
-        height: auto;
-        mask: var(--pour-edge-side) 0 0 / 100% 100%;
+        display: none;
       }
     }
     .pour-queue-head {
@@ -1108,7 +1108,7 @@
         "tools"
         "modes";
       grid-template-rows: 80px 44px 52px;
-      padding: 0 16px;
+      padding: 0 16px 0 calc(var(--pour-wave) + 16px);
 
       & h2 {
         padding-top: 24px;
@@ -1120,10 +1120,20 @@
     }
     .pour-group,
     .pour-empty {
-      padding-inline: 16px;
+      padding-inline: calc(var(--pour-wave) + 16px) 16px;
     }
+    /* A lifted card and the focus ring stay clear of the waves. */
     .pour-row-in {
+      margin-left: var(--pour-wave);
       padding-inline: 16px 8px;
+    }
+    .pour-row:focus-visible {
+      outline: none;
+
+      & > .pour-row-in {
+        outline: 3px solid currentColor;
+        outline-offset: -3px;
+      }
     }
   }
 
@@ -1458,117 +1468,6 @@
     }
     & .search-heading {
       font-weight: 750;
-    }
-    & .search-filter {
-      border-radius: 16px;
-      background: var(--pour-tint);
-
-      &[aria-pressed="true"] {
-        background: var(--pour-ink);
-      }
-    }
-    & .search-add {
-      border-radius: 23px;
-      background: var(--pour-tint);
-      font-weight: 650;
-
-      &[data-place="end"] {
-        background: var(--pour-ink);
-        color: var(--pour-paper);
-      }
-    }
-    & .search-opened .search-add {
-      min-height: 46px;
-    }
-    /* A title of two lines needs more than the shared row has. */
-    & .search-song:not([data-open]) {
-      height: 76px;
-      contain-intrinsic-size: auto 76px;
-    }
-
-    /*
-     * A row has one button, "+". Unfolded, it has all three below, with their
-     * names.
-     */
-    & .search-song > .search-acts {
-      grid-column: 3;
-
-      & > .search-add {
-        width: 44px;
-        background: none;
-        color: var(--pour-ink);
-
-        & .search-word {
-          display: none;
-        }
-        &:not([data-place="end"]) {
-          display: none;
-        }
-      }
-    }
-    & .search-song[data-open] > .search-acts {
-      grid-column: 1 / -1;
-      gap: 6px;
-
-      & > .search-add {
-        display: flex;
-        /* By its words, or "Add to end" does not fit a third at 360 px. */
-        flex: 1 1 auto;
-        width: auto;
-        min-height: 46px;
-        gap: 4px;
-        padding-inline: 8px;
-        font-size: 14px;
-        background: var(--pour-tint);
-
-        &[data-place="end"] {
-          background: var(--pour-ink);
-          color: var(--pour-paper);
-        }
-        & .search-word {
-          display: inline;
-        }
-      }
-    }
-  }
-
-  /* A phone has no room for a word beside its icon. */
-  @media (max-width: 559px) {
-    .pour-find .search-song[data-open] > .search-acts > .search-add {
-      flex: 1 1 0;
-      flex-direction: column;
-      gap: 2px;
-      min-width: 0;
-      min-height: 52px;
-    }
-  }
-
-  /* A large screen shows all three on every row, without words. */
-  @media (min-width: 900px) and (min-height: 560px) {
-    .pour-find {
-      & .search-song > .search-acts,
-      & .search-song[data-open] > .search-acts {
-        grid-column: 3;
-        grid-row: 1;
-        align-self: center;
-
-        & > .search-add {
-          display: flex;
-          flex: none;
-          width: 44px;
-          min-height: 44px;
-          background: var(--pour-tint);
-          color: var(--pour-ink);
-
-          &[data-place="end"] {
-            background: var(--pour-ink);
-            color: var(--pour-paper);
-          }
-          & .search-word {
-            display: none;
-          }
-        }
-      }
     }
   }
 }

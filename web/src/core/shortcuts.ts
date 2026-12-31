@@ -6,6 +6,8 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
+import { type Jump, offeredJumps } from "./jumps";
+
 export type Group = "everywhere" | "search" | "queue";
 
 type Shortcut = {
@@ -19,6 +21,8 @@ type Shortcut = {
   repeats?: true;
   /** Only for the result or song that was reached with the keys. */
   picked?: true;
+  /** Only while the server offers it. */
+  jump?: Jump;
 };
 
 const list = {
@@ -58,7 +62,7 @@ const list = {
   },
   addEnd: {
     group: "search",
-    does: "Add to the end, or open an artist, album, folder or playlist",
+    does: "Add to the queue, or open an artist, album, folder or playlist",
     keys: ["Enter"],
     picked: true,
   },
@@ -67,12 +71,14 @@ const list = {
     does: "Play next",
     keys: ["Shift+Enter"],
     picked: true,
+    jump: "next",
   },
   addNow: {
     group: "search",
     does: "Play now",
     keys: ["Mod+Enter"],
     picked: true,
+    jump: "now",
   },
   filter: {
     group: "search",
@@ -112,7 +118,10 @@ export const shortcuts: Record<ShortcutId, Shortcut> = list;
 const ids = Object.keys(list) as ShortcutId[];
 
 export const shortcutsOf = (group: Group) =>
-  ids.filter((id) => shortcuts[id].group === group);
+  ids.filter((id) => {
+    const { group: own, jump } = shortcuts[id];
+    return own === group && (!jump || offeredJumps().includes(jump));
+  });
 
 /** Whether it is made of signs or digits, which can be turned off. */
 export const isSign = (id: ShortcutId) => shortcuts[id].keys[0]!.length === 1;

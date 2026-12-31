@@ -75,25 +75,47 @@
     cursor: pointer;
   }
 
+  /* The one filled control of the field, so that it is found. */
+  .search-submit {
+    border-radius: min(var(--radius), 22px);
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
   .search-close {
-    width: 48px;
+    flex: none;
+    min-width: 48px;
     height: 48px;
+    padding: 0 8px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  /*
+   * The types, then what the search is doing beside the choice of its sources.
+   * Without a background, headless Chromium left the player's pixels here.
+   */
+  .search-bar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 0 12px;
+    background: inherit;
   }
 
   /* Always as high, so that a change of state moves nothing. */
   .search-note {
     display: flex;
-    flex: none;
+    flex: 1;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
+    min-width: 0;
     height: 48px;
-    padding: 0 8px 0 20px;
-    /* Without one, headless Chromium left the player's pixels in this row. */
-    background: inherit;
+    padding-left: 8px;
     font-size: 14px;
 
     & > p {
-      flex: 1;
       min-width: 0;
       color: var(--muted);
     }
@@ -111,43 +133,24 @@
     cursor: pointer;
   }
 
-  .search-filters {
-    display: flex;
-    flex: none;
-    flex-direction: column;
-    gap: 6px;
-    padding: 6px 12px 0;
-  }
-
+  /* One control with four parts. */
   .search-kinds {
     display: grid;
+    flex: 0 0 100%;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  .search-sources {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-    gap: 6px;
+    /* The line below may have two rows of text, which must not touch it. */
+    margin-bottom: 4px;
+    border-radius: min(var(--radius), 22px);
+    background: var(--wash);
   }
 
   .search-filter {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-width: 0;
     min-height: 44px;
-    padding: 2px 6px;
-    background: var(--wash);
-    font-size: 14px;
+    border-radius: inherit;
+    font-size: 15px;
     font-weight: 700;
-    line-height: 1.3;
     cursor: pointer;
 
-    & > span {
-      max-width: 100%;
-    }
     &[aria-pressed="true"] {
       background: var(--accent);
       color: var(--on-accent);
@@ -155,12 +158,45 @@
   }
 
   .search-source {
-    min-height: 48px;
-  }
+    display: flex;
+    position: relative;
+    flex: none;
+    align-items: center;
+    max-width: 50%;
 
-  .search-state {
-    font-size: 13px;
-    font-weight: 500;
+    & > select {
+      width: 100%;
+      min-width: 0;
+      height: 44px;
+      padding: 0 26px 0 8px;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      text-align: right;
+      text-overflow: ellipsis;
+      cursor: pointer;
+      appearance: none;
+    }
+    /* Some systems draw the list in the page's colours, others in their own. */
+    & option {
+      background: #ffffff;
+      color: #000000;
+    }
+    &::after {
+      position: absolute;
+      right: 11px;
+      width: 7px;
+      height: 7px;
+      margin-top: -4px;
+      border: solid currentColor;
+      border-width: 0 2px 2px 0;
+      rotate: 45deg;
+      pointer-events: none;
+      content: "";
+    }
   }
 
   .search-list {
@@ -227,18 +263,18 @@
    */
   .search-song {
     display: grid;
-    grid-template-columns: 48px minmax(0, 1fr) auto;
+    grid-template-columns: 56px minmax(0, 1fr) 44px;
     align-items: center;
     column-gap: 12px;
-    height: 68px;
-    padding: 0 8px 0 20px;
+    height: 76px;
+    padding: 0 12px 0 20px;
     content-visibility: auto;
-    contain-intrinsic-size: auto 68px;
+    contain-intrinsic-size: auto 76px;
   }
 
   .search-item {
     content-visibility: auto;
-    contain-intrinsic-size: auto 68px;
+    contain-intrinsic-size: auto 76px;
   }
 
   .search-text {
@@ -309,36 +345,56 @@
     }
   }
 
+  .search-under {
+    display: none;
+  }
+
   /* Unfolded, a row is as high as all that it says. */
   .search-song[data-open] {
-    row-gap: 8px;
+    align-items: start;
     height: auto;
     padding-block: 10px;
     content-visibility: visible;
 
+    & > .search-text {
+      min-height: 56px;
+    }
+    & > .search-add {
+      margin-block: 6px;
+    }
     & .search-by {
       flex-wrap: wrap;
       white-space: normal;
     }
+    /* Below the title, and so away from the "+" beside it. */
+    & > .search-under {
+      display: block;
+      grid-column: 2 / -1;
+    }
   }
 
-  .search-details {
-    grid-column: 1 / -1;
+  .search-hint {
+    color: var(--muted);
     font-size: 14px;
-    line-height: 1.4;
-
-    & dt {
-      color: var(--muted);
-      font-size: 13px;
-    }
-    & dd {
-      margin-bottom: 4px;
-    }
   }
 
-  .search-acts {
+  /* The artists and the album: names in one line, as long as they fit. */
+  .search-credits {
     display: flex;
-    gap: 4px;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 20px;
+
+    & > * {
+      min-width: 0;
+    }
+    /* A name that is no link stands as high as one that is. */
+    & dd,
+    & > p {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+    }
   }
 
   .search-add {
@@ -348,6 +404,10 @@
     gap: 6px;
     min-width: 44px;
     min-height: 44px;
+    padding: 0 16px;
+    border-radius: min(var(--radius), 22px);
+    background: var(--wash);
+    font-weight: 700;
     white-space: nowrap;
     cursor: pointer;
 
@@ -367,6 +427,41 @@
     }
   }
 
+  .search-main {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  /* A row has one button, and its sign is enough. */
+  .search-song > .search-add {
+    width: 44px;
+    padding: 0;
+
+    & > .search-word {
+      display: none;
+    }
+  }
+
+  .search-all {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  /* Only words: they must not look like the way to add a song. */
+  .search-jumps {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 20px;
+
+    & > .search-add {
+      padding: 0;
+      background: none;
+      font-size: 15px;
+      font-weight: 500;
+    }
+  }
+
   .search-more {
     margin-left: 12px;
   }
@@ -377,7 +472,7 @@
       align-items: center;
       gap: 12px;
       width: 100%;
-      min-height: 68px;
+      min-height: 76px;
       padding: 0 20px;
       cursor: pointer;
 
@@ -392,9 +487,9 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 48px;
-    height: 48px;
-    border-radius: min(var(--radius), 14px);
+    width: 56px;
+    height: 56px;
+    border-radius: min(var(--radius), 12px);
     background: var(--wash);
   }
 
@@ -405,42 +500,31 @@
     gap: 12px;
   }
 
-  /* The artists and the album of a song. */
   .search-links {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 12px;
+    column-gap: 20px;
+    min-width: 0;
   }
 
   /* A name of one letter is a target, too. */
   .search-link {
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
     min-width: 44px;
+    max-width: 100%;
     min-height: 44px;
-    padding: 4px 12px;
-    border-radius: min(var(--radius), 14px);
-    background: var(--wash);
     font-weight: 700;
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
     cursor: pointer;
   }
 
   .search-opened {
-    padding: 0 20px 12px;
-
-    & .search-acts {
-      margin-top: 10px;
-
-      /* By its words, or "Add to end" does not fit a third of a phone. */
-      & > .search-add {
-        flex: 1 1 auto;
-        max-width: 220px;
-        gap: 4px;
-        padding-inline: 8px;
-        font-size: 14px;
-      }
-    }
+    padding: 8px 20px 12px;
   }
 
   .search-back {
@@ -448,8 +532,7 @@
     align-items: center;
     gap: 6px;
     min-height: 44px;
-    margin-left: -4px;
-    padding: 0 4px;
+    padding: 0 8px;
     font-weight: 700;
     cursor: pointer;
   }
@@ -494,22 +577,22 @@
     & > i {
       display: block;
       position: relative;
-      height: 68px;
+      height: 76px;
 
       &::before {
         position: absolute;
         top: 10px;
         left: 20px;
-        width: 48px;
-        height: 48px;
-        border-radius: 50%;
+        width: 56px;
+        height: 56px;
+        border-radius: min(var(--radius), 12px);
         background: var(--wash);
         content: "";
       }
       &::after {
         position: absolute;
-        top: 20px;
-        left: 80px;
+        top: 24px;
+        left: 88px;
         width: min(240px, 50%);
         height: 28px;
         background:
@@ -531,64 +614,29 @@
     pointer-events: none;
   }
 
-  /* A phone has no room for a word beside its icon. */
-  @media (max-width: 559px) {
-    .search-opened .search-acts > .search-add {
-      flex: 1 1 0;
-      flex-direction: column;
-      gap: 2px;
-      min-width: 0;
-      min-height: 52px;
-    }
-  }
-
-  /* The narrowest screens, or "Add to end" has no room around it. */
-  @media (max-width: 359px) {
-    .search-opened .search-add .search-word,
-    .pour-find .search-song[data-open] .search-word {
-      font-size: 13px;
-    }
-  }
-
-  /*
-   * A low screen: the filters in one row that scrolls sideways, and less
-   * around them, so that two whole rows of songs can be seen.
-   */
   @media (max-height: 420px) {
     .search-head {
       padding-block: 4px;
     }
 
-    .search-filters {
-      flex-direction: row;
-      gap: 24px;
-      padding-block: 4px;
-      overflow: auto hidden;
-      overscroll-behavior: contain;
-      scrollbar-width: none;
-    }
-
-    .search-kinds,
-    .search-sources {
-      display: flex;
-      flex: none;
-    }
-
-    .search-popup .search-filters > div > .search-filter {
-      /* Of one width, or a filter moves when another's words change. */
-      flex: none;
-      width: 104px;
-      height: 44px;
-      min-height: 44px;
-      padding: 0 8px;
-    }
-
-    .search-popup .search-kinds > .search-filter {
-      width: 72px;
-    }
-
     .search-note {
       height: 44px;
+    }
+  }
+
+  /* Wide enough for one line, which a low screen needs, too. */
+  @media (min-width: 640px) {
+    .search-bar {
+      flex-wrap: nowrap;
+      gap: 8px;
+    }
+    .search-kinds {
+      flex: none;
+      grid-template-columns: repeat(4, 80px);
+      margin-bottom: 0;
+    }
+    .search-source {
+      max-width: 260px;
     }
   }
 
@@ -602,18 +650,8 @@
     .search-head {
       padding: 16px 16px 8px 20px;
     }
-    .search-filters {
-      flex-direction: row;
-      /* Or two chosen filters look like two choices of one group. */
-      gap: 24px;
+    .search-bar {
       padding-inline: 20px;
-    }
-    .search-kinds {
-      flex: none;
-      grid-template-columns: repeat(4, 84px);
-    }
-    .search-sources {
-      flex: 1;
     }
     /* Songs left, artists and albums right. */
     .search-block {

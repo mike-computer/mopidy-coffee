@@ -198,12 +198,12 @@ A folder with 2 to 100 songs of its own SHALL offer to add them together, also a
 
 #### Scenario: A folder with only songs is added as a whole
 - **GIVEN** an opened folder "Jazz" with 12 songs and nothing else
-- **THEN** the line says "Folder · 12 songs", and the last button is named "Add to end: Jazz, 12 songs"
+- **THEN** the line says "Folder · 12 songs", and the first button is named "Add all to queue: Jazz, 12 songs"
 - **AND** pressing it sends one command for the folder
 
 #### Scenario: A folder with folders says that they are left out
 - **GIVEN** an opened folder "Jazz" with 12 songs and 2 folders
-- **THEN** the line says "Folder · adds its 12 songs, not its folders", and the last button is named "Add to end: Jazz, its 12 songs, not its folders"
+- **THEN** the line says "Folder · adds its 12 songs, not its folders", and the first button is named "Add all to queue: Jazz, its 12 songs, not its folders"
 
 #### Scenario: A folder with too many songs says so
 - **WHEN** an opened folder has more than 100 songs, or has songs and is cut

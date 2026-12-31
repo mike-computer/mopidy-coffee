@@ -26,8 +26,8 @@ function Working() {
 }
 
 const loaders = {
-  pour: () => Promise.resolve({ default: Broken }),
-  line: () => Promise.resolve({ default: Working }),
+  pour: () => Promise.resolve({ default: Broken, Cover: () => null }),
+  line: () => Promise.resolve({ default: Working, Cover: () => null }),
 };
 
 beforeEach(() => {

@@ -205,7 +205,7 @@ describeTemplates("the queue is shown in order", (show) => {
 
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText("Track 3")).toBeTruthy();
-    expect(dialog.getByText("fake:3")).toBeTruthy();
+    expect(dialog.queryByText("fake:3")).toBeNull();
   });
 });
 

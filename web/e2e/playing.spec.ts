@@ -26,8 +26,8 @@ test("A song is found and played, and every device follows", async ({
   const both = [page, other];
 
   await search(page, "tone");
-  await press(button(popup(page), "Add to end: Tone A"));
-  await press(button(popup(page), "Add to end: Tone C sharp"));
+  await press(button(popup(page), "Add to queue: Tone A"));
+  await press(button(popup(page), "Add to queue: Tone C sharp"));
   await expect(popup(page).getByText("In queue")).toHaveCount(2);
   await closeSearch(page);
 

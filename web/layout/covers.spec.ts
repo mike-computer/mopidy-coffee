@@ -221,12 +221,8 @@ for (const look of looks) {
 
     expect(misfits(places)).toEqual([]);
     expect(await layoutProblems(page)).toEqual([]);
-    // A look may leave a song without a cover where there is no room.
-    const songs = popup(page).locator(".search-song .cover");
-    const none = look === "line" && page.viewportSize()!.width < 560;
-    await expect(songs.first()).toBeVisible({ visible: !none });
-    if (!none)
-      await expect(songs.first().locator("> :nth-child(2)")).toBeVisible();
+    const song = popup(page).locator(".search-song .cover").first();
+    await expect(song.locator("> :nth-child(2)")).toBeVisible();
   });
 
   test(`${look}: black bars are cut off`, async ({ page }) => {

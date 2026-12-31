@@ -110,7 +110,7 @@ test("a second press while the first is pending does nothing", async () => {
 test.each([
   ["now", "Playing Title of a:1"],
   ["next", "Playing next: Title of a:1"],
-  ["end", "Added to the end: Title of a:1"],
+  ["end", "Added to the queue: Title of a:1"],
 ] as const)(
   "a success at %s is said, and shown for two seconds",
   async (place, said) => {

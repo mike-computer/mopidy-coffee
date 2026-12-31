@@ -526,7 +526,6 @@ describeTemplates("playlists", (show) => {
 
     expect(inDialog().queryByText("Unknown artist")).toBeNull();
     expect(inDialog().queryByText(/No length/)).toBeNull();
-    expect(inDialog().getByText("Address")).toBeTruthy();
   });
 
   test("A playlist is found and added", async () => {
@@ -538,10 +537,11 @@ describeTemplates("playlists", (show) => {
     expect(facts()).toBe("Playlist · 12 songs");
     expect(noButton("Save")).toBeNull();
     expect(said()).toContain("12 songs");
+    press("More for Friday, 12 songs");
     expect(button("Play now: Friday, 12 songs")).toBeTruthy();
     expect(button("Play next: Friday, 12 songs")).toBeTruthy();
     await act(async () => {
-      press("Add to end: Friday, 12 songs");
+      press("Add all to queue: Friday, 12 songs");
       await settled();
     });
     expect(server.commands.map(({ path, body }) => [path, body])).toEqual([
@@ -556,7 +556,9 @@ describeTemplates("playlists", (show) => {
 
     expect(said()).toContain("Only the first 500 songs are listed.");
     expect(facts()).toBe("Playlist · adds its first 500 songs");
-    expect(button("Add to end: Friday, its first 500 songs")).toBeTruthy();
+    expect(
+      button("Add all to queue: Friday, its first 500 songs"),
+    ).toBeTruthy();
   });
 
   test.each([
@@ -570,7 +572,7 @@ describeTemplates("playlists", (show) => {
       await opened({ tracks: songs(count) });
 
       expect(facts()).toBe(line);
-      expect(noButton(/^Add to end: Friday/)).toBeNull();
+      expect(noButton(/^Add all to queue: Friday/)).toBeNull();
     },
   );
 

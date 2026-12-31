@@ -1113,3 +1113,32 @@ test("line: every row's piece of the route fills its row", async ({ page }) => {
   );
   expect(gaps).toEqual([]);
 });
+
+// The wavy edge once lay outside the list, so the current song's band ended
+// short of it and looked pushed in.
+test("Pour's queue fills the whole column @edge", async ({ page }) => {
+  test.skip(!isDesktop(page, "pour"), "a sheet, without an edge at its side");
+  await open(page, "pour");
+  const queue = Array.from({ length: 6 }, (_, i) => entry(i + 1));
+  await send(page, playing(queue[2]!, queue));
+
+  const { painted, rows, right } = await page.evaluate(() => {
+    const column = document.querySelector(".pour-queue")!;
+    const lefts = (elements: Iterable<Element>) =>
+      [...elements]
+        .map((element) => element.getBoundingClientRect())
+        .filter(({ width }) => width > 0)
+        .map(({ left }) => left);
+    const current = column.querySelector('[data-state="current"]')!;
+    return {
+      painted: Math.min(
+        ...lefts([column, ...column.querySelectorAll(".pour-edge")]),
+      ),
+      rows: lefts(column.querySelectorAll("[data-tlid]")),
+      right: current.getBoundingClientRect().right,
+    };
+  });
+
+  expect(new Set(rows)).toEqual(new Set([painted]));
+  expect(right).toBe(page.viewportSize()!.width);
+});

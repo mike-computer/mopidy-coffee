@@ -65,7 +65,7 @@ test("A saved playlist is still whole after a restart", async ({
     await expect(song).toContainText("Test Tones");
     await expect(song).toContainText("0:19");
   }
-  await press(button(popup(page), "Add to end: Friday, 2 songs"));
+  await press(button(popup(page), "Add all to queue: Friday, 2 songs"));
   await closeSearch(page);
 
   await openQueue(page);

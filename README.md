@@ -96,9 +96,13 @@ The extension is enabled by default, and its page is at the root of Mopidy's web
 enabled = true
 path = /
 template = pour
+play_now = true
+play_next = true
 ```
 
 `template` is the look of the page on devices where nobody has chosen one: `pour` or `line`. Each user can choose another look on their own device. Any other value disables the extension, and Mopidy logs the valid names.
+
+`play_now` and `play_next` offer "Play now" and "Play next" for songs in the search. Set one to `false` to switch it off for everyone. With both off, songs from the search can only be added to the end of the queue.
 
 `path` moves the page. Each part of it may contain letters, digits and `. _ ~ -`, and it must not be `/mopidy` or below it:
 

@@ -18,6 +18,7 @@ import {
 } from "../core/shortcuts";
 import type { Entry } from "../core/store";
 import { chooseTemplate, templates, useTemplates } from "../core/template";
+import { addressBehind } from "./music";
 import { MusicText } from "./MusicText";
 import { AlbumLink, ArtistLinks } from "./SongLinks";
 
@@ -50,6 +51,7 @@ export function Dialogs() {
         <Modal
           key="song"
           title="Song details"
+          untitled
           orphaned={() => {
             focusEntry(dialog.entry.tlid);
           }}
@@ -82,6 +84,7 @@ function Modal({
   title,
   orphaned,
   wide = false,
+  untitled = false,
   children,
 }: {
   title: string;
@@ -89,6 +92,8 @@ function Modal({
   orphaned: () => void;
   /** Two columns where there is room, and the focus on the title. */
   wide?: boolean;
+  /** The content has a heading of its own; the title is only said. */
+  untitled?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -124,7 +129,9 @@ function Modal({
         // Or a long list would open at its end, at its first control.
         ref={wide ? heading : undefined}
         tabIndex={wide ? -1 : undefined}
-        className="mb-3 text-xl font-semibold outline-none"
+        className={
+          untitled ? "sr-only" : "mb-3 text-xl font-semibold outline-none"
+        }
       >
         {title}
       </h2>
@@ -275,32 +282,62 @@ function SongDetails({
   entry: Entry;
   streamTitle: string | null;
 }) {
-  const fields = [
-    ["Title", entry.title],
-    ["On air", streamTitle],
-    [
-      "Artists",
-      entry.artists.length > 0 && (
-        <ArtistLinks song={entry} onLeave={closeDialog} />
-      ),
-    ],
-    ["Album", entry.album && <AlbumLink song={entry} onLeave={closeDialog} />],
-    ["Length", entry.lengthMs === null ? null : formatTime(entry.lengthMs)],
-    ["Address", entry.uri],
-  ] as const;
+  const { title, artists, album, lengthMs } = entry;
+  const address = addressBehind(entry);
+  const Cover = useTemplates().current?.Cover;
   return (
-    <dl>
-      {fields.map(
-        ([name, value]) =>
-          value && (
-            <div key={name} className="mb-2">
-              <dt className="text-sm text-muted">{name}</dt>
-              <dd>
-                {typeof value === "string" ? <MusicText text={value} /> : value}
-              </dd>
-            </div>
-          ),
+    <div className="song-details">
+      {Cover && <Cover entry={entry} size="tile" />}
+      <Field name="Title" className="song-title">
+        <MusicText text={title} />
+      </Field>
+      {streamTitle && (
+        <Field name="On air">
+          <MusicText text={streamTitle} />
+        </Field>
       )}
-    </dl>
+      {lengthMs !== null && (
+        <Field name="Length" className="text-muted">
+          {formatTime(lengthMs)}
+        </Field>
+      )}
+      {address && (
+        <Field name="Address" className="text-sm text-muted">
+          <MusicText text={address} />
+        </Field>
+      )}
+      {(artists.length > 0 || album) && (
+        <div className="search-credits">
+          {artists.length > 0 && (
+            <Field name="Artists">
+              <ArtistLinks song={entry} onLeave={closeDialog} />
+            </Field>
+          )}
+          {album && (
+            <Field name="Album">
+              <AlbumLink song={entry} onLeave={closeDialog} />
+            </Field>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What it is can be seen, so its name is only said. */
+function Field({
+  name,
+  className,
+  children,
+}: {
+  name: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <p className={className} data-field={name}>
+      <span className="sr-only">{name}: </span>
+      {children}
+    </p>
   );
 }

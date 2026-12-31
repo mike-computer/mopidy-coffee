@@ -54,3 +54,17 @@ export function titleSize(title: string): TitleSize {
   if (total <= 340 && longest <= 160) return "m";
   return "s";
 }
+
+/** The whole address, if the title is only its last part, for want of one. */
+export function addressBehind({
+  title,
+  uri,
+}: Pick<Entry, "title" | "uri">): string | null {
+  let name = uri.slice(uri.lastIndexOf("/") + 1);
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    // It has a "%" of its own.
+  }
+  return name === title && title !== uri ? uri : null;
+}

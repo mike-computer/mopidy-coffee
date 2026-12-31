@@ -102,9 +102,9 @@ export const PlayNextIcon = () => (
   </Glyph>
 );
 
-export const EndIcon = () => (
+export const AddIcon = () => (
   <Glyph>
-    <path d="M12 3v12m-6-5 6 6 6-6M5 21h14" />
+    <path d="M12 4v16M4 12h16" />
   </Glyph>
 );
 

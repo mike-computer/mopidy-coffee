@@ -163,15 +163,15 @@ A name that a playlist of `m3u` already has SHALL be refused with 409 and code `
 - **THEN** no row says "Unknown artist", and an unfolded one says nothing about a missing length
 
 ### Requirement: A whole playlist can be added from the popup
-An opened playlist SHALL say how many songs it has. With 2 songs or more it SHALL offer play now, play next and add to end for all that are listed. If it is longer than what is listed, the line and the names of the buttons SHALL say that only its first songs are added.
+An opened playlist SHALL say how many songs it has. With 2 songs or more it SHALL offer "Add all to queue" for all that are listed, and "Play next" and "Play now" behind "More". If it is longer than what is listed, the line and the names of the buttons SHALL say that only its first songs are added.
 
 #### Scenario: A playlist is found and added
-- **WHEN** the user presses "Playlists", a playlist "Friday" with 12 songs, and "Add to end" above its songs
-- **THEN** the line says "Playlist · 12 songs", the button is named "Add to end: Friday, 12 songs", and one command is sent for the playlist
+- **WHEN** the user presses "Playlists", a playlist "Friday" with 12 songs, and "Add all to queue" above its songs
+- **THEN** the line says "Playlist · 12 songs", the button is named "Add all to queue: Friday, 12 songs", and one command is sent for the playlist
 
 #### Scenario: A cut playlist says what adding takes
 - **WHEN** a playlist is opened of which 500 songs are listed and there are more
-- **THEN** the popup says "Only the first 500 songs are listed." and "Playlist · adds its first 500 songs", and the last button is named "Add to end: Friday, its first 500 songs"
+- **THEN** the popup says "Only the first 500 songs are listed." and "Playlist · adds its first 500 songs", and the first button is named "Add all to queue: Friday, its first 500 songs"
 
 #### Scenario: A playlist with one song or none offers nothing for all
 - **WHEN** an opened playlist has one song, or none
@@ -226,7 +226,7 @@ A task SHALL NOT depend on doing all of it with one device. What was pressed wit
 
 #### Scenario: Adding by mouse and going on with keys
 - **GIVEN** 200 playlists
-- **WHEN** the user scrolls to the 150th, clicks it, clicks "Add to end" above its songs, presses Esc, and then Down and Enter
+- **WHEN** the user scrolls to the 150th, clicks it, clicks "Add all to queue" above its songs, presses Esc, and then Down and Enter
 - **THEN** the playlist was added once, the list is where it was, and the 151st playlist is opened
 
 #### Scenario: Leaving from deep inside returns to the page

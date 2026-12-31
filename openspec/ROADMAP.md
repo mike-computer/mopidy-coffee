@@ -95,6 +95,12 @@ These pages use one shared layout that takes each template's colours and type.
 | End-to-end suite | Playwright against the dev Mopidy, including several sessions searching at once | merged |
 | Release | README with screenshots, changelog, PyPI publishing from CI | merged |
 
+## After 0.1.0
+
+| Change | Scope | Status |
+| --- | --- | --- |
+| `add-to-queue-first` | Adding to the queue comes before "Play now" and "Play next", which can be switched off; calmer search popup and song details; Pour's queue fills its column | review |
+
 ## On hold: more templates
 
 The user wants only Pour and Line for now. Do not start any of these, not even a spec, until the user asks.

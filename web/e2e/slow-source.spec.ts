@@ -22,10 +22,12 @@ const AT_ONCE = { timeout: 1_000 };
 /** The quick sources must have shown their songs; the slow one takes 5 s. */
 const SOON = { timeout: 2_500 };
 
-/** The slow source's filter, which says how far it is. */
+/** The slow source in the list of sources, which says how far it is. */
 const slow = (page: Page, state: string) =>
-  popup(page).getByRole("button", { name: `Slow source ${state}` });
-const toneA = (page: Page) => button(popup(page), "Add to end: Tone A");
+  popup(page)
+    .getByRole("combobox", { name: "Show results from" })
+    .locator("option", { hasText: `Slow source: ${state}` });
+const toneA = (page: Page) => button(popup(page), "Add to queue: Tone A");
 
 test("A slow source holds up neither controls nor other searches", async ({
   page,
@@ -45,7 +47,7 @@ test("A slow source holds up neither controls nor other searches", async ({
     const searcher = searchers[index]!;
     await search(searcher, text);
     await expect(toneA(searcher), text).toBeVisible(SOON);
-    await expect(slow(searcher, "Searching"), text).toBeVisible();
+    await expect(slow(searcher, "searching"), text).toBeAttached();
   }
   const [first, second, last] = searchers as [Page, Page, Page];
 
@@ -56,13 +58,13 @@ test("A slow source holds up neither controls nor other searches", async ({
   await press(volume(page), await along(volume(page), 0.8));
   await expect(volume(other)).not.toHaveValue("50", AT_ONCE);
   // A search result can be added while its search still runs.
-  await press(button(popup(first), "Add to end: Tone E"));
+  await press(button(popup(first), "Add to queue: Tone E"));
   await expect(
     other.getByRole("button", { name: "Remove Tone E" }),
   ).toBeVisible(AT_ONCE);
 
   await press(button(popup(first), "Stop"));
-  await expect(slow(first, "Stopped")).toBeVisible(AT_ONCE);
+  await expect(slow(first, "stopped")).toBeAttached(AT_ONCE);
   await expect(toneA(first)).toBeVisible();
 
   // Someone opens the slow source's folders meanwhile.
@@ -75,9 +77,9 @@ test("A slow source holds up neither controls nor other searches", async ({
     other.getByRole("heading", { level: 2, name: "Tone C sharp" }),
   ).toBeVisible(AT_ONCE);
   // All of this has happened while the slow source was still at work.
-  await expect(slow(last, "Searching")).toBeVisible();
+  await expect(slow(last, "searching")).toBeAttached();
 
   // Its answers arrive in the end, but not where the search was stopped.
-  await expect(slow(last, "Nothing")).toBeVisible({ timeout: 25_000 });
-  await expect(slow(first, "Stopped")).toBeVisible();
+  await expect(slow(last, "nothing")).toBeAttached({ timeout: 25_000 });
+  await expect(slow(first, "stopped")).toBeAttached();
 });

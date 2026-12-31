@@ -199,13 +199,21 @@ def running_server(
     *,
     path: str = "/",
     template: str = "pour",
+    play_now: bool = True,
+    play_next: bool = True,
     default_app: str = "mopidy",
     allowed_origins: Iterable[str] = (),
     csrf_protection: bool = True,
     proxy: Mapping[str, Any] | None = None,
     test_routes: Callable[[Config, CoreProxy], list[Any]] | None = None,
 ) -> Generator[Server]:
-    values = {"enabled": "true", "path": path, "template": template}
+    values = {
+        "enabled": "true",
+        "path": path,
+        "template": template,
+        "play_now": str(play_now),
+        "play_next": str(play_next),
+    }
     coffee, errors = Extension().get_config_schema().deserialize(values)
     assert errors == {}
     config = Config(

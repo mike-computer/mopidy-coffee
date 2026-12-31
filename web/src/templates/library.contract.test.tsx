@@ -215,7 +215,7 @@ describeTemplates("a song leads to where it comes from", (show) => {
     });
     expect(title()).toBe("Blue");
     expect(inDialog().getByText("Title of fake:2")).toBeTruthy();
-    expect(button("Add to end: Blue")).toBeTruthy();
+    expect(button("Add all to queue: Blue")).toBeTruthy();
     expect(searchDepth()).toBe(1);
   });
 
@@ -560,11 +560,7 @@ describeTemplates("library", (show) => {
     expect(inDialog().getByText("Unknown artist")).toBeTruthy();
     expect(inDialog().getByText(/^No length/)).toBeTruthy();
     // No artists to lead to.
-    expect(
-      inDialog()
-        .getAllByRole("term")
-        .map((term) => term.textContent),
-    ).not.toContain("Artists");
+    expect(inDialog().queryByRole("term")).toBeNull();
   });
 
   test("a song of a folder with a length but no artist says so", async () => {
@@ -697,7 +693,7 @@ describeTemplates("library", (show) => {
     await jazz({ tracks: songs(12) });
 
     expect(facts()).toBe("Folder · 12 songs");
-    press("Add to end: Jazz, 12 songs");
+    press("Add all to queue: Jazz, 12 songs");
     expect(server.commands.map(({ path, body }) => [path, body])).toEqual([
       ["queue/add", { uri: "fake:folder:Jazz", at: "end", folder: true }],
     ]);
@@ -710,7 +706,7 @@ describeTemplates("library", (show) => {
 
     expect(facts()).toBe("Folder · adds its 12 songs, not its folders");
     expect(
-      button("Add to end: Jazz, its 12 songs, not its folders"),
+      button("Add all to queue: Jazz, its 12 songs, not its folders"),
     ).toBeTruthy();
   });
 
@@ -720,6 +716,7 @@ describeTemplates("library", (show) => {
     await jazz({ tracks: songs(100) });
 
     expect(facts()).toBe("Folder · 100 songs");
+    press("More for Jazz, 100 songs");
     expect(button("Play now: Jazz, 100 songs")).toBeTruthy();
   });
 
@@ -733,7 +730,7 @@ describeTemplates("library", (show) => {
 
     expect(facts()).toBe("Folder · too many songs to add at once");
     expect(noButton(/Jazz/)).toBeNull();
-    expect(button("Add to end: Title of fake:1")).toBeTruthy();
+    expect(button("Add to queue: Title of fake:1")).toBeTruthy();
   });
 
   test.each([

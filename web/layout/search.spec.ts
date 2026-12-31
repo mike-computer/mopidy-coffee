@@ -105,6 +105,10 @@ async function openItem(page: Page, name: RegExp, ...lines: unknown[]) {
   await drawn(page);
 }
 
+/** The list of sources, of which one can be chosen. */
+const sources = (page: Page) =>
+  popup(page).getByRole("combobox", { name: "Show results from" });
+
 const pressEscape = async (page: Page) => {
   await page.keyboard.press("Escape");
 };
@@ -205,7 +209,7 @@ for (const look of looks) {
       complete,
     );
     await popup(page)
-      .getByRole("button", { name: "Add to end: Song 1 of local" })
+      .getByRole("button", { name: "Add to queue: Song 1 of local" })
       .tap();
     await popup(page).getByRole("button", { name: "Close search" }).tap();
     await expect(popup(page)).toBeHidden();
@@ -360,9 +364,7 @@ for (const look of looks) {
   }) => {
     await open(page, look);
     await searched(page);
-    await popup(page)
-      .getByRole("button", { name: /^local/ })
-      .click();
+    await sources(page).selectOption("local");
     // More than fills the popup of the largest screen.
     await showAll(page);
     await popup(page)
@@ -393,9 +395,7 @@ for (const look of looks) {
       await expect(popup(page).getByText("Song 1 of local")).toBeAttached();
       await expect.poll(() => scrollTop(page)).toBe(read);
       expect(await page.evaluate(() => window.searches!.length)).toBe(asked);
-      await expect(
-        popup(page).getByRole("button", { name: /^local/ }),
-      ).toHaveAttribute("aria-pressed", "true");
+      await expect(sources(page)).toHaveValue("local");
     }
   });
 
@@ -408,7 +408,7 @@ for (const look of looks) {
     await showAll(page);
     await scroll(page, 120, hasTouch);
     const read = await scrollTop(page);
-    const buttons = popup(page).getByRole("button", { name: /^Add to end:/ });
+    const buttons = popup(page).getByRole("button", { name: /^Add to queue:/ });
     const spoken = popup(page).getByRole("status").nth(-1);
     for (const index of [4, 5, 6]) {
       // By a key: a click of the test would scroll to the button by itself.
@@ -417,12 +417,40 @@ for (const look of looks) {
       });
       await page.keyboard.press("Enter");
       await expect(spoken).toHaveText(
-        `Added to the end: Song ${String(index + 1)} of local`,
+        `Added to the queue: Song ${String(index + 1)} of local`,
       );
       await expect(buttons.nth(index)).toBeFocused();
     }
 
     expect(await scrollTop(page)).toBe(read);
+  });
+
+  test(`${look}: Past the queue only from an unfolded song`, async ({
+    page,
+  }) => {
+    await open(page, look);
+    await searched(page);
+    const jumps = popup(page)
+      .locator(".search-song")
+      .first()
+      .getByRole("button", { name: /^Play (next|now): Song 1 of local/ });
+    const add = popup(page).getByRole("button", {
+      name: "Add to queue: Song 1 of local",
+    });
+
+    await expect(add).toBeVisible();
+    await expect(jumps).toHaveCount(0);
+
+    await popup(page)
+      .getByRole("button", { name: /^Song 1 of local/ })
+      .click();
+    await expect(jumps).toHaveCount(2);
+    // Not where a finger that means "+" may land.
+    const plus = (await add.boundingBox())!;
+    for (const jump of await jumps.all()) {
+      const { y } = (await jump.boundingBox())!;
+      expect(y - (plus.y + plus.height)).toBeGreaterThanOrEqual(8);
+    }
   });
 
   test(`${look}: a playing song shows as added in the queue`, async ({
@@ -461,8 +489,8 @@ const tightWords = (page: Page) =>
     .evaluateAll((words) =>
       words.flatMap((word) => {
         const button = word.closest("button")!;
-        // Line's rows have their own short words, in columns of 46 px.
-        if (/^(Now|Next|End)$/.test(word.textContent)) return [];
+        // Only words, without a surface that has an edge.
+        if (button.closest(".search-jumps")) return [];
         const range = document.createRange();
         range.selectNodeContents(word);
         const text = range.getBoundingClientRect();
@@ -544,11 +572,17 @@ for (const look of looks) {
     await open(page, look);
     await searched(page);
     await showAll(page);
-    for (const name of ["Songs", /^local/, "All sources", "All"]) {
+    const kind = (name: string) =>
+      popup(page).getByRole("button", { name, exact: true }).click();
+    const ways = [
+      () => kind("Songs"),
+      () => sources(page).selectOption("local"),
+      () => sources(page).selectOption(""),
+      () => kind("All"),
+    ];
+    for (const choose of ways) {
       await scroll(page, 200, hasTouch);
-      await popup(page)
-        .getByRole("button", { name, exact: typeof name === "string" })
-        .click();
+      await choose();
       await atTheTop(page);
     }
   });
@@ -662,10 +696,13 @@ for (const look of looks) {
       .evaluate((element) => Math.round(element.getBoundingClientRect().left));
 
     expect(row).toBe(await left(".search-heading > span"));
-    expect(row).toBe(await left(".search-note p > span"));
+    // On a wider screen it stands beside the types.
+    if (page.viewportSize()!.width < 640) {
+      expect(row).toBe(await left(".search-note p > span"));
+    }
   });
 
-  test(`${look}: The two groups of filters are apart on a large screen`, async ({
+  test(`${look}: The choice of sources is apart from the types on a large screen`, async ({
     page,
   }) => {
     const { width, height } = page.viewportSize()!;
@@ -676,11 +713,9 @@ for (const look of looks) {
     const kinds = (await popup(page)
       .getByRole("group", { name: "Show", exact: true })
       .boundingBox())!;
-    const sources = (await popup(page)
-      .getByRole("group", { name: "Show results from" })
-      .boundingBox())!;
+    const from = (await sources(page).boundingBox())!;
 
-    expect(sources.x - (kinds.x + kinds.width)).toBeGreaterThanOrEqual(24);
+    expect(from.x - (kinds.x + kinds.width)).toBeGreaterThanOrEqual(24);
   });
 
   test(
@@ -730,9 +765,7 @@ for (const look of looks) {
       await popup(page)
         .getByRole("button", { name: "Artists", exact: true })
         .click();
-      await popup(page)
-        .getByRole("button", { name: /^local/ })
-        .click();
+      await sources(page).selectOption("local");
       await expect(popup(page).getByText("No artists here.")).toBeVisible();
       await check("no artists");
       await popup(page)
@@ -740,7 +773,7 @@ for (const look of looks) {
         .click();
 
       const add = popup(page).getByRole("button", {
-        name: "Add to end: Song 1 of local",
+        name: "Add to queue: Song 1 of local",
       });
       await add.click();
       await expect(add).toHaveAttribute("aria-busy", "true");
@@ -749,7 +782,7 @@ for (const look of looks) {
       await expect(add).not.toHaveAttribute("aria-busy");
       await check("added");
       await popup(page)
-        .getByRole("button", { name: "Add to end: Song 2 of local" })
+        .getByRole("button", { name: "Add to queue: Song 2 of local" })
         .click();
       await answerAdd(2, 502);
       await expect(
@@ -785,9 +818,18 @@ for (const look of looks) {
         complete,
       );
       await expect(
-        popup(page).getByRole("button", { name: "Play now: this link" }),
+        popup(page).getByRole("button", {
+          name: "Add all to queue: this link",
+        }),
       ).toBeVisible();
       await check("link");
+      await popup(page)
+        .getByRole("button", { name: "More for this link" })
+        .click();
+      await expect(
+        popup(page).getByRole("button", { name: "Play now: this link" }),
+      ).toBeVisible();
+      await check("more for a link");
     },
   );
 
@@ -850,7 +892,7 @@ for (const look of looks) {
     await searched(page);
     await showAll(page);
     await popup(page)
-      .getByRole("button", { name: "Add to end: Song 1 of local" })
+      .getByRole("button", { name: "Add to queue: Song 1 of local" })
       .click();
     const message = popup(page).getByText("That did not work. Try again.");
     await expect(message).toBeVisible();
@@ -1030,12 +1072,13 @@ for (const look of looks) {
       await popup(page)
         .getByRole("button", { name: "All", exact: true })
         .click();
-      await popup(page)
-        .getByRole("button", { name: new RegExp(`^${LONG_SOURCE}`) })
-        .click();
+      await sources(page).selectOption({ index: 2 });
+      await expect(sources(page).locator("option:checked")).toContainText(
+        LONG_SOURCE,
+      );
       await drawn(page);
       await check("other-source");
-      await popup(page).getByRole("button", { name: "All sources" }).click();
+      await sources(page).selectOption("");
 
       const long = oddRows();
       const at = Object.keys(oddTracks).indexOf("very long");
@@ -1117,8 +1160,16 @@ for (const look of looks) {
       shortened += texts.length;
       await row.locator("button[aria-expanded]").click();
       const full = (await row.textContent()) ?? "";
-      for (const text of texts)
-        expect.soft(full, `row ${String(i)}`).toContain(text);
+      for (const text of texts) {
+        // Unfolded, each artist has a place of their own.
+        const { artists = [text] } =
+          Object.values(oddTracks).find(
+            ({ artists }) => artists.join(", ") === text,
+          ) ?? {};
+        for (const part of artists) {
+          expect.soft(full, `row ${String(i)}`).toContain(part);
+        }
+      }
       expect
         .soft(await shortenedTexts(page, mark), `row ${String(i)}`)
         .toEqual([]);

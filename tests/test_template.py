@@ -113,3 +113,22 @@ def test_the_configuration_knows_every_shipped_template() -> None:
     names = [path.name for path in folders.iterdir() if path.is_dir()]
 
     assert sorted(names) == sorted(TEMPLATES)
+
+
+@pytest.mark.parametrize(
+    ("switches", "offered"),
+    [
+        ({}, b'data-jumps="now next"'),
+        ({"play_now": False}, b'data-jumps="next"'),
+        ({"play_now": False, "play_next": False}, b'data-jumps=""'),
+    ],
+)
+def test_the_page_knows_what_is_switched_off(
+    serve: Serve, switches: dict[str, bool], offered: bytes
+) -> None:
+    with serve(template="line", **switches) as server:
+        page = default_of(server)
+
+    assert offered in page
+    assert b'data-default-template="line"' in page
+    assert page.count(b"data-jumps") == 1
