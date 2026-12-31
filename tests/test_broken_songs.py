@@ -234,6 +234,7 @@ def test_a_slow_last_song_behind_a_missing_one_is_not_left(
             send("next")
             assert becomes(mopidy, "playing", "fake:1")
             tlid = mopidy.core.playback.get_current_tlid().get(timeout=LIMIT)
+        mopidy.controls.backend_calls.clear()
         with mopidy.loading_slowly(0.3):  # Longer than a command waits for it.
             if modes.get("repeat"):
                 with commands(mopidy, tmp_path) as send_now:
@@ -245,6 +246,18 @@ def test_a_slow_last_song_behind_a_missing_one_is_not_left(
         assert becomes(mopidy, "playing", "fake:2")
         time.sleep(0.2)
         assert now(mopidy) == ("playing", "fake:2")
+        # Nor is it loaded again: only the missing one and this one were.
+        assert mopidy.controls.backend_calls.count("translate") == 2
+
+
+def test_a_song_is_heard_to_its_end_when_the_last_one_cannot_be_played(
+    tmp_path: Path,
+) -> None:
+    with playing(tmp_path, "fake:1", "fake:dead") as mopidy:
+        mopidy.choose_next()  # Some seconds before the end.
+        time.sleep(0.2)
+
+        assert now(mopidy) == ("playing", "fake:1")
 
 
 def test_music_that_was_paused_while_a_song_loads_does_not_start_again(
