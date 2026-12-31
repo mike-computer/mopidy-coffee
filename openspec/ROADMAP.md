@@ -99,10 +99,10 @@ These pages use one shared layout that takes each template's colours and type.
 
 | Change | Scope | Status |
 | --- | --- | --- |
-| `add-to-queue-first` | Adding to the queue comes before "Play now" and "Play next", which can be switched off; calmer search popup and song details; Pour's queue fills its column | review |
-| `fix-finished-queue` | After the last song, the queue goes on behind what was heard instead of from the start | review |
-| `keep-place-in-queue` | One place in the queue for the page and all commands; removed songs are passed over | review |
-| `fix-review-findings` | What a review of the core found: undo, covers, albums, slow folders, old pages | review |
+| `add-to-queue-first` | Adding to the queue comes before "Play now" and "Play next", which can be switched off; calmer search popup and song details; Pour's queue fills its column | merged |
+| `fix-finished-queue` | After the last song, the queue goes on behind what was heard instead of from the start | merged |
+| `keep-place-in-queue` | One place in the queue for the page and all commands; removed songs are passed over | merged |
+| `fix-review-findings` | What a review of the core found: undo, covers, albums, slow folders, old pages | merged |
 
 ## On hold: more templates
 

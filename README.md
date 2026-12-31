@@ -163,7 +163,7 @@ docker compose -f dev/mopidy/compose.yaml up -d --build --wait
 
 ### Releases
 
-1. In a pull request, replace "unreleased" in [CHANGELOG.md](https://github.com/mike-computer/mopidy-coffee/blob/main/CHANGELOG.md) with the date, and merge it.
+1. In a pull request, give what is under "Unreleased" in [CHANGELOG.md](https://github.com/mike-computer/mopidy-coffee/blob/main/CHANGELOG.md) a heading with the version and the date, such as `## [0.2.0] - 2026-12-31`, and merge it.
 2. When CI has passed on `main`, tag that commit and push the tag:
 
    ```bash
