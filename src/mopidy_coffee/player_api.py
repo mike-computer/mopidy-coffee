@@ -7,13 +7,14 @@ import asyncio
 import random
 import time
 from collections.abc import Callable, Iterable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any
 
 from mopidy.core import CoreProxy
 from mopidy.types import DurationMs, Percentage, PlaybackState, TracklistId
 
-from .api import CommandHandler, invalid, not_done
+from .api import ApiError, CommandHandler, invalid, not_done
 from .bookmark import Bookmark, Look, look
 from .bridge import MopidyFuture, in_turn, switched, then
 
@@ -194,13 +195,17 @@ class PlayHandler(PlaceHandler):
     async def post(self) -> None:
         self.read_body()
         number = await self.run_command(lambda core: go_play(core, self._bookmark))
-        if number is not None:
-            # Not in the lane, where all others would wait too.
-            await asyncio.sleep(STUCK_AFTER)
+        self.set_status(204)
+        # Before the wait, or the page would ignore "pause" until then.
+        await self.finish()
+        if number is None:
+            return
+        # Not in the lane, where all others would wait too.
+        await asyncio.sleep(STUCK_AFTER)
+        with suppress(ApiError):  # Logged, and nobody waits for it.
             await self.run_command(
                 lambda core: start_over(core, self._bookmark, number)
             )
-        self.set_status(204)
 
 
 class PauseHandler(CommandHandler):

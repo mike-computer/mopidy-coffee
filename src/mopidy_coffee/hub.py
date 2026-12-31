@@ -350,9 +350,14 @@ class StateHub:
         if tlid == self._passed_over:
             return
         self._passed_over = tlid
-        await self._core_lane.call(
-            lambda: pass_over(self._core, self._bookmark, tlid), self._read_timeout
-        )
+        try:
+            await self._core_lane.call(
+                lambda: pass_over(self._core, self._bookmark, tlid), self._read_timeout
+            )
+        except MopidyTimeout as timeout:
+            if not timeout.sent:
+                self._passed_over = None  # The next reading tries again.
+            raise
 
     async def _read_position(self) -> int | None:
         """Ask the audio output, because core would wait for the track's backend."""

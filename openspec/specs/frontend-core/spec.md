@@ -138,6 +138,11 @@ Each snapshot SHALL contain the server's version. When it differs from the versi
 - **WHEN** a snapshot with the same version arrives
 - **THEN** the page does not reload
 
+#### Scenario: A browser that blocks storage still connects
+- **GIVEN** a browser in which reading the session storage raises an error
+- **WHEN** snapshots arrive, also of another version
+- **THEN** the page is live, and does not reload
+
 #### Scenario: An old page from a cache reloads once
 - **GIVEN** a browser shows a page of version 0.0.9 from its cache
 - **WHEN** its first snapshot comes from version 0.1.0

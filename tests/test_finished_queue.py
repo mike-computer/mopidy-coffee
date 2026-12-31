@@ -2,7 +2,6 @@
 
 import time
 from collections.abc import Callable, Generator
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -156,7 +155,7 @@ def test_play_starts_over_when_nothing_behind_the_end_can_be_played(
 
         post(server, "playback/play", {})
 
-        assert current(mopidy) == "fake:1"
+        assert comes_true(lambda: current(mopidy) == "fake:1")
 
 
 def test_play_does_not_start_over_after_somebody_has_acted(
@@ -164,18 +163,13 @@ def test_play_does_not_start_over_after_somebody_has_acted(
 ) -> None:
     monkeypatch.setattr(player_api, "STUCK_AFTER", 0.5)
     monkeypatch.setattr(bridge, "SWITCH_LIMIT", 0.05)
-    with (
-        heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, _),
-        ThreadPoolExecutor(1) as somebody,
-    ):
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, _):
         [slow] = mopidy.add("fake:9")
         mopidy.controls.holds_start = True
-        mopidy.controls.held.clear()
 
-        pressed = somebody.submit(post, server, "playback/play", {})
-        assert mopidy.controls.held.wait(LIMIT)
+        post(server, "playback/play", {})
         post(server, "queue/play", {"tlid": slow})
-        pressed.result(timeout=LIMIT)
+        time.sleep(0.8)  # Until the first press would have started over.
         mopidy.start_held_song()
 
         assert current(mopidy) == "fake:9"
@@ -309,3 +303,46 @@ def test_queue_commands_work_while_a_removed_song_plays(tmp_path: Path) -> None:
         assert now[3:] == [ids[4]]
         post(server, "queue/clear", {})
         assert queued(mopidy) == []
+
+
+def test_play_is_answered_before_a_slow_song_is_given_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(player_api, "STUCK_AFTER", 3600)
+    monkeypatch.setattr(bridge, "SWITCH_LIMIT", 0.05)
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, _):
+        mopidy.add("fake:9")
+        mopidy.controls.holds_start = True
+
+        # Or the page would take "pause" for a second press, and ignore it.
+        post(server, "playback/play", {})
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_a_song_that_starts_again_in_consume_mode_plays_on(
+    tmp_path: Path, index: int
+) -> None:
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+        server.events() as events,
+    ):
+        CoffeeFrontend.start(config={}, core=mopidy.core)
+        events.state()
+        post(server, "options", {"consume": True, "repeat": True, "single": True})
+        song = mopidy.add("fake:0", "fake:1")[index]
+        mopidy.core.playback.play(tlid=TracklistId(song)).get(timeout=LIMIT)
+        until_current(events, song)
+
+        # Mopidy takes it out of the queue as played, and plays it again.
+        mopidy.core.playback.play(tlid=TracklistId(song)).get(timeout=LIMIT)
+        assert comes_true(lambda: len(queued(mopidy)) == 1)
+        # Whatever the server does about it, it has done when the page knows.
+        while len(events.until("queue")["queue"]) != 1:
+            pass
+        post(server, "options", {"repeat": False})
+        events.until("options")
+
+        assert current(mopidy) == f"fake:{index}"
+        state = mopidy.core.playback.get_state().get(timeout=LIMIT)
+        assert state == "playing"

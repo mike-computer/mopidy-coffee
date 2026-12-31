@@ -330,6 +330,11 @@ When the last song has ended, Mopidy has no current song. The server SHALL then 
 - **WHEN** somebody presses play
 - **THEN** after some seconds the first song of the queue plays
 
+#### Scenario: Play is answered before a slow song is given up
+- **GIVEN** a song behind a finished queue takes long to load
+- **WHEN** somebody presses play
+- **THEN** the command is answered without waiting for that, so that pause works as soon as the song plays
+
 #### Scenario: Play does not start over after somebody has acted
 - **GIVEN** a song that was added to a finished queue is still loading after play was pressed
 - **WHEN** somebody presses play in its row meanwhile
@@ -352,6 +357,11 @@ Mopidy can start a song that was removed after it had been chosen. The server SH
 - **GIVEN** next was pressed, and the next song is still loading
 - **WHEN** the queue is cleared
 - **THEN** playback stops, and that song is not heard to its end
+
+#### Scenario: A song that starts again in consume mode plays on
+- **GIVEN** consume mode, which takes a song out of the queue when it is started again
+- **WHEN** the current song is repeated or started again
+- **THEN** it plays on
 
 #### Scenario: Queue commands work while a removed song plays
 - **WHEN** a song plays that is no longer in the queue

@@ -388,3 +388,18 @@ test("An old page from a cache reloads once", () => {
     delete document.documentElement.dataset["version"];
   }
 });
+
+test("A browser that blocks storage still connects", () => {
+  vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+    throw new DOMException("blocked", "SecurityError");
+  });
+
+  startLive();
+  FakeEventSource.latest.fail();
+  seconds(1);
+  FakeEventSource.latest.send(snapshot({ version: "0.2.0" }));
+
+  // Without a note of it, a page from a cache would reload for ever.
+  expect(reload).not.toHaveBeenCalled();
+  expect(status()).toBe("live");
+});

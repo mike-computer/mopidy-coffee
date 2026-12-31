@@ -215,7 +215,8 @@ export function refreshOutdated(id: number): void {
   patch(id, ({ sources }) => ({
     outdated: false,
     // Those without an answer are waited for again.
-    ...(sources.some(({ status }) => status !== "done") && {
+    ...((sources.length === 0 ||
+      sources.some(({ status }) => status !== "done")) && {
       status: "searching",
       sources: sources.map((source) =>
         source.status === "done" ? source : { ...source, status: "searching" },

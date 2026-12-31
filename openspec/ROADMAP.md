@@ -125,7 +125,7 @@ Rare cases left out on purpose. They end in the generic message or in Mopidy's o
 - Player: when another client removes the playing song, it may sound on until its end while the page says that nothing is playing.
 - Queue: a change in the last seconds of a song, when Mopidy has already chosen the next one. Seeking to the current position made it choose again.
 - Queue: undoing the removal of the playing song starts it from the beginning; a command that timed out but still happened has no undo; two people who remove neighbouring songs and undo in the same order get them back in swapped places.
-- Queue: after a restart of Mopidy, nothing is marked as played; after the last song, a new one that needs more than 5 s to start loses to the first of the queue.
+- Queue: after a restart of Mopidy, nothing is marked as played; after the last song, a new one that needs more than 5 s to start loses to the first of the queue; one song that ended in random and single mode counts the whole queue as heard.
 - Queue: undo when the queue has become full; another client that changes the queue between our read and write; a dragged song that starts to play; redo.
 - Search: highlighting the matching letters; removing one recent search; the browser's forward button after a new search; a reload with an album open needs one more Esc; a double click on "Try again" also presses "Stop"; a retry that fails without rows drops the earlier ones.
 - Adding: a queue that is full or that ends while a song is added; "play next" while a slow song has not started yet, in single mode, or right after the next song was moved in the last seconds; asking before a playlist of hundreds of songs is added.

@@ -28,6 +28,7 @@ class Bookmark:
         self._at: TracklistId | None = None
         self._order: list[TracklistId] = []
         self.looks = 0  # How often a command has looked where the queue stands.
+        self.queued: TracklistId | None = None  # The last current one in the queue.
         self._shuffled = False  # `_at` was played by chance, wherever it stands.
 
     def see(
@@ -38,6 +39,7 @@ class Bookmark:
         there = set(ids)
         if current in there:
             self._at, self._shuffled = current, random
+            self.queued = current
             return current
         if self._shuffled and current is None:
             # Every song has had its turn. After a removal, nothing is known.
@@ -135,7 +137,8 @@ def pass_over(
         return tracklist.move(0, 1, 0)
 
     def leave(seen: Look, *, repeat: bool) -> MopidyFuture[None] | None:
-        if seen.current != tlid or tlid in seen.ids:
+        # Consume mode takes out a song that is started again, and it plays on.
+        if seen.current != tlid or tlid in (*seen.ids, bookmark.queued):
             return None
         if not seen.ids or seen.random:
             return playback.next()
