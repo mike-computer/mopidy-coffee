@@ -106,7 +106,7 @@ These pages use one shared layout that takes each template's colours and type.
 | `shorten-queue` | A long queue shows only what matters now; what was played can be cleared on its own | merged |
 | `add-played-again` | A played song is added to the end of the queue alone; a setting brings back the old way | merged |
 | `start-added-songs` | An added song plays when the music has ended; a chosen song leaves the others waiting; no "Random" button | review |
-| `remember-heard` | What was heard survives a restart of Mopidy | todo |
+| `remember-heard` | What was heard survives a restart of Mopidy | review |
 | `fix-queue-review` | The smaller findings of the review of the queue: a song whose stream breaks, a page that jumps in consume mode, drags when the song changes, undo out of order, focus, words | todo |
 
 ## On hold: more templates
@@ -132,7 +132,7 @@ Rare cases left out on purpose. They end in the generic message or in Mopidy's o
 - Player: when another client removes the playing song, it may sound on until its end while the page says that nothing is playing.
 - Queue: a change in the last seconds of a song, when Mopidy has already chosen the next one. Seeking to the current position made it choose again.
 - Queue: undoing the removal of the playing song starts it from the beginning; a command that timed out but still happened has no undo; two people who remove neighbouring songs and undo in the same order get them back in swapped places.
-- Queue: after a restart of Mopidy, nothing is marked as played; after the last song, a new one that needs more than 5 s to start loses to the first of the queue; one song that ended in random and single mode counts the whole queue as heard.
+- Queue: after the last song, a new one that needs more than 5 s to start loses to the first of the queue; one song that ended in random and single mode counts the whole queue as heard.
 - Queue: undo when the queue has become full; another client that changes the queue between our read and write; a dragged song that starts to play; redo.
 - Search: highlighting the matching letters; removing one recent search; the browser's forward button after a new search; a reload with an album open needs one more Esc; a double click on "Try again" also presses "Stop"; a retry that fails without rows drops the earlier ones.
 - Adding: after a last song that cannot be played, added songs wait until somebody presses play; an addition while the first song of a finished queue is still loading again plays at once; a queue that is full; "play next" while a slow song has not started yet, in single mode, or right after the next song was moved in the last seconds; asking before a playlist of hundreds of songs is added.

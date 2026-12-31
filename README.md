@@ -108,6 +108,8 @@ play_again = add
 
 `play_again` is what the button of a song in "Played" does. With `add`, it puts this song alone at the end of the queue. With `jump`, it goes back to the song at once: what is playing is cut off, and the songs after it are played again.
 
+After a restart, Mopidy begins with an empty queue. Set `restore_state = true` in its own `[core]` section to keep the queue; the page then also remembers which songs were heard.
+
 `path` moves the page. Each part of it may contain letters, digits and `. _ ~ -`, and it must not be `/mopidy` or below it:
 
 | `coffee/path` | The page is at |

@@ -4,13 +4,15 @@ import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
+from mopidy.config import Config
 from mopidy.types import TracklistId
 
 from mopidy_coffee import bridge, player_api
 from mopidy_coffee.frontend import CoffeeFrontend
+from mopidy_coffee.place_file import PlaceFile
 
 from .fakes import LIMIT, FakeMopidy, running_mopidy
 from .mopidy_http import EventStream, Server, running_server
@@ -440,6 +442,104 @@ def test_a_song_added_in_the_last_seconds_of_the_music_plays(
             )
             assert current(mopidy) == "fake:9"
         assert queued(mopidy) == ["fake:9", "fake:9", "fake:8"]
+
+
+def test_a_restored_queue_is_still_heard(tmp_path: Path) -> None:
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, _, ids):
+        mopidy.add("fake:9")
+
+        # Only the server is new, as when Mopidy has restored its queue.
+        with running_server(mopidy.core, tmp_path) as server:
+            assert heard(server) == ids[-1]
+            post(server, "playback/play", {})
+
+            assert current(mopidy) == "fake:9"
+
+
+def test_a_song_added_to_a_restored_queue_plays(tmp_path: Path) -> None:
+    with (
+        heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, _, __),
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
+
+        assert current(mopidy) == "fake:9"
+
+
+@pytest.mark.parametrize("song", ["fake:1", "fake:9"])
+def test_a_new_queue_is_not_taken_for_the_old_one(tmp_path: Path, song: str) -> None:
+    with heard_to_the_end(tmp_path, "fake:1") as (_, __, ids):
+        pass
+
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+        server.events() as events,
+    ):
+        CoffeeFrontend.start(config={}, core=mopidy.core)
+        events.state()
+        assert (tmp_path / "coffee" / "heard.json").read_text() == "null"
+        assert mopidy.add(song) == ids
+        # This reads the queue. It would play if all before it had been heard.
+        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
+
+        assert current(mopidy) is None
+
+
+def test_only_one_of_two_equal_songs_was_heard(tmp_path: Path) -> None:
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+        server.events() as events,
+    ):
+        CoffeeFrontend.start(config={}, core=mopidy.core)
+        events.state()
+        [first] = mopidy.add("fake:1")
+        mopidy.play()
+        until_current(events, first)
+        mopidy.core.playback.next().get(timeout=LIMIT)
+        until_current(events, None)
+        mopidy.add("fake:2", "fake:1")
+
+        with running_server(mopidy.core, tmp_path) as restarted:
+            assert heard(restarted) == first
+
+
+def test_another_song_with_the_same_number_was_not_heard(tmp_path: Path) -> None:
+    with heard_to_the_end(tmp_path, "fake:1") as (_, __, ids):
+        pass
+
+    # Somebody filled the queue before this server was up.
+    with running_mopidy() as mopidy:
+        assert mopidy.add("fake:9") == ids
+        with running_server(mopidy.core, tmp_path) as server:
+            assert heard(server) is None
+
+
+@pytest.mark.parametrize("content", ["", "{", "[1]", '{"tlid": "1"}', None])
+def test_a_damaged_file_is_as_if_nothing_was_heard(
+    tmp_path: Path, content: str | None
+) -> None:
+    path = tmp_path / "coffee" / "heard.json"
+    if content is None:
+        path.mkdir(parents=True)  # It can neither be read nor written.
+    else:
+        path.parent.mkdir()
+        path.write_text(content)
+
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (_, server, ids):
+        assert heard(server) == ids[-1]
+
+
+def test_a_place_that_cannot_be_written_is_only_logged(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    (tmp_path / "coffee" / "heard.json").mkdir(parents=True)
+
+    config = cast("Config", {"core": {"data_dir": tmp_path}})
+    PlaceFile(config).save((1, "fake:1"))
+
+    assert "could not keep what was heard" in caplog.text
 
 
 @pytest.mark.parametrize(

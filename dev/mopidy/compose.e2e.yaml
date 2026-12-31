@@ -26,6 +26,9 @@ services:
       - youtube/enabled=false
       - --option
       - coffee/path=/coffee
+      # Its queue is still there after a restart.
+      - --option
+      - core/restore_state=true
     ports:
       - "${MOPIDY_COFFEE_PATH_PORT:-6796}:6680"
     healthcheck:

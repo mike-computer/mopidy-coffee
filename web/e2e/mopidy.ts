@@ -70,8 +70,8 @@ async function compose(...args: string[]): Promise<void> {
   await promisify(execFile)("docker", ["compose", ...files, ...args]);
 }
 
-export const stopMopidy = () => compose("stop", "mopidy");
+export const stopMopidy = (service = "mopidy") => compose("stop", service);
 
 /** Until it answers again. */
-export const startMopidy = () =>
-  compose("up", "--detach", "--wait", "--no-build", "--no-recreate", "mopidy");
+export const startMopidy = (service = "mopidy") =>
+  compose("up", "--detach", "--wait", "--no-build", "--no-recreate", service);

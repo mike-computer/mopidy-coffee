@@ -18,7 +18,7 @@ const nameField = (page: Page) =>
 const friday = (page: Page) =>
   popup(page).getByRole("button", { name: /^Friday/ });
 
-test.afterEach(startMopidy);
+test.afterEach(() => startMopidy());
 
 test("A saved playlist is still whole after a restart", async ({
   page,

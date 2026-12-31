@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - "Clear played" takes the songs that were heard out of the queue, and leaves the rest. It can be undone.
+- Songs that were heard stay in "Played" after a restart of Mopidy, if Mopidy restores its queue (`restore_state = true` in its `[core]` section).
 - The setting `coffee/play_again`. With `jump`, the button of a played song goes back to it, as before.
 
 ### Changed

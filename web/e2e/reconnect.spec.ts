@@ -1,18 +1,29 @@
 import { expect } from "@playwright/test";
 
-import { mopidy, queue, startMopidy, stopMopidy } from "./mopidy.ts";
+import { elsewhereUrl } from "../dev-mopidy.ts";
 import {
+  mopidy,
+  queue,
+  reset,
+  startMopidy,
+  stopMopidy,
+  TONES,
+} from "./mopidy.ts";
+import {
+  along,
+  button,
   open,
   openQueue,
   pause,
   play,
   playing,
+  position,
   queued,
   test,
   volume,
 } from "./page.ts";
 
-test.afterEach(startMopidy);
+test.afterEach(() => startMopidy());
 
 test("The page comes back by itself after a restart of Mopidy", async ({
   page,
@@ -64,4 +75,39 @@ test("The page comes back by itself after a restart of Mopidy", async ({
     await expect(playing(open, "Tone A")).toBeVisible();
     expect(await open.evaluate(() => "notReloaded" in globalThis)).toBe(true);
   }
+});
+
+test("Songs that were heard stay played after a restart", async ({
+  page,
+  press,
+  errors,
+}) => {
+  const state = () => mopidy("core.playback.get_state", {}, elsewhereUrl);
+  await reset(elsewhereUrl);
+  await queue(TONES.slice(0, 2), elsewhereUrl);
+  await open(page, `${elsewhereUrl}/coffee/`);
+  for (const title of ["Tone A", "Tone C sharp"]) {
+    await press(title === "Tone A" ? play(page) : button(page, "Next song"));
+    await expect(playing(page, title)).toBeVisible();
+  }
+  await press(position(page), await along(position(page), 0.8));
+  await expect.poll(state, { timeout: 15_000 }).toBe("stopped");
+
+  await stopMopidy("elsewhere");
+  await startMopidy("elsewhere");
+  // Failed requests to the stopped server.
+  errors.length = 0;
+  await page.reload();
+  await openQueue(page);
+  await expect(button(page, "Clear played")).toBeVisible();
+
+  // The music has ended, so a song that is added plays.
+  await press(button(page, "Add to queue again: Tone C sharp"));
+  await expect(pause(page)).toBeVisible();
+  await expect(playing(page, "Tone C sharp")).toBeVisible();
+  await expect(queued(page)).toHaveText([
+    /Tone A/,
+    /Tone C sharp/,
+    /Tone C sharp/,
+  ]);
 });
