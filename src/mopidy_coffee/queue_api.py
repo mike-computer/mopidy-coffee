@@ -81,14 +81,35 @@ class History:
                 step.heard = new_ids.get(step.heard, step.heard)
 
 
-def play(core: CoreProxy, bookmark: Bookmark, tlid: TracklistId) -> MopidyFuture[None]:
-    def follow(seen: Look) -> MopidyFuture[None] | None:
+def play(
+    core: CoreProxy, bookmark: Bookmark, tlid: TracklistId, *, cuts_off: bool
+) -> MopidyFuture[bool]:
+    """Play an entry. False if that is not allowed.
+
+    Without `cuts_off`, a song to come does not take the turn of the current one.
+    """
+
+    def follow(seen: Look) -> MopidyFuture[bool] | bool:
         # For an entry that is gone, Mopidy would start the current one again.
         if tlid not in seen.ids:
-            return None
+            return True
         if tlid == seen.current:
-            return make_play(core)
-        return switched(core, core.playback.play(tlid=tlid), seen.current)
+            return make_play(core).map(lambda _: True)
+
+        def start(_: None = None) -> MopidyFuture[bool]:
+            change = core.playback.play(tlid=tlid)
+            return switched(core, change, seen.current).map(lambda _: True)
+
+        if tlid not in seen.ids[seen.waiting :]:
+            return start()
+        is_on = seen.current is not None and seen.state != PlaybackState.STOPPED
+        if is_on and not cuts_off:
+            return False
+        at = seen.ids.index(tlid)
+        if seen.random or at == seen.after_current:
+            return start()
+        # The songs before it still wait, instead of counting as played.
+        return then(core.tracklist.move(at, at + 1, seen.after_current), start)
 
     return then(look(core, bookmark), follow)
 
@@ -96,16 +117,22 @@ def play(core: CoreProxy, bookmark: Bookmark, tlid: TracklistId) -> MopidyFuture
 def add_again(
     core: CoreProxy, history: History, bookmark: Bookmark, tlid: TracklistId
 ) -> MopidyFuture[StepName]:
-    """Put a copy of an entry at the end."""
+    """Put a copy of an entry at the end, and play it when the music has ended."""
 
     def follow(seen: Look) -> MopidyFuture[StepName] | None:
         if tlid not in seen.ids:
             return None
         track = seen.entries[seen.ids.index(tlid)].track
+
+        def finish(added: list[TlTrack]) -> MopidyFuture[StepName] | StepName:
+            name = history.keep(Step(seen.ids, added=added[0].tlid))
+            if not seen.is_finished:
+                return name
+            change = core.playback.play(tlid=added[0].tlid)
+            return switched(core, change, None).map(lambda _: name)
+
         # `tracks` is deprecated, but `uris` would ask the source, inside core.
-        return core.tracklist.add(tracks=[track]).map(
-            lambda added: history.keep(Step(seen.ids, added=added[0].tlid))
-        )
+        return then(core.tracklist.add(tracks=[track]), finish)
 
     return then(look(core, bookmark), follow)
 
@@ -353,9 +380,20 @@ def read_tlid(body: dict[str, Any], name: str = "tlid") -> TracklistId:
 
 
 class QueuePlayHandler(PlaceHandler):
+    def initialize(self, *, cuts_off: bool, **options: Any) -> None:  # ty: ignore[incompatible-method-override]
+        super().initialize(**options)
+        self._cuts_off = cuts_off
+
     async def post(self) -> None:
         tlid = read_tlid(self.read_body())
-        await self.run_command(lambda core: play(core, self._bookmark, tlid))
+        if not await self.run_command(
+            lambda core: play(core, self._bookmark, tlid, cuts_off=self._cuts_off)
+        ):
+            raise ApiError(
+                HTTPStatus.FORBIDDEN,
+                "switched_off",
+                "Songs wait for their turn here while another one is on.",
+            )
         self.set_status(204)
 
 

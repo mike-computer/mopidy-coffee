@@ -5,7 +5,7 @@
 import { isTwice, noteSuccess } from "./add";
 import { runCommand, useCommand } from "./commands";
 import type { ButtonState } from "./player";
-import { addsPlayedAgain } from "./jumps";
+import { addsPlayedAgain, offeredJumps } from "./jumps";
 import { applyMoves, reveal, type RowState, splitQueue } from "./queue";
 import { type AppState, type Move, store, useAppState } from "./store";
 import { runStep } from "./undo";
@@ -35,6 +35,19 @@ export function playEntry(tlid: number): void {
   void runCommand(name, "queue/play", { tlid });
 }
 
+/**
+ * Whether an entry can be played: not one that is still to come while another
+ * song is on and the server does not offer "Play now".
+ */
+const canPlay = ({ player }: AppState, state: RowState): boolean =>
+  state === "played" ||
+  offeredJumps().includes("now") ||
+  !player?.playback.current ||
+  player.playback.state === "stopped";
+
+export const useCanPlay = (state: RowState) =>
+  useAppState((app) => canPlay(app, state));
+
 /** Whether the button of an entry adds it once more instead of playing it. */
 export const addsAgain = (state: RowState) =>
   state === "played" && addsPlayedAgain();
@@ -55,7 +68,7 @@ async function addAgain(tlid: number): Promise<void> {
 /** What the button of an entry does, and the key for it. */
 export function pressEntry(tlid: number, state: RowState): void {
   if (addsAgain(state)) void addAgain(tlid);
-  else playEntry(tlid);
+  else if (canPlay(store.getState(), state)) playEntry(tlid);
 }
 
 export function removeEntry(tlid: number): void {

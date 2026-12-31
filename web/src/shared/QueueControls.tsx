@@ -14,6 +14,7 @@ import {
   pressEntry,
   removeEntry,
   stepMove,
+  useCanPlay,
   useClearPlayed,
   useMode,
   useQueueTools,
@@ -30,23 +31,27 @@ export function focusQueueHeading(): void {
 }
 
 /**
- * Around the drawing of every entry but the current one. A played song is added
- * again, unless the setting says to go back to it.
+ * Around the drawing of an entry that can be played, with a badge that says so.
+ * A played song is added again, unless the setting says to go back to it.
  */
 export function PlayEntry({
   entry,
   state,
   className,
+  badge,
   children,
 }: {
   entry: Entry;
   state: RowState;
   className: string;
+  badge: ReactNode;
   children: ReactNode;
 }) {
   const tooltip = useTooltip();
   const command = useCommand(`play-${String(entry.tlid)}`);
   const again = addsAgain(state);
+  const offered = useCanPlay(state);
+  if (state === "current" || !offered) return children;
   return (
     <ControlButton
       label={
@@ -61,6 +66,7 @@ export function PlayEntry({
       className={className}
     >
       {children}
+      {badge}
     </ControlButton>
   );
 }
@@ -307,7 +313,13 @@ export function QueueToolButtons({
 }
 
 /** Around a button that goes together with the songs it is for. */
-function Leaving({ children }: { children: ReactNode }) {
+function Leaving({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const place = ref.current!;
@@ -316,7 +328,11 @@ function Leaving({ children }: { children: ReactNode }) {
       if (place.contains(document.activeElement)) focusQueueHeading();
     };
   }, []);
-  return <div ref={ref}>{children}</div>;
+  return (
+    <div ref={ref} className={className}>
+      {children}
+    </div>
+  );
 }
 
 const what: Record<ShownGroup["id"], string> = {
@@ -412,13 +428,26 @@ export function ModeButtons({
   className: string;
   icons: Record<Mode, ReactNode>;
 }) {
-  return modes.map(([mode, title]) => (
-    <ModeButton
-      key={mode}
-      mode={mode}
-      title={title}
-      className={className}
-      icon={icons[mode]}
-    />
-  ));
+  // "Shuffle" does the same where everybody sees it. In random mode, Mopidy also
+  // plays songs again. So it is only there to switch off what others switched on.
+  const random = useAppState(({ player }) => player?.options.random);
+  return modes.map(([mode, title]) => {
+    const button = (
+      <ModeButton
+        key={mode}
+        mode={mode}
+        title={title}
+        className={className}
+        icon={icons[mode]}
+      />
+    );
+    if (mode !== "random") return button;
+    return (
+      random && (
+        <Leaving key={mode} className="contents">
+          {button}
+        </Leaving>
+      )
+    );
+  });
 }

@@ -31,7 +31,7 @@ test("A song is found and played, and every device follows", async ({
   await expect(popup(page).getByText("In queue")).toHaveCount(2);
   await closeSearch(page);
 
-  await press(play(page));
+  // The first song of an empty queue plays by itself, and the second waits.
   for (const open of both) {
     await expect(playing(open, "Tone A")).toBeVisible();
     await expect(pause(open)).toBeVisible();
@@ -70,7 +70,7 @@ test("A song is found and played, and every device follows", async ({
   await expect.poll(() => mopidy("core.playback.get_state")).toBe("paused");
 });
 
-test("A song added to a finished queue is the one that plays", async ({
+test("A song added when the music has ended plays", async ({
   page,
   another,
   press,
@@ -94,13 +94,9 @@ test("A song added to a finished queue is the one that plays", async ({
   await press(button(popup(page), "Add to queue: Tone E"));
   await expect(popup(page).getByText("In queue")).toHaveCount(1);
   await closeSearch(page);
-  // The other device was opened later, or by somebody else.
-  await other.reload();
-  await expect(other.getByText("1 to come")).toBeVisible();
-
-  await press(play(page));
 
   for (const open of [page, other]) {
     await expect(playing(open, "Tone E")).toBeVisible();
+    await expect(pause(open)).toBeVisible();
   }
 });

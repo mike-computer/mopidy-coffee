@@ -41,16 +41,15 @@ def add(
     *,
     ending: bool,
 ) -> MopidyFuture[Any]:
+    """Add the songs. They play at once with "now", or when the music has ended."""
     tracklist = core.tracklist
-    if place == "end":
-        return tracklist.add(tracks)
 
     def insert(seen: Look) -> MopidyFuture[Any]:
         position = seen.after_current
         if place == "next" and seen.is_current_queued and ending:
             position += 1  # Mopidy has already chosen the song after this one.
-        added = tracklist.add(tracks, at_position=position)
-        if place == "next":
+        added = tracklist.add(tracks, at_position=None if place == "end" else position)
+        if place != "now" and not seen.is_finished:
             return added
 
         def start(new: list[TlTrack]) -> MopidyFuture[None]:
@@ -59,7 +58,8 @@ def add(
 
         return then(added, start)
 
-    return then(look(core, bookmark), insert)
+    # A song at the end does not keep "play" from starting over.
+    return then(look(core, bookmark, acts=place != "end"), insert)
 
 
 async def find_tracks(

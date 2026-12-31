@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- A song that is added when the music has ended, or to an empty queue, plays at once. During a pause it waits.
+- Playing a song further down the queue leaves the songs before it in "Next". They used to count as played.
+- `coffee/play_now = false` also keeps people from playing a song of the queue while another one is on.
+- The button "Random" is gone, because Mopidy then plays some songs again while others wait. "Shuffle" mixes the songs to come. If another app switches random mode on, the button is there to switch it off.
 - The button of a played song adds this song alone to the end of the queue, and can be undone. It used to cut off the current song and play everything after the chosen one again.
 - A long queue shows the song heard last, the current one and the next 10. "Show all" shows the others. In Pour, the queue also says how many songs are to come.
 

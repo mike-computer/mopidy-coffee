@@ -1,5 +1,6 @@
 """`api/queue/add` over HTTP, against a real Core and fake backends."""
 
+import time
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -222,14 +223,60 @@ def test_a_link_that_leads_to_nothing_adds_nothing(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("place", ["end", "next"])
-def test_adding_does_not_start_playback(
+def test_a_song_added_to_an_empty_queue_plays(
     shopping: tuple[FakeMopidy, Server, Any], place: str
 ) -> None:
     mopidy, server, _ = shopping
 
+    with mopidy.loading_slowly():
+        added(server, "shop:album:1", place)
+        added(server, "fake:9", "end")
+
+    assert queued(mopidy) == ["fake:a1", "fake:a2", "fake:a3", "fake:9"]
+    assert playing(mopidy) == ("playing", "fake:a1")
+
+
+def test_several_people_fill_an_empty_queue_together(
+    shopping: tuple[FakeMopidy, Server, Any],
+) -> None:
+    mopidy, server, _ = shopping
+    songs = [f"fake:{number}" for number in range(5, 10)]
+
+    with ThreadPoolExecutor(len(songs)) as people:
+        list(people.map(lambda song: added(server, song, "end"), songs))
+
+    assert sorted(queued(mopidy)) == songs
+    assert playing(mopidy) == ("playing", queued(mopidy)[0])
+
+
+@pytest.mark.parametrize("place", ["end", "next"])
+@pytest.mark.parametrize("state", ["paused", "stopped"])
+def test_a_song_added_during_a_pause_waits(
+    shopping: tuple[FakeMopidy, Server, Any], place: str, state: str
+) -> None:
+    """A pause, or a stop by another client, in the last song of the queue."""
+    mopidy, server, _ = shopping
+    mopidy.add("fake:1")
+    mopidy.play()
+    playback = mopidy.core.playback
+    (playback.pause() if state == "paused" else playback.stop()).get(timeout=LIMIT)
+
     added(server, "fake:9", place)
 
-    assert queued(mopidy) == ["fake:9"]
+    assert queued(mopidy) == ["fake:1", "fake:9"]
+    assert playing(mopidy) == (state, "fake:1")
+
+
+@pytest.mark.parametrize("place", ["end", "next"])
+def test_adding_does_not_start_playback(
+    shopping: tuple[FakeMopidy, Server, Any], place: str
+) -> None:
+    mopidy, server, _ = shopping
+    mopidy.add("fake:1", "fake:2")
+
+    added(server, "fake:9", place)
+
+    assert sorted(queued(mopidy)) == ["fake:1", "fake:2", "fake:9"]
     assert playing(mopidy) == ("stopped", None)
 
 
@@ -442,7 +489,8 @@ def test_an_addition_that_a_busy_core_still_works_on_may_happen(
 
     assert body["sent"] is True
     mopidy.unblock_core()
-    assert queued(mopidy) == ["fake:shop"]
+    while queued(mopidy) != ["fake:shop"]:  # Else the test's time runs out.
+        time.sleep(0.01)
 
 
 def test_an_addition_that_never_reached_a_busy_core_did_not_happen(

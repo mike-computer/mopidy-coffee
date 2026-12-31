@@ -103,8 +103,16 @@ class Look:
         """The entry after the current one or after what was heard."""
         return next(iter(self.ids[self.after_current :]), None)
 
+    @property
+    def is_finished(self) -> bool:
+        """Nothing plays or is paused, and no song waits that nobody has heard."""
+        return self.current is None and self.heard == next(reversed(self.ids), None)
 
-def look(core: CoreProxy, bookmark: Bookmark) -> MopidyFuture[Look]:
+
+def look(
+    core: CoreProxy, bookmark: Bookmark, *, acts: bool = True
+) -> MopidyFuture[Look]:
+    """Without `acts`, it does not count as something that somebody has done."""
     tracklist = core.tracklist
     playback = core.playback
     reads = tracklist.get_tl_tracks().join(
@@ -112,7 +120,7 @@ def look(core: CoreProxy, bookmark: Bookmark) -> MopidyFuture[Look]:
     )
 
     def conclude(answers: Iterable[Any]) -> Look:
-        bookmark.looks += 1
+        bookmark.looks += acts
         entries, current, random, state = answers
         ids = [entry.tlid for entry in entries]
         heard = bookmark.see(ids, current, random=random)

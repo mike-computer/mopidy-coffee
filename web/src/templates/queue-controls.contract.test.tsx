@@ -44,6 +44,7 @@ afterEach(async () => {
     await requests[index]!.answer();
   }
   requests = [];
+  document.documentElement.dataset["jumps"] = "now next";
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -165,7 +166,7 @@ describeTemplates("the queue can be changed", (show) => {
   test("the mode buttons follow the player", async () => {
     await show();
     serve(queue, queue[0], { repeat: true });
-    for (const name of ["Random", "Single", "Consume"]) {
+    for (const name of ["Single", "Consume"]) {
       expect(button(name).getAttribute("aria-pressed")).toBe("false");
     }
 
@@ -175,6 +176,51 @@ describeTemplates("the queue can be changed", (show) => {
     expect(button("Repeat").getAttribute("aria-pressed")).toBe("true");
     serve(queue);
     expect(button("Repeat").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  test("random mode can only be switched off", async () => {
+    const { container } = await show();
+    serve(queue);
+    expect(find("Random")).toBeNull();
+
+    // By another client.
+    serve(queue, queue[0], { random: true });
+    expect(button("Random").getAttribute("aria-pressed")).toBe("true");
+    expect(await findAxeViolations(container)).toEqual([]);
+    press("Random");
+    expect(sent()).toEqual([["options", { random: false }]]);
+
+    serve(queue);
+    expect(find("Random")).toBeNull();
+    expect(document.activeElement?.hasAttribute("data-queue-heading")).toBe(
+      true,
+    );
+  });
+
+  test("a song to come has no play button where play now is switched off", async () => {
+    document.documentElement.dataset["jumps"] = "next";
+    const { container } = await show();
+    for (const state of ["playing", "paused"] as const) {
+      serve(queue.slice(0, 4), queue[1], {}, { state });
+      expect(find("Play c")).toBeNull();
+      expect(find("Add to queue again: a")).not.toBeNull();
+      expect(find("Remove c")).not.toBeNull();
+    }
+    expect(await findAxeViolations(container)).toEqual([]);
+
+    // Down picks the current song first.
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect((document.activeElement as HTMLElement).dataset.tlid).toBe("3");
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(sent()).toEqual([]);
+
+    // Nobody's song is cut off now.
+    serve(queue.slice(0, 4), queue[1], {}, { state: "stopped" });
+    expect(find("Play c")).not.toBeNull();
+    serve(queue.slice(0, 4), null);
+    press("Play c");
+    expect(sent()).toEqual([["queue/play", { tlid: 3 }]]);
   });
 
   test("a failed change of the queue is explained", async () => {

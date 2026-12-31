@@ -46,16 +46,18 @@ export const QueueRow = memo(
         className="pour-row"
       >
         <div className="pour-row-in" data-card>
-          {state === "current" ? (
-            <Cover entry={entry} size="row" />
-          ) : (
-            <PlayEntry entry={entry} state={state} className="pour-play-entry">
-              <Cover entry={entry} size="row" />
+          <PlayEntry
+            entry={entry}
+            state={state}
+            className="pour-play-entry"
+            badge={
               <span className="pour-badge">
                 {addsAgain(state) ? <AddIcon /> : <PlayIcon />}
               </span>
-            </PlayEntry>
-          )}
+            }
+          >
+            <Cover entry={entry} size="row" />
+          </PlayEntry>
           <button
             type="button"
             className="pour-row-text"

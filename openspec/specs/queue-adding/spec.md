@@ -7,7 +7,7 @@ Puts songs, albums, playlists and links into the shared queue, without losing wh
 ## Requirements
 
 ### Requirement: Songs can be added to the queue
-`POST <path>/api/queue/add` SHALL add the song, or all songs of the album, playlist or link, that `uri` names. `at` SHALL say where: `now` (after the current song, and play it), `next` (after the current song) or `end`. Without a current song, the place after it SHALL be the beginning of the queue. Only `now` SHALL start playback.
+`POST <path>/api/queue/add` SHALL add the song, or all songs of the album, playlist or link, that `uri` names. `at` SHALL say where: `now` (after the current song, and play it), `next` (after the current song) or `end`. Without a current song, the place after it SHALL be the beginning of the queue. Only `now` SHALL start playback while songs wait.
 
 #### Scenario: A song is added to the end
 - **GIVEN** a queue of two songs, the first of which is playing
@@ -40,7 +40,7 @@ Puts songs, albums, playlists and links into the shared queue, without losing wh
 - **THEN** the songs that a search for this link lists are added
 
 #### Scenario: Adding does not start playback
-- **GIVEN** nothing is playing
+- **GIVEN** nothing plays, and the queue has songs that nobody has heard
 - **WHEN** a song is added at `end` or `next`
 - **THEN** it is in the queue and nothing plays
 
@@ -153,7 +153,7 @@ With `playlist` set to true, `POST <path>/api/queue/add` SHALL add the songs of 
 - **THEN** the response is 502 with code `mopidy_error`, or 504 with code `mopidy_timeout`, and the queue is unchanged
 
 ### Requirement: The administrator can switch off play now and play next
-The config values `coffee/play_now` and `coffee/play_next` SHALL say whether songs can be added at `now` and at `next`. Both default to `true`. What is switched off SHALL be refused by the server and SHALL NOT be offered by any page. Adding at `end`, and playing a song that is in the queue already, SHALL always work.
+The config values `coffee/play_now` and `coffee/play_next` SHALL say whether songs can be added at `now` and at `next`. Both default to `true`. What is switched off SHALL be refused by the server and SHALL NOT be offered by any page. Adding at `end` SHALL always work.
 
 #### Scenario: What is switched off is refused
 - **GIVEN** `coffee/play_now` is `false`
@@ -175,3 +175,35 @@ The config value `coffee/play_again` SHALL be `add` or `jump`, and `add` by defa
 #### Scenario: An unknown way to play again is reported
 - **WHEN** `coffee/play_again` is `now`
 - **THEN** the configuration has an error for it
+
+### Requirement: An added song plays when the music has ended
+When there is no current song, and no song in the queue waits that nobody has heard, an addition at any place SHALL play the first of the added songs.
+
+#### Scenario: A song added to an empty queue plays
+- **GIVEN** an empty queue
+- **WHEN** an album is added at `end` or `next`, and then a song by somebody else
+- **THEN** the first song of the album plays, and the others wait
+
+#### Scenario: A song added when the music has ended plays
+- **GIVEN** a queue that was heard to its end, also in random mode
+- **WHEN** a song is added at any of the three places
+- **THEN** it plays
+
+#### Scenario: A song added during a pause waits
+- **GIVEN** the last song of the queue is paused, or was stopped by another client
+- **WHEN** a song is added at `end` or `next`
+- **THEN** it is in the queue, and the music stays silent
+
+### Requirement: Songs to come keep their turn without play now
+With `coffee/play_now` set to `false`, the server SHALL refuse to play a song of the queue that is still to come while another one plays or is paused, and no page SHALL offer it. With no song on, and for a played song as `coffee/play_again` says, playing SHALL work.
+
+#### Scenario: A song to come waits where play now is switched off
+- **GIVEN** `coffee/play_now` is `false`, a queue of songs a, b, c, d, and b is playing or paused
+- **WHEN** play is sent for d
+- **THEN** the answer is 403 with the code `switched_off`, and nothing changes
+- **AND** play for b goes on, and when playback is stopped, play for c works
+
+#### Scenario: A song to come has no play button where play now is switched off
+- **GIVEN** `coffee/play_now` is `false`, and the second of four songs is playing or paused
+- **THEN** the third and the fourth have no "Play", and Enter on them sends nothing
+- **AND** they have it when no song is current, or playback is stopped

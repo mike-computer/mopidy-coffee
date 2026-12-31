@@ -927,14 +927,7 @@ for (const look of Object.keys(looks) as TemplateId[]) {
     await expect(queueHeading(page)).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(currentLink(page)).toBeFocused();
-    for (const name of [
-      "Shuffle",
-      "Clear",
-      "Repeat",
-      "Random",
-      "Single",
-      "Consume",
-    ]) {
+    for (const name of ["Shuffle", "Clear", "Repeat", "Single", "Consume"]) {
       await page.keyboard.press("Tab");
       await expect(page.getByRole("button", { name })).toBeFocused();
     }

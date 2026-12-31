@@ -88,11 +88,68 @@ def test_a_queue_entry_is_played_by_its_id(mopidy: FakeMopidy, server: Server) -
     done(server, "play", {"tlid": c})
 
     assert playing(mopidy) == ("playing", "c")
+    assert queued(mopidy) == "a c b d"
     mopidy.controls.position_ms = 7_000
     pause(mopidy)
     done(server, "play", {"tlid": c})
     assert playing(mopidy) == ("playing", "c")
     assert position(mopidy) == 7_000
+
+
+def test_the_songs_that_a_chosen_one_passes_still_wait(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    _, _, _, d, _ = queue(mopidy, "a b c d e")
+    mopidy.play()
+
+    done(server, "play", {"tlid": d})
+
+    assert queued(mopidy) == "a d b c e"
+    assert playing(mopidy) == ("playing", "d")
+    step(server, "clear", {"only": "played"})
+    assert queued(mopidy) == "d b c e"
+
+
+@pytest.mark.parametrize("random_mode", [False, True])
+def test_going_back_to_a_played_song_moves_nothing(
+    mopidy: FakeMopidy, server: Server, random_mode: bool
+) -> None:
+    a, _, c, d = queue(mopidy, "a b c d")
+    start(mopidy, c)
+    mopidy.core.tracklist.set_random(random_mode).get(timeout=LIMIT)
+
+    done(server, "play", {"tlid": a})
+    if random_mode:  # The order says nothing, so neither do later songs move.
+        done(server, "play", {"tlid": d})
+
+    assert queued(mopidy) == "a b c d"
+    assert playing(mopidy) == ("playing", "d" if random_mode else "a")
+
+
+@pytest.mark.parametrize("paused", [False, True])
+def test_a_song_to_come_waits_where_play_now_is_switched_off(
+    mopidy: FakeMopidy, tmp_path: Path, paused: bool
+) -> None:
+    a, b, c, d = queue(mopidy, "a b c d")
+    start(mopidy, b)
+    if paused:
+        pause(mopidy)
+    with running_server(mopidy.core, tmp_path, play_now=False) as server:
+        response = send(server, "play", {"tlid": d})
+
+        assert (response.status, response.json()["code"]) == (403, "switched_off")
+        assert queued(mopidy) == "a b c d"
+        assert playing(mopidy) == ("paused" if paused else "playing", "b")
+
+        done(server, "play", {"tlid": b})  # Goes on.
+        assert playing(mopidy) == ("playing", "b")
+        done(server, "play", {"tlid": a})  # As `play_again` says.
+        assert playing(mopidy) == ("playing", "a")
+
+        # Nobody's song is cut off now.
+        mopidy.core.playback.stop().get(timeout=LIMIT)
+        done(server, "play", {"tlid": c})
+        assert playing(mopidy) == ("playing", "c")
 
 
 def test_a_command_for_an_entry_that_is_gone_does_nothing(

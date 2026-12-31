@@ -72,12 +72,41 @@ def test_a_song_added_to_a_finished_queue_is_the_one_that_plays(
 ) -> None:
     with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, ids):
         assert heard(server) == ids[-1]
-        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
+        mopidy.add("fake:9")  # By another client.
         assert heard(server) == ids[-1]
 
         post(server, "playback/play", {})
 
         assert queued(mopidy) == ["fake:1", "fake:2", "fake:9"]
+        assert current(mopidy) == "fake:9"
+
+
+@pytest.mark.parametrize("place", ["now", "next", "end"])
+@pytest.mark.parametrize("random", [False, True])
+def test_a_song_added_when_the_music_has_ended_plays(
+    tmp_path: Path, place: str, random: bool
+) -> None:
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, _):
+        post(server, "options", {"random": random})
+
+        post(server, "queue/add", {"uri": "fake:9", "at": place})
+
+        assert len(queued(mopidy)) == 3
+        assert current(mopidy) == "fake:9"
+
+
+def test_a_song_added_after_the_last_one_was_removed_plays(tmp_path: Path) -> None:
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        [_, last] = mopidy.add("fake:1", "fake:2")
+        mopidy.core.playback.play(tlid=TracklistId(last)).get(timeout=LIMIT)
+        post(server, "queue/remove", {"tlid": last})
+        assert current(mopidy) is None
+
+        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
+
         assert current(mopidy) == "fake:9"
 
 
@@ -89,7 +118,7 @@ def test_play_now_and_play_next_go_behind_a_finished_queue(
         post(server, "queue/add", {"uri": "fake:9", "at": place})
 
         assert queued(mopidy) == ["fake:1", "fake:2", "fake:9"]
-        assert current(mopidy) == ("fake:9" if place == "now" else None)
+        assert current(mopidy) == "fake:9"
 
 
 def test_play_starts_a_finished_queue_again_when_nothing_was_added(
@@ -104,7 +133,7 @@ def test_play_starts_a_finished_queue_again_when_nothing_was_added(
 def test_removing_the_song_heard_last_keeps_the_others_heard(tmp_path: Path) -> None:
     with heard_to_the_end(tmp_path, "fake:1", "fake:2", "fake:3") as parts:
         mopidy, server, ids = parts
-        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
+        mopidy.add("fake:9")
         with server.events() as events:
             events.state()
             post(server, "queue/remove", {"tlid": ids[-1]})
@@ -224,7 +253,7 @@ def test_a_queue_that_ended_in_random_mode_was_heard_as_a_whole(
         mopidy.core.playback.next().get(timeout=LIMIT)
         until_current(events, None)
         post(server, "options", {"random": False})
-        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
+        mopidy.add("fake:9")
 
         assert heard(server) == ids[-1]
         post(server, "playback/play", {})
@@ -284,7 +313,8 @@ def test_queue_commands_work_while_a_removed_song_plays(tmp_path: Path) -> None:
     ):
         # Without the listener, the song is not passed over.
         ids = mopidy.add("fake:1", "fake:2", "fake:3", "fake:4", "fake:5")
-        post(server, "queue/play", {"tlid": ids[1]})
+        post(server, "playback/play", {})
+        post(server, "playback/next", {"tlid": ids[0]})
         post(server, "queue/shuffle", {})  # The place in the queue is read.
         ids = [e.tlid for e in mopidy.core.tracklist.get_tl_tracks().get(timeout=LIMIT)]
         mopidy.controls.holds_start = True
@@ -350,7 +380,7 @@ def test_a_song_that_starts_again_in_consume_mode_plays_on(
 
 def test_clearing_a_finished_queue_keeps_what_was_added_since(tmp_path: Path) -> None:
     with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, _):
-        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
+        mopidy.add("fake:9")
 
         post(server, "queue/clear", {"only": "played"})
         assert queued(mopidy) == ["fake:9"]
@@ -365,9 +395,6 @@ def test_only_the_song_added_again_plays_after_a_finished_queue(
     with heard_to_the_end(tmp_path, "fake:1", "fake:2", "fake:3") as parts:
         mopidy, server, ids = parts
         post(server, "queue/again", {"tlid": ids[0]})
-        assert current(mopidy) is None
-
-        post(server, "playback/play", {})
 
         entry = mopidy.core.playback.get_current_tl_track().get(timeout=LIMIT)
         entries = mopidy.core.tracklist.get_tl_tracks().get(timeout=LIMIT)
