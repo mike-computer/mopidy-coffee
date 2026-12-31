@@ -154,7 +154,7 @@ Identical calls SHALL be shared while they wait or run. Answers SHALL be kept fo
 - **THEN** the new playlist is listed, and the opened one has its new songs
 
 ### Requirement: Results look the same whatever the source returns
-Each result message SHALL contain tracks, artists and albums. When a source returns only tracks, artists and albums SHALL be derived from them. When a source can list its names, artists, albums and titles SHALL be found by any beginning of a word, whatever their case and accents. Duplicates within a source SHALL be merged.
+Each result message SHALL contain tracks, artists and albums. When a source returns only tracks, artists and albums SHALL be derived from them. When a source can list its names, artists, albums and titles SHALL be found by any beginning of a word, whatever their case and accents. Duplicates within a source SHALL be merged: the same address, and in a search also the same title, artists and length. When the second step of a search fails, its status SHALL be `failed`.
 
 #### Scenario: Artists and albums are derived from tracks
 - **WHEN** a source returns only tracks
@@ -189,6 +189,11 @@ Each result message SHALL contain tracks, artists and albums. When a source retu
 #### Scenario: Special characters do not break a search
 - **WHEN** the text has an unpaired quote, parentheses, or a word such as OR in capitals
 - **THEN** each source gets a text that it can search for
+
+#### Scenario: A search that fails halfway keeps its rows and says so
+- **GIVEN** a source that finds a song, but then cannot list its names
+- **WHEN** it is searched
+- **THEN** its status is `failed`, and the message has the song
 
 ### Requirement: Results have one predictable order
 Within each source and type, names equal to the text SHALL come first, then names that start with it, then names in which every word starts a word, then other matches. Case, accents, punctuation and underscores SHALL NOT matter, in any script. Equal matches SHALL keep the order of the source.
@@ -240,6 +245,15 @@ Within each source and type, names equal to the text SHALL come first, then name
 - **GIVEN** a source with the ID `youtube` and the schemes `youtube` and `yt`
 - **WHEN** an artist, album or folder is opened with the source `yt`
 - **THEN** that source is asked
+
+#### Scenario: An opened album lists songs that look alike
+- **GIVEN** an audio book of twelve parts with the same title, artist and length
+- **WHEN** it is opened or added
+- **THEN** it has all twelve
+
+#### Scenario: What is cut from an opened page is said
+- **WHEN** an artist with 80 albums, and an album with 501 songs are opened
+- **THEN** all 80 albums are listed, and of the songs the first 500, with a message that says that there are more
 
 ### Requirement: Links are looked up in the source that owns them
 When the whole text of a search is a URI of an installed source or a web address, only the owner SHALL be asked. Links to YouTube and Spotify SHALL be translated to the URIs of their source.

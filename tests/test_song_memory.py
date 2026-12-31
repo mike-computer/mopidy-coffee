@@ -124,3 +124,26 @@ def test_the_file_is_closed_after_each_use(tmp_path: Path) -> None:
         gc.collect()  # A connection that was left open warns when it goes.
 
     assert [str(w.message) for w in warned if w.category is ResourceWarning] == []
+
+
+def test_a_known_length_is_not_forgotten(tmp_path: Path) -> None:
+    memory = memory_in(tmp_path)
+    memory.remember([FULL])
+
+    # As mopidy-youtube answers when it could not load the details.
+    memory.remember([FULL.replace(length=None)])
+
+    assert memory.recall(["fake:full"]) == [FULL]
+
+
+def test_a_song_remembered_without_a_length_is_asked_about_again(
+    tmp_path: Path,
+) -> None:
+    write_m3u(tmp_path, "Friday", ("One", "shelf:song:1"))
+    library = shelf()
+    memory_in(tmp_path).remember([song("shelf:song:1", artists=[{"name": "Ann"}])])
+
+    with serving(tmp_path, libraries={"shelf": library}) as (_, server):
+        [row] = open_playlist(server, "m3u:Friday.m3u8")["tracks"]
+
+    assert row["lengthMs"] == 1000

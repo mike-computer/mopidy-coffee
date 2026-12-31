@@ -3,16 +3,19 @@
 A function here sends what a command needs, as one lane call.
 """
 
+import asyncio
 import random
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any
 
 from mopidy.core import CoreProxy
 from mopidy.types import DurationMs, Percentage, PlaybackState, TracklistId
 
-from .api import CommandHandler, invalid, not_done
+from .api import ApiError, CommandHandler, invalid, not_done
+from .bookmark import Bookmark, Look, look
 from .bridge import MopidyFuture, in_turn, switched, then
 
 # So long after the answer, the next song has started or never will.
@@ -44,19 +47,47 @@ def other_than(ids: Sequence[TracklistId], tlid: TracklistId) -> TracklistId | N
     return random.choice(others) if others else None
 
 
-def go_play(core: CoreProxy) -> MopidyFuture[None]:
+def go_play(core: CoreProxy, bookmark: Bookmark) -> MopidyFuture[int | None]:
+    """Play. If a song behind what was heard did not start, the number of the look."""
     playback = core.playback
 
-    def follow(answers: list[TracklistId | None]) -> MopidyFuture[None] | None:
-        first, current = answers
-        if current is None:
-            # A plain `play()` would do nothing, ever, after a late pause.
-            change = playback.play(tlid=first)
-            return change if first is None else switched(core, change, None)
-        return make_play(core)
+    def start(target: TracklistId | None) -> MopidyFuture[None]:
+        # A plain `play()` would do nothing, ever, after a late pause.
+        change = playback.play(tlid=target)
+        return change if target is None else switched(core, change, None)
 
-    reads = [core.tracklist.get_next_tlid, playback.get_current_tlid]
-    return then(in_turn(reads), follow)
+    def follow(seen: Look) -> MopidyFuture[int | None]:
+        if seen.current is not None:
+            return make_play(core).map(lambda _: None)
+        if seen.heard is None or seen.random or seen.follower is None:
+            return then(core.tracklist.get_next_tlid(), start).map(lambda _: None)
+        number = bookmark.looks
+        return then(
+            start(seen.follower),
+            lambda _: playback.get_current_tlid().map(
+                lambda now: number if now is None else None
+            ),
+        )
+
+    return then(look(core, bookmark), follow)
+
+
+def start_over(core: CoreProxy, bookmark: Bookmark, number: int) -> MopidyFuture[None]:
+    """Play the first song: nothing behind what was heard can be played.
+
+    Mopidy does not tell, and would try the same song again at each "play". Not
+    if somebody has done something since that look.
+    """
+    playback = core.playback
+    first = core.tracklist.get_next_tlid()
+
+    def follow(answers: Iterable[TracklistId | None]) -> MopidyFuture[None] | None:
+        target, current = answers
+        if current is not None or target is None or bookmark.looks != number:
+            return None
+        return switched(core, playback.play(tlid=target), None)
+
+    return then(first.join(playback.get_current_tlid()), follow)
 
 
 def go_next(core: CoreProxy, left: int, last: LastLeft) -> MopidyFuture[None]:
@@ -152,11 +183,29 @@ def read_int(
     return value
 
 
-class PlayHandler(CommandHandler):
+class PlaceHandler(CommandHandler):
+    """A command that depends on where the queue stands."""
+
+    def initialize(self, *, bookmark: Bookmark, **options: Any) -> None:  # ty: ignore[incompatible-method-override]
+        super().initialize(**options)
+        self._bookmark = bookmark
+
+
+class PlayHandler(PlaceHandler):
     async def post(self) -> None:
         self.read_body()
-        await self.run_command(go_play)
+        number = await self.run_command(lambda core: go_play(core, self._bookmark))
         self.set_status(204)
+        # Before the wait, or the page would ignore "pause" until then.
+        await self.finish()
+        if number is None:
+            return
+        # Not in the lane, where all others would wait too.
+        await asyncio.sleep(STUCK_AFTER)
+        with suppress(ApiError):  # Logged, and nobody waits for it.
+            await self.run_command(
+                lambda core: start_over(core, self._bookmark, number)
+            )
 
 
 class PauseHandler(CommandHandler):

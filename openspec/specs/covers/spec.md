@@ -34,6 +34,11 @@ Shows the cover of every song, artist and album that has one, in the player, the
 - **WHEN** the list is missing, empty, longer than 10, or holds something other than texts of 1 to 2000 characters
 - **THEN** the answer is 400 with the code `invalid_request`
 
+#### Scenario: A cover that a source names as none does not hide the others
+- **GIVEN** a source that answers for one of three addresses, and gives nothing usable for the others
+- **WHEN** a page asks for all three
+- **THEN** the one has an ID, and the others are null
+
 ### Requirement: Covers never hold up music
 A source SHALL be asked for covers only when nothing else waits for it, with at most 10 addresses in one call. Searches, adding songs, commands and other sources SHALL NOT wait for covers, except for the one call that a source is already answering.
 

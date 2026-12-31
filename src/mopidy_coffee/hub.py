@@ -8,12 +8,14 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable, Iterable
-from typing import Literal
+from typing import Any, Literal
 
 from mopidy.core import CoreEvent, CoreProxy
-from mopidy.types import PlaybackState
+from mopidy.models import TlTrack
+from mopidy.types import PlaybackState, TracklistId
 
 from . import __version__
+from .bookmark import Bookmark, pass_over
 from .bridge import ActorLane, MopidyTimeout, find_audio
 from .state import Json, Playback, encode, encode_queue, follow_up, make_entry
 
@@ -92,6 +94,7 @@ class StateHub:
         self,
         core: CoreProxy,
         core_lane: ActorLane,
+        bookmark: Bookmark | None = None,
         *,
         read_timeout: float = 5,
         position_timeout: float = 1,
@@ -100,6 +103,7 @@ class StateHub:
     ) -> None:
         self._core = core
         self._core_lane = core_lane
+        self._bookmark = bookmark or Bookmark()
         self._audio_lane = ActorLane("audio")
         self._read_timeout = read_timeout
         self._position_timeout = position_timeout
@@ -113,6 +117,7 @@ class StateHub:
         # As JSON text, because it can be long and every client gets the same.
         self._queue: str | None = None
         self._queue_version: int | None = None
+        self._passed_over: TracklistId | None = None
 
         self._subscriptions: set[Subscription] = set()
         self._timer: asyncio.TimerHandle | None = None
@@ -289,12 +294,23 @@ class StateHub:
 
     async def _read_playback(self, *, after_event: bool) -> bool:
         playback = self._core.playback
-        state, tl_track, stream_title = await self._core_lane.call(
-            lambda: playback.get_state().join(
-                playback.get_current_tl_track(), playback.get_stream_title()
+        tracklist = self._core.tracklist
+        reads = await self._core_lane.call(
+            lambda: (
+                playback.get_state()
+                .join(
+                    playback.get_current_tl_track(),
+                    playback.get_stream_title(),
+                    tracklist.get_tl_tracks(),
+                    tracklist.get_random(),
+                )
+                .map(self._find_place)
             ),
             self._read_timeout,
         )
+        state, tl_track, stream_title, heard = reads
+        if tl_track and state == PlaybackState.PLAYING and heard != tl_track.tlid:
+            await self._pass_over(tl_track.tlid)
         # Mopidy may say that it plays without a song: for good when the current
         # one was removed and the next could not be started.
         if tl_track is None:
@@ -304,16 +320,44 @@ class StateHub:
         )
         read = Playback(
             state=state,
-            current=tl_track and make_entry(tl_track),
+            current=None if tl_track is None else make_entry(tl_track),
             stream_title=stream_title,
             position_ms=position or 0,
             sampled_at=self._clock(),
+            heard=None if tl_track and tl_track.tlid == heard else heard,
         )
         last = self._playback
         self._playback = follow_up(
             last, read, sampled=position is not None, after_event=after_event
         )
         return self._playback is not last
+
+    def _find_place(
+        self,
+        answers: Iterable[Any],
+    ) -> tuple[PlaybackState, TlTrack | None, str | None, TracklistId | None]:
+        """Runs in the lane's thread, as the bookmark needs."""
+        state, tl_track, stream_title, entries, random = answers
+        heard = self._bookmark.see(
+            [entry.tlid for entry in entries],
+            None if tl_track is None else tl_track.tlid,
+            random=random,
+        )
+        return state, tl_track, stream_title, heard
+
+    async def _pass_over(self, tlid: TracklistId) -> None:
+        """Leave a removed song, once: the next one may need time to start."""
+        if tlid == self._passed_over:
+            return
+        self._passed_over = tlid
+        try:
+            await self._core_lane.call(
+                lambda: pass_over(self._core, self._bookmark, tlid), self._read_timeout
+            )
+        except MopidyTimeout as timeout:
+            if not timeout.sent:
+                self._passed_over = None  # The next reading tries again.
+            raise
 
     async def _read_position(self) -> int | None:
         """Ask the audio output, because core would wait for the track's backend."""

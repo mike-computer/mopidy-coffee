@@ -42,9 +42,8 @@ export function removeEntry(tlid: number): void {
 /** Whether there are two songs that a shuffle could swap. */
 function canShuffle({ player }: AppState): boolean {
   if (!player || player.options.random) return false;
-  const current = player.playback.current?.tlid;
-  const index = player.queue.findIndex(({ tlid }) => tlid === current);
-  return player.queue.length - (index + 1) >= 2;
+  const split = splitQueue(player.queue, player.playback, false);
+  return (split.ordered ? split.next : split.entries).length >= 2;
 }
 
 function canClear({ player }: AppState): boolean {
@@ -72,7 +71,7 @@ export function toggleMode(mode: Mode): void {
 function arranged({ player, moves }: AppState) {
   if (!player) return null;
   const queue = applyMoves(player.queue, moves);
-  return splitQueue(queue, player.playback.current, player.options.random);
+  return splitQueue(queue, player.playback, player.options.random);
 }
 
 /** The `tlid`s that can be moved, in the order in which the page shows them. */
@@ -88,9 +87,13 @@ function moveTo(tlid: number, target: number, held: boolean): void {
   const ids = arrangeable(app);
   const at = ids.indexOf(tlid);
   if (at === -1 || target === at || target < 0 || target >= ids.length) return;
-  // The first place is behind the current song, or at the start without order.
+  // The first place is behind the current song or what was heard, or at the
+  // start without order.
   const split = arranged(app);
-  const start = split?.ordered ? split.current.tlid : null;
+  const before = split?.ordered
+    ? (split.current ?? split.played.at(-1))
+    : undefined;
+  const start = before?.tlid ?? null;
   const others = ids.toSpliced(at, 1);
   setMove(tlid, target === 0 ? start : others[target - 1]!, held);
 }

@@ -26,16 +26,26 @@ class SongMemory:
 
     def remember(self, tracks: Iterable[Track]) -> None:
         """Keep the songs of which more than a title is known."""
-        rows = [
-            (track.uri, track.model_dump_json(exclude_defaults=True))
-            for track in tracks
-            if says_more(track)
-        ]
         try:
             with self._open() as db:
-                db.executemany("INSERT OR REPLACE INTO songs VALUES (?, ?)", rows)
+                for track in tracks:
+                    if says_more(track) and not self._knows_better(db, track):
+                        db.execute(
+                            "INSERT OR REPLACE INTO songs VALUES (?, ?)",
+                            (track.uri, track.model_dump_json(exclude_defaults=True)),
+                        )
         except (sqlite3.Error, OSError) as error:
             logger.warning("Mopidy Coffee: could not remember songs: %r", error)
+
+    @staticmethod
+    def _knows_better(db: sqlite3.Connection, track: Track) -> bool:
+        """Whether a length would be lost. A source that fails may leave it out."""
+        if track.length:
+            return False
+        query = "SELECT coalesce(json_extract(track, '$.length'), 0) FROM songs"
+        row = db.execute(f"{query} WHERE uri = ? AND json_valid(track)", (track.uri,))
+        length = row.fetchone()
+        return bool(length and length[0])
 
     def recall(self, uris: Iterable[str]) -> list[Track]:
         """The songs of these addresses that are remembered."""

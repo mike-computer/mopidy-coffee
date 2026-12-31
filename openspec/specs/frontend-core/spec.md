@@ -122,7 +122,7 @@ Browsers allow six HTTP/1.1 connections per host across all tabs. The frontend S
 - **THEN** the status stays `live` for 2 seconds, then is `reconnecting`, and is `live` again with the snapshot
 
 ### Requirement: The page and the server run the same version
-Each snapshot SHALL contain the server's version. When it differs from the version of the first snapshot, the frontend SHALL reload the page. It SHALL compare the versions before it reads anything else in the snapshot.
+Each snapshot SHALL contain the server's version. When it differs from the version that the server has written into the page, the frontend SHALL reload the page, but only once for the same version. It SHALL compare the versions before it reads anything else in the snapshot.
 
 #### Scenario: A page that is open during an upgrade reloads
 - **GIVEN** a page that got its first snapshot from version 0.1.0
@@ -137,6 +137,16 @@ Each snapshot SHALL contain the server's version. When it differs from the versi
 #### Scenario: A reconnect to the same version does not reload
 - **WHEN** a snapshot with the same version arrives
 - **THEN** the page does not reload
+
+#### Scenario: A browser that blocks storage still connects
+- **GIVEN** a browser in which reading the session storage raises an error
+- **WHEN** snapshots arrive, also of another version
+- **THEN** the page is live, and does not reload
+
+#### Scenario: An old page from a cache reloads once
+- **GIVEN** a browser shows a page of version 0.0.9 from its cache
+- **WHEN** its first snapshot comes from version 0.1.0
+- **THEN** the page reloads, and if the cache gives the old page again, that one stays
 
 ### Requirement: Every command has a visible outcome
 The frontend SHALL track each command under a name chosen by its control: pending until the server answers, then gone on success, or failed with a reason. A command that was refused because its name is taken SHALL leave no failure, as the control that sent it says so. Only the most recent command of a name SHALL count. Failed SHALL last until the command is sent again or dismissed.

@@ -3,27 +3,31 @@ import { useMemo } from "react";
 import { type Entry, type Move, useAppState } from "./store";
 
 export type SplitQueue =
-  | { ordered: true; played: Entry[]; current: Entry; next: Entry[] }
+  | { ordered: true; played: Entry[]; current: Entry | null; next: Entry[] }
   | { ordered: false; entries: Entry[] };
 
+/** The current entry, and without one in the queue the last that was heard. */
+export type Place = { current: Entry | null; heard?: number | undefined };
+
 /**
- * The queue around the current entry. Without one in the queue, or in random
- * mode, the order does not tell what was played or comes next.
+ * The queue around the current entry, or behind the one that was heard last.
+ * Without either in the queue, or in random mode, the order does not tell what
+ * was played or comes next.
  */
 export function splitQueue(
   queue: Entry[],
-  current: Entry | null,
+  { current, heard }: Place,
   random: boolean,
 ): SplitQueue {
-  const index = random
-    ? -1
-    : queue.findIndex(({ tlid }) => tlid === current?.tlid);
-  const found = queue[index];
-  if (!found) return { ordered: false, entries: queue };
+  const indexOf = (id: number | undefined) =>
+    random ? -1 : queue.findIndex(({ tlid }) => tlid === id);
+  const at = indexOf(current?.tlid);
+  const index = at === -1 ? indexOf(heard) : at;
+  if (index === -1) return { ordered: false, entries: queue };
   return {
     ordered: true,
-    played: queue.slice(0, index),
-    current: found,
+    played: queue.slice(0, at === -1 ? index + 1 : index),
+    current: queue[at] ?? null,
     next: queue.slice(index + 1),
   };
 }
@@ -40,10 +44,10 @@ export type QueueGroup = {
 /** The groups that every look names, in the queue's order and without empty ones. */
 export function groupQueue(
   queue: Entry[],
-  current: Entry | null,
+  place: Place,
   random: boolean,
 ): QueueGroup[] {
-  const split = splitQueue(queue, current, random);
+  const split = splitQueue(queue, place, random);
   const marked = (entries: Entry[], state: RowState) =>
     entries.map((entry) => ({ entry, state }));
   const groups: QueueGroup[] = split.ordered
@@ -56,7 +60,7 @@ export function groupQueue(
         {
           id: "now",
           title: "Playing now",
-          rows: marked([split.current], "current"),
+          rows: marked(split.current ? [split.current] : [], "current"),
         },
         { id: "next", title: "Next", rows: marked(split.next, "next") },
       ]
@@ -67,7 +71,7 @@ export function groupQueue(
           // The current entry is marked also where the order claims nothing.
           rows: split.entries.map((entry) => ({
             entry,
-            state: entry.tlid === current?.tlid ? "current" : "plain",
+            state: entry.tlid === place.current?.tlid ? "current" : "plain",
           })),
         },
       ];

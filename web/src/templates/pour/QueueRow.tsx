@@ -11,6 +11,7 @@ import type { Entry } from "../../core/store";
 import { artistsText } from "../../shared/music";
 import { MusicText } from "../../shared/MusicText";
 import { PlayEntry, RowActions } from "../../shared/QueueControls";
+import { Wait } from "../../shared/Wait";
 import { Cover } from "./Cover";
 import {
   DoneIcon,
@@ -32,16 +33,7 @@ const icons = {
 };
 
 export const QueueRow = memo(
-  function QueueRow({
-    entry,
-    state,
-    wait,
-  }: {
-    entry: Entry;
-    state: RowState;
-    /** How long it still waits, where that is known. */
-    wait: string | undefined;
-  }) {
+  function QueueRow({ entry, state }: { entry: Entry; state: RowState }) {
     return (
       <li
         data-tlid={entry.tlid}
@@ -85,7 +77,9 @@ export const QueueRow = memo(
               )}
             </span>
             {/* Its room is kept, so that a pause does not move the list. */}
-            {state === "next" && <span className="pour-wait">{wait}</span>}
+            {state === "next" && (
+              <Wait tlid={entry.tlid} className="pour-wait" />
+            )}
           </button>
           <RowActions
             entry={entry}
@@ -101,7 +95,5 @@ export const QueueRow = memo(
   },
   // Every message brings new objects, and Mopidy reuses ids after a restart.
   (before, after) =>
-    before.state === after.state &&
-    before.wait === after.wait &&
-    sameEntry(before.entry, after.entry),
+    before.state === after.state && sameEntry(before.entry, after.entry),
 );

@@ -22,6 +22,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  sessionStorage.clear();
   history.replaceState(null, "", "/");
 });
 
@@ -367,6 +368,38 @@ test("a reconnect to the same version does not reload", () => {
 
   FakeEventSource.latest.send(snapshot());
 
+  expect(reload).not.toHaveBeenCalled();
+  expect(status()).toBe("live");
+});
+
+test("An old page from a cache reloads once", () => {
+  document.documentElement.dataset["version"] = "0.0.9";
+  try {
+    start();
+    FakeEventSource.latest.send(snapshot());
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    // The cache gives the same old page again: it stays as it is.
+    start();
+    FakeEventSource.latest.send(snapshot());
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(status()).toBe("live");
+  } finally {
+    delete document.documentElement.dataset["version"];
+  }
+});
+
+test("A browser that blocks storage still connects", () => {
+  vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+    throw new DOMException("blocked", "SecurityError");
+  });
+
+  startLive();
+  FakeEventSource.latest.fail();
+  seconds(1);
+  FakeEventSource.latest.send(snapshot({ version: "0.2.0" }));
+
+  // Without a note of it, a page from a cache would reload for ever.
   expect(reload).not.toHaveBeenCalled();
   expect(status()).toBe("live");
 });

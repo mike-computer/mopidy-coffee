@@ -51,6 +51,7 @@ make e2e          # journeys in Chromium and WebKit against a real Mopidy of the
 | `src/mopidy_coffee/` | The extension: `__init__.py` registers it, `webpath.py` checks the configured path, `web.py` holds the routes |
 | `src/mopidy_coffee/bridge.py` | The only code that waits on Mopidy: one `ActorLane` per actor |
 | `src/mopidy_coffee/hub.py`, `state.py`, `frontend.py` | Live state: the cache and what each client still has to be told, its JSON, and the event listener |
+| `src/mopidy_coffee/bookmark.py` | Where the queue stands, also after its last song: the hub and every command that depends on the current song ask it, with `look` |
 | `src/mopidy_coffee/api.py` | HTTP handlers. A command is a subclass of `CommandHandler` |
 | `src/mopidy_coffee/player_api.py` | The player's commands: `api/playback/*` and `api/mixer/*` |
 | `src/mopidy_coffee/queue_api.py` | The queue's commands and undo, `api/queue/*`, and the modes, `api/options` |
@@ -67,7 +68,7 @@ make e2e          # journeys in Chromium and WebKit against a real Mopidy of the
 | `web/eslint.config.js` | Lint, including the import boundaries for `src/templates/<name>`, `src/core` and `src/api` |
 | `web/src/api/` | Server messages and requests. Only `src/core` uses it |
 | `web/src/core/` | What every template uses: store, connection, playback position, commands, the chosen template, page address, queue order. Only `player.ts` sends player commands, only `queue-actions.ts` and `undo.ts` send queue commands, and only `playlists.ts` saves playlists; `search.ts` is the search session, with the opened artists, albums, folders and playlists, `search-page.ts` its steps in the browser's history, `add.ts` adds songs; `waits.ts` holds the waiting times, `wishes.ts` slider values that the server has not shown yet; `shortcuts.ts` is the only place that knows keys; `covers.ts` loads the covers in sight over one connection, `image.ts` shrinks and crops them |
-| `web/src/shared/` | UI used by every template: dialogs, messages, player and queue controls, the search popup, dragging (`drag.ts`), the one key listener (`use-shortcuts.ts`), the ways from a song to its artists and album (`SongLinks.tsx`), `CoverPicture` (a cover over its drawing), `MusicText` (the only way to show a title or name) |
+| `web/src/shared/` | UI used by every template: dialogs, messages, player and queue controls, the search popup (`SearchPopup.tsx`, its rows in `SearchRows.tsx`), dragging (`drag.ts`), the one key listener (`use-shortcuts.ts`), the ways from a song to its artists and album (`SongLinks.tsx`), `CoverPicture` (a cover over its drawing), `MusicText` (the only way to show a title or name) |
 | `web/src/templates/<name>/` | One template: layout, colours, and one file per control place |
 | `web/src/test/` | Test setup, sample messages, a fake `EventSource`, and `findAxeViolations` for accessibility checks of rendered UI |
 | `scripts/` | Behind `make check`, `make lessons`, `make wheel` and the commit message hook; `merge-pr.sh` merges only what CI has passed |

@@ -48,6 +48,7 @@ export type SourceState = {
   albums: AlbumRow[];
   folders: FolderRow[];
   more: boolean;
+  tooMany: boolean;
 };
 
 /** One list on the screen: the search, or something that was opened. */
@@ -210,8 +211,18 @@ export function outdate(id: number): void {
  */
 export function refreshOutdated(id: number): void {
   if (!find(id)?.outdated) return;
-  patch(id, () => ({ outdated: false }));
   drop(id);
+  patch(id, ({ sources }) => ({
+    outdated: false,
+    // Those without an answer are waited for again.
+    ...((sources.length === 0 ||
+      sources.some(({ status }) => status !== "done")) && {
+      status: "searching",
+      sources: sources.map((source) =>
+        source.status === "done" ? source : { ...source, status: "searching" },
+      ),
+    }),
+  }));
   ask(id);
 }
 
@@ -321,20 +332,20 @@ export function noteOf({ status, sources, subject, link }: Level): Note {
   const stopped = named("stopped");
   if (stopped) return note(`Stopped before ${stopped} answered.`, "retry");
 
-  if (sources.some(({ more }) => more)) {
-    return note(
-      subject.kind === "playlist"
-        ? "Only the first 500 songs are listed."
-        : "Only the first 2000 entries are listed.",
-    );
-  }
-
   const tracks = sum(sources, (source) => source.tracks.length);
   const others = sum(
     sources,
     (source) =>
       source.folders.length + source.artists.length + source.albums.length,
   );
+  if (sources.some(({ more }) => more)) {
+    if (subject.kind === "artist") return note("Not everything is listed.");
+    const first =
+      others > 0 || subject.kind === "folder"
+        ? `${String(tracks + others)} entries`
+        : `${String(tracks)} songs`;
+    return note(`Only the first ${first} are listed.`);
+  }
   if (tracks + others > 0) {
     const counted = (count: number, one: string, many = `${one}s`) =>
       note(`${String(count)} ${count === 1 ? one : many}`);
@@ -354,6 +365,52 @@ export function noteOf({ status, sources, subject, link }: Level): Note {
   if (subject.kind === "playlists") return note("There are no playlists yet.");
   if (subject.kind !== "search") return note("Nothing is listed here.");
   return note(link ? "Nothing was found at this link." : "Nothing was found.");
+}
+
+/** What the line of a playlist says, and what its buttons take, if anything. */
+export function playlistFacts({ sources }: Level): {
+  line: string;
+  adds: string | null;
+} {
+  const songs = sources.reduce(
+    (total, source) => total + source.tracks.length,
+    0,
+  );
+  // A single song has buttons of its own.
+  if (songs === 0) return { line: "Playlist", adds: null };
+  if (songs === 1) return { line: "Playlist · 1 song", adds: null };
+  if (sources.some(({ more }) => more)) {
+    const first = `first ${String(songs)} songs`;
+    return { line: `Playlist · adds its ${first}`, adds: `its ${first}` };
+  }
+  const all = `${String(songs)} songs`;
+  return { line: `Playlist · ${all}`, adds: all };
+}
+
+/** What the line of a folder says, and what its buttons take, if anything. */
+export function folderFacts({ sources }: Level): {
+  line: string;
+  adds: string | null;
+} {
+  let songs = 0;
+  let others = 0;
+  for (const source of sources) {
+    songs += source.tracks.length;
+    others += countOf(source) - source.tracks.length;
+  }
+  const nothing = (line: string) => ({ line, adds: null });
+  if (songs === 0) return nothing("Folder");
+  if (sources.some(({ tooMany }) => tooMany)) {
+    return nothing("Folder · too many songs to add at once");
+  }
+  // A single song has buttons of its own.
+  if (songs === 1) return nothing("Folder · 1 song");
+  const all = `${String(songs)} songs`;
+  if (others === 0) return { line: `Folder · ${all}`, adds: all };
+  return {
+    line: `Folder · adds its ${all}, not its folders`,
+    adds: `its ${all}, not its folders`,
+  };
 }
 
 const sum = <T>(items: T[], count: (item: T) => number) =>
@@ -454,6 +511,7 @@ function take(id: number, answer: Answer): void {
           albums: [],
           folders: [],
           more: false,
+          tooMany: false,
         })),
     }));
     const subject = find(id)?.subject;
@@ -462,8 +520,8 @@ function take(id: number, answer: Answer): void {
     return;
   }
   const { id: sourceId, status, tracks, artists, albums } = answer;
-  const { folders, more } = answer;
-  const found = { status, tracks, artists, albums, folders, more };
+  const { folders, more, tooMany } = answer;
+  const found = { status, tracks, artists, albums, folders, more, tooMany };
   patch(id, ({ sources, arrived }) => ({
     sources: sources.map((source) =>
       source.id === sourceId ? { ...source, ...found } : source,
@@ -473,6 +531,12 @@ function take(id: number, answer: Answer): void {
 }
 
 function finish(id: number, ended: Ended): void {
+  if (ended === "replaced") {
+    // By something deeper, so nobody has failed. Asked again on the way back.
+    stopSearch(id);
+    outdate(id);
+    return;
+  }
   patch(id, ({ sources }) => ({
     status:
       sources.length > 0 || ended === "complete"

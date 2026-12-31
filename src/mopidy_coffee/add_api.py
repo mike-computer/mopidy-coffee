@@ -6,7 +6,7 @@ it never waits for a lookup.
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from functools import partial
 from http import HTTPStatus
 from typing import Any, Literal
@@ -15,11 +15,12 @@ from mopidy.core import CoreProxy
 from mopidy.models import TlTrack, Track
 
 from .api import ApiError, CommandHandler, invalid, not_done
+from .bookmark import Bookmark, Look, look
 from .bridge import MopidyFuture, switched, then
 from .hub import StateHub
 from .links import to_uri
-from .results import Answer, make_folder_rows, make_rows
-from .search import FOLDER_SONGS, Question, can_open_uri
+from .results import FOLDER_SONGS, Answer, make_folder_rows, make_rows
+from .search import Question, can_open_uri
 from .search_api import read_text
 from .song_memory import SongMemory
 from .sources import Source, Sources, find_owner
@@ -33,17 +34,20 @@ type Place = Literal["now", "next", "end"]
 
 
 def add(
-    core: CoreProxy, tracks: Sequence[Track], place: Place, *, ending: bool
+    core: CoreProxy,
+    bookmark: Bookmark,
+    tracks: Sequence[Track],
+    place: Place,
+    *,
+    ending: bool,
 ) -> MopidyFuture[Any]:
     tracklist = core.tracklist
     if place == "end":
         return tracklist.add(tracks)
 
-    def insert(seen: Iterable[Any]) -> MopidyFuture[Any]:
-        current, playing = seen  # The current song's index, and its ID.
-        # Without a current song, the first of the queue is the next one.
-        position = 0 if current is None else current + 1
-        if place == "next" and current is not None and ending:
+    def insert(seen: Look) -> MopidyFuture[Any]:
+        position = seen.after_current
+        if place == "next" and seen.is_current_queued and ending:
             position += 1  # Mopidy has already chosen the song after this one.
         added = tracklist.add(tracks, at_position=position)
         if place == "next":
@@ -51,12 +55,11 @@ def add(
 
         def start(new: list[TlTrack]) -> MopidyFuture[None]:
             # Or the next command would still act on the song that was left.
-            return switched(core, core.playback.play(tlid=new[0].tlid), playing)
+            return switched(core, core.playback.play(tlid=new[0].tlid), seen.current)
 
         return then(added, start)
 
-    # Without arguments, `index` is that of the current song.
-    return then(tracklist.index().join(core.playback.get_current_tlid()), insert)
+    return then(look(core, bookmark), insert)
 
 
 async def find_tracks(
@@ -106,10 +109,10 @@ async def find_tracks(
 
 
 def listed_tracks(found: Answer, *, folder: bool) -> list[Track]:
-    """The songs that the opened page shows: duplicates are listed once."""
+    """The songs that the opened page shows: each address once."""
     tracks = {track.uri: track for track in found.tracks}
-    render = make_folder_rows if folder else make_rows
-    return [tracks[row["uri"]] for row in render(found)["tracks"]]
+    rows = make_folder_rows(found) if folder else make_rows(found, alike=True)
+    return [tracks[row["uri"]] for row in rows["tracks"]]
 
 
 class AddHandler(CommandHandler):
@@ -118,12 +121,14 @@ class AddHandler(CommandHandler):
         *,
         sources: Sources,
         hub: StateHub,
+        bookmark: Bookmark,
         memory: SongMemory,
         places: frozenset[Place],
         **options: Any,
     ) -> None:
         super().initialize(**options)
         self._places = places
+        self._bookmark = bookmark
         self._sources, self._hub, self._memory = sources, hub, memory
 
     async def post(self) -> None:
@@ -162,6 +167,7 @@ class AddHandler(CommandHandler):
         ending = self._hub.is_ending()
         left = COMMAND_LIMIT - (loop.time() - started)
         await self.run_command(
-            lambda core: add(core, tracks, place, ending=ending), left
+            lambda core: add(core, self._bookmark, tracks, place, ending=ending),
+            left,
         )
         self.set_status(204)

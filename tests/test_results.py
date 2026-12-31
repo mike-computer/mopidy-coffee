@@ -7,6 +7,7 @@ import pytest
 from mopidy.models import Album, Artist, SearchResult, Track
 from mopidy.types import DurationMs, Uri
 
+from mopidy_coffee.add_api import listed_tracks
 from mopidy_coffee.results import (
     Answer,
     best_names,
@@ -14,6 +15,7 @@ from mopidy_coffee.results import (
     from_names,
     from_search,
     from_tracks,
+    in_album_order,
     make_rows,
     make_search_rows,
     merge,
@@ -309,3 +311,24 @@ def test_only_names_that_start_words_are_searched_for() -> None:
     assert best_names(names, "mua", 5) == ["Mưa", "Mưa hồng", "Chiều mưa"]
     assert best_names(names, "mua", 1) == ["Mưa"]
     assert from_names(None) == ()
+
+
+def test_an_opened_album_lists_songs_that_look_alike() -> None:
+    parts = [
+        track(f"a:{n}", "The Book", artists=(artist("Ann"),), length=300_000)
+        for n in range(12)
+    ]
+
+    assert len(make_rows(from_tracks(parts), alike=True)["tracks"]) == 12
+    assert len(listed_tracks(from_tracks(parts), folder=False)) == 12
+
+
+def test_what_is_cut_from_an_opened_page_is_said() -> None:
+    albums = tuple(album(f"Album {n}", f"a:{n}") for n in range(80))
+    page = make_rows(Answer(albums=albums))
+    assert (len(page["albums"]), page["more"]) == (80, False)
+
+    long = make_rows(from_tracks([track(f"a:{n}") for n in range(501)]))
+    assert (len(long["tracks"]), long["more"]) == (500, True)
+    opened = in_album_order(from_tracks([track(f"a:{n}") for n in range(501)]))
+    assert make_rows(merge(Answer(), opened))["more"]

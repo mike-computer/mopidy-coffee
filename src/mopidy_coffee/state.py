@@ -7,7 +7,7 @@ from typing import Any
 from urllib.parse import unquote
 
 from mopidy.models import Artist, TlTrack, Track
-from mopidy.types import PlaybackState
+from mopidy.types import PlaybackState, TracklistId
 
 type Json = dict[str, Any]
 
@@ -82,6 +82,8 @@ class Playback:
     stream_title: str | None
     position_ms: int
     sampled_at: float
+    # Without a current entry in the queue: the one up to which the queue was heard.
+    heard: TracklistId | None = None
 
     def position_at(self, now: float) -> int:
         """The position to expect if the track has played without stalling."""
@@ -92,12 +94,15 @@ class Playback:
         return min(position, length) if length else position
 
     def to_json(self, now: float) -> Json:
-        return {
+        told: Json = {
             "state": self.state.value,
             "current": self.current,
             "positionMs": self.position_at(now),
             "streamTitle": self.stream_title,
         }
+        if self.heard is not None:
+            told["heard"] = self.heard
+        return told
 
 
 def follow_up(
@@ -136,8 +141,8 @@ def follow_up(
     tolerance = 0 if after_event else TOLERANCE_MS
     if (
         same_track
-        and (same_track.state, same_track.stream_title)
-        == (result.state, result.stream_title)
+        and (same_track.state, same_track.stream_title, same_track.heard)
+        == (result.state, result.stream_title, result.heard)
         and abs(result.position_at(now) - expected) <= tolerance
     ):
         return same_track

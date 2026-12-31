@@ -59,8 +59,10 @@ const sourceSchema = v.object({
   albums: v.array(albumSchema),
   /** Only of a folder, and of the list of sources. */
   folders: v.optional(v.array(folderSchema), []),
-  /** The folder has more entries than are listed. */
+  /** There is more than is listed. */
   more: v.optional(v.boolean(), false),
+  /** The songs of the folder cannot be added together. */
+  tooMany: v.optional(v.boolean(), false),
 });
 
 const lineSchema = v.pipe(

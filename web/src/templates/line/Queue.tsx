@@ -20,13 +20,12 @@ function Count() {
     if (!player) return "";
     const split = splitQueue(
       player.queue,
-      player.playback.current,
+      player.playback,
       player.options.random,
     );
     if (!split.ordered) return songs(split.entries.length);
-    return split.next.length
-      ? `${String(split.next.length)} to come`
-      : "Last song";
+    if (split.next.length) return `${String(split.next.length)} to come`;
+    return split.current ? "Last song" : "All played";
   });
   if (!count) return null;
   return (

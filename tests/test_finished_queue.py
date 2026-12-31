@@ -1,0 +1,348 @@
+"""A queue that was heard to its end: Mopidy forgets where, and we must not."""
+
+import time
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+import pytest
+from mopidy.types import TracklistId
+
+from mopidy_coffee import bridge, player_api
+from mopidy_coffee.frontend import CoffeeFrontend
+
+from .fakes import LIMIT, FakeMopidy, running_mopidy
+from .mopidy_http import EventStream, Server, running_server
+
+
+def until_current(events: EventStream, tlid: int | None) -> None:
+    """Until the page shows this entry as the current one."""
+    while True:
+        entry = events.until("playback")["playback"]["current"]
+        if (entry and entry["tlid"]) == tlid:
+            return
+
+
+@contextmanager
+def heard_to_the_end(
+    data_dir: Path, *uris: str, change: Callable[[FakeMopidy], None] = lambda _: None
+) -> Generator[tuple[FakeMopidy, Server, list[int]]]:
+    """All songs were played, and no command knows it from the client."""
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, data_dir) as server,
+        server.events() as events,
+    ):
+        CoffeeFrontend.start(config={}, core=mopidy.core)
+        events.state()
+        ids = mopidy.add(*uris)
+        playback = mopidy.core.playback
+        playback.play(tlid=TracklistId(ids[-1])).get(timeout=LIMIT)
+        until_current(events, ids[-1])
+        playback.next().get(timeout=LIMIT)
+        until_current(events, None)
+        yield mopidy, server, ids
+
+
+def post(server: Server, path: str, body: dict[str, Any]) -> None:
+    response = server.post(f"/api/{path}", body)
+    assert response.status in (200, 204), response.body
+
+
+def queued(mopidy: FakeMopidy) -> list[str]:
+    tracks = mopidy.core.tracklist.get_tracks().get(timeout=LIMIT)
+    return [track.uri for track in tracks]
+
+
+def current(mopidy: FakeMopidy) -> str | None:
+    track = mopidy.core.playback.get_current_track().get(timeout=LIMIT)
+    return None if track is None else track.uri
+
+
+def heard(server: Server) -> int | None:
+    with server.events() as events:
+        playback = events.state()["playback"]
+    assert playback["current"] is None
+    return playback.get("heard")
+
+
+def test_a_song_added_to_a_finished_queue_is_the_one_that_plays(
+    tmp_path: Path,
+) -> None:
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, ids):
+        assert heard(server) == ids[-1]
+        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
+        assert heard(server) == ids[-1]
+
+        post(server, "playback/play", {})
+
+        assert queued(mopidy) == ["fake:1", "fake:2", "fake:9"]
+        assert current(mopidy) == "fake:9"
+
+
+@pytest.mark.parametrize("place", ["now", "next"])
+def test_play_now_and_play_next_go_behind_a_finished_queue(
+    tmp_path: Path, place: str
+) -> None:
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, _):
+        post(server, "queue/add", {"uri": "fake:9", "at": place})
+
+        assert queued(mopidy) == ["fake:1", "fake:2", "fake:9"]
+        assert current(mopidy) == ("fake:9" if place == "now" else None)
+
+
+def test_play_starts_a_finished_queue_again_when_nothing_was_added(
+    tmp_path: Path,
+) -> None:
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, _):
+        post(server, "playback/play", {})
+
+        assert current(mopidy) == "fake:1"
+
+
+def test_removing_the_song_heard_last_keeps_the_others_heard(tmp_path: Path) -> None:
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2", "fake:3") as parts:
+        mopidy, server, ids = parts
+        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
+        with server.events() as events:
+            events.state()
+            post(server, "queue/remove", {"tlid": ids[-1]})
+            assert events.until("playback")["playback"]["heard"] == ids[1]
+
+        post(server, "playback/play", {})
+
+        assert current(mopidy) == "fake:9"
+
+
+def test_only_the_songs_behind_a_finished_queue_are_shuffled(tmp_path: Path) -> None:
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, _):
+        added = [f"fake:{n}" for n in range(10, 30)]
+        mopidy.add(*added)
+
+        post(server, "queue/shuffle", {})
+
+        assert queued(mopidy)[:2] == ["fake:1", "fake:2"]
+        assert queued(mopidy)[2:] != added
+
+
+def test_a_cleared_queue_was_not_heard(tmp_path: Path) -> None:
+    with (
+        heard_to_the_end(tmp_path, "fake:1", "fake:2") as (_, server, __),
+        server.events() as events,
+    ):
+        events.state()
+        post(server, "queue/clear", {})
+        assert "heard" not in events.until("playback")["playback"]
+
+
+def test_random_mode_starts_a_finished_queue_with_any_song(tmp_path: Path) -> None:
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, _):
+        post(server, "options", {"random": True})
+
+        post(server, "playback/play", {})
+
+        assert current(mopidy) in ("fake:1", "fake:2")
+
+
+def test_play_starts_over_when_nothing_behind_the_end_can_be_played(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(player_api, "STUCK_AFTER", 0.05)
+    monkeypatch.setattr(bridge, "SWITCH_LIMIT", 0.05)
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, _):
+        mopidy.add("fake:dead")
+
+        post(server, "playback/play", {})
+
+        assert comes_true(lambda: current(mopidy) == "fake:1")
+
+
+def test_play_does_not_start_over_after_somebody_has_acted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(player_api, "STUCK_AFTER", 0.5)
+    monkeypatch.setattr(bridge, "SWITCH_LIMIT", 0.05)
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, _):
+        [slow] = mopidy.add("fake:9")
+        mopidy.controls.holds_start = True
+
+        post(server, "playback/play", {})
+        post(server, "queue/play", {"tlid": slow})
+        time.sleep(0.8)  # Until the first press would have started over.
+        mopidy.start_held_song()
+
+        assert current(mopidy) == "fake:9"
+
+
+def test_play_right_after_a_removal_knows_what_was_heard(tmp_path: Path) -> None:
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2", "fake:3") as parts:
+        mopidy, server, ids = parts
+        mopidy.add("fake:9")
+        CoffeeFrontend.notify = None  # The page's state is not read again in time.
+
+        post(server, "queue/remove", {"tlid": ids[-1]})
+        post(server, "playback/play", {})
+
+        assert current(mopidy) == "fake:9"
+
+
+@pytest.mark.parametrize("step", ["remove", "clear"])
+def test_undo_brings_heard_songs_back_as_heard(tmp_path: Path, step: str) -> None:
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2", "fake:3") as parts:
+        mopidy, server, ids = parts
+        mopidy.add("fake:9")
+        body = {"tlid": ids[-1]} if step == "remove" else {}
+        name = server.post(f"/api/queue/{step}", body).json()["undo"]
+
+        post(server, "queue/undo", {"undo": name})
+        post(server, "playback/play", {})
+
+        assert queued(mopidy) == ["fake:1", "fake:2", "fake:3", "fake:9"]
+        assert current(mopidy) == "fake:9"
+
+
+def test_a_queue_that_ended_in_random_mode_was_heard_as_a_whole(
+    tmp_path: Path,
+) -> None:
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+        server.events() as events,
+    ):
+        CoffeeFrontend.start(config={}, core=mopidy.core)
+        events.state()
+        ids = mopidy.add("fake:1", "fake:2", "fake:3")
+        post(server, "options", {"random": True})
+        left = set(ids)
+        while left:  # Until the shuffled queue has ended.
+            tlid = mopidy.core.tracklist.get_next_tlid().get(timeout=LIMIT)
+            assert tlid is not None
+            left.discard(tlid)
+            mopidy.core.playback.play(tlid=tlid).get(timeout=LIMIT)
+            until_current(events, tlid)
+        mopidy.core.playback.next().get(timeout=LIMIT)
+        until_current(events, None)
+        post(server, "options", {"random": False})
+        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
+
+        assert heard(server) == ids[-1]
+        post(server, "playback/play", {})
+
+        assert current(mopidy) == "fake:9"
+
+
+@contextmanager
+def removed_before_it_was_heard(
+    data_dir: Path, path: str = "queue/remove"
+) -> Generator[tuple[FakeMopidy, Server]]:
+    """Of 1, 2, 3, 4, next was pressed in 2, and 3 was removed while it loaded."""
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, data_dir) as server,
+        server.events() as events,
+    ):
+        CoffeeFrontend.start(config={}, core=mopidy.core)
+        events.state()
+        ids = mopidy.add("fake:1", "fake:2", "fake:3", "fake:4")
+        mopidy.core.playback.play(tlid=TracklistId(ids[1])).get(timeout=LIMIT)
+        until_current(events, ids[1])
+        mopidy.controls.holds_start = True
+        mopidy.core.playback.next().get(timeout=LIMIT)
+        post(server, path, {"tlid": ids[2]} if path == "queue/remove" else {})
+        mopidy.controls.holds_start = False
+        mopidy.start_held_song()
+        yield mopidy, server
+
+
+def comes_true(check: Callable[[], bool]) -> bool:
+    deadline = time.monotonic() + LIMIT
+    while not check() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return check()
+
+
+def test_a_song_removed_before_it_was_heard_is_passed_over(tmp_path: Path) -> None:
+    with removed_before_it_was_heard(tmp_path) as (mopidy, _):
+        assert comes_true(lambda: current(mopidy) == "fake:4")
+        assert queued(mopidy) == ["fake:1", "fake:2", "fake:4"]
+
+
+def test_playback_ends_when_the_cleared_queue_had_chosen_a_song(
+    tmp_path: Path,
+) -> None:
+    with removed_before_it_was_heard(tmp_path, "queue/clear") as (mopidy, _):
+        assert comes_true(lambda: current(mopidy) is None)
+        state = mopidy.core.playback.get_state().get(timeout=LIMIT)
+        assert (state, queued(mopidy)) == ("stopped", ["fake:2"])
+
+
+def test_queue_commands_work_while_a_removed_song_plays(tmp_path: Path) -> None:
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        # Without the listener, the song is not passed over.
+        ids = mopidy.add("fake:1", "fake:2", "fake:3", "fake:4", "fake:5")
+        post(server, "queue/play", {"tlid": ids[1]})
+        post(server, "queue/shuffle", {})  # The place in the queue is read.
+        ids = [e.tlid for e in mopidy.core.tracklist.get_tl_tracks().get(timeout=LIMIT)]
+        mopidy.controls.holds_start = True
+        mopidy.core.playback.next().get(timeout=LIMIT)
+        post(server, "queue/remove", {"tlid": ids[2]})
+        mopidy.controls.holds_start = False
+        mopidy.start_held_song()
+
+        post(server, "queue/move", {"tlid": ids[4], "after": None})
+        post(server, "queue/add", {"uri": "fake:9", "at": "next"})
+        post(server, "queue/remove", {"tlid": ids[3]})
+
+        now = [e.tlid for e in mopidy.core.tracklist.get_tl_tracks().get(timeout=LIMIT)]
+        assert now[:2] == ids[:2]
+        assert queued(mopidy)[2] == "fake:9"
+        assert now[3:] == [ids[4]]
+        post(server, "queue/clear", {})
+        assert queued(mopidy) == []
+
+
+def test_play_is_answered_before_a_slow_song_is_given_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(player_api, "STUCK_AFTER", 3600)
+    monkeypatch.setattr(bridge, "SWITCH_LIMIT", 0.05)
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, _):
+        mopidy.add("fake:9")
+        mopidy.controls.holds_start = True
+
+        # Or the page would take "pause" for a second press, and ignore it.
+        post(server, "playback/play", {})
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_a_song_that_starts_again_in_consume_mode_plays_on(
+    tmp_path: Path, index: int
+) -> None:
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+        server.events() as events,
+    ):
+        CoffeeFrontend.start(config={}, core=mopidy.core)
+        events.state()
+        post(server, "options", {"consume": True, "repeat": True, "single": True})
+        song = mopidy.add("fake:0", "fake:1")[index]
+        mopidy.core.playback.play(tlid=TracklistId(song)).get(timeout=LIMIT)
+        until_current(events, song)
+
+        # Mopidy takes it out of the queue as played, and plays it again.
+        mopidy.core.playback.play(tlid=TracklistId(song)).get(timeout=LIMIT)
+        assert comes_true(lambda: len(queued(mopidy)) == 1)
+        # Whatever the server does about it, it has done when the page knows.
+        while len(events.until("queue")["queue"]) != 1:
+            pass
+        post(server, "options", {"repeat": False})
+        events.until("options")
+
+        assert current(mopidy) == f"fake:{index}"
+        state = mopidy.core.playback.get_state().get(timeout=LIMIT)
+        assert state == "playing"

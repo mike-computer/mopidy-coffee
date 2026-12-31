@@ -3,7 +3,7 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
 import { runCommand, useCommand } from "./commands";
-import { splitQueue } from "./queue";
+import { type Place as QueuePlace, splitQueue } from "./queue";
 import { type Entry, store, useAppState } from "./store";
 
 export type Place = "now" | "next" | "end";
@@ -118,12 +118,12 @@ export function useAddedText(): string {
 /** The URIs of the songs that are playing or still to come. */
 export function queuedUris(
   queue: Entry[],
-  current: Entry | null,
+  place: QueuePlace,
   random: boolean,
 ): Set<string> {
-  const split = splitQueue(queue, current, random);
+  const split = splitQueue(queue, place, random);
   const entries = split.ordered
-    ? [split.current, ...split.next]
+    ? [...(split.current ? [split.current] : []), ...split.next]
     : split.entries;
   return new Set(entries.map(({ uri }) => uri));
 }

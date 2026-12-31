@@ -667,7 +667,10 @@ describeTemplates("library", (show) => {
   test("A cut folder says so", async () => {
     await ready();
 
-    await jazz({ folders: [folder("Sub")], more: true });
+    await jazz({
+      folders: Array.from({ length: 2000 }, (_, i) => folder(String(i))),
+      more: true,
+    });
 
     expect(said()).toContain("Only the first 2000 entries are listed.");
   });
@@ -721,8 +724,8 @@ describeTemplates("library", (show) => {
   });
 
   test.each([
-    ["more than 100 songs", { tracks: songs(101) }],
-    ["songs and is cut", { tracks: songs(2), more: true }],
+    ["more than 100 songs", { tracks: songs(101), tooMany: true }],
+    ["songs and is cut", { tracks: songs(2), more: true, tooMany: true }],
   ])("A folder with too many songs says so (%s)", async (_, rows) => {
     await ready();
 

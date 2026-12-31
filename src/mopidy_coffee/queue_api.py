@@ -8,7 +8,7 @@ another client comes between.
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from functools import cached_property, partial
+from functools import partial
 from http import HTTPStatus
 from typing import Any
 
@@ -17,8 +17,9 @@ from mopidy.models import TlTrack, Track
 from mopidy.types import PlaybackState, TracklistId
 
 from .api import ApiError, CommandHandler, invalid
+from .bookmark import Bookmark, Look, look
 from .bridge import MopidyFuture, in_turn, switched, then
-from .player_api import make_play, other_than, read_int
+from .player_api import PlaceHandler, make_play, other_than, read_int
 
 # So many steps can be undone, of all users together.
 KEPT_STEPS = 100
@@ -27,35 +28,6 @@ MODES = ("repeat", "random", "single", "consume")
 
 # The name of the step that a command has made, or None if it changed nothing.
 type StepName = str | None
-
-
-@dataclass(frozen=True)
-class Look:
-    """What a command reads before it writes."""
-
-    entries: list[TlTrack]
-    current: TracklistId | None
-    random: bool
-    state: PlaybackState
-
-    @cached_property
-    def ids(self) -> list[TracklistId]:
-        return [entry.tlid for entry in self.entries]
-
-    @property
-    def after_current(self) -> int:
-        """The index after the current entry, 0 without one."""
-        return 0 if self.current is None else self.ids.index(self.current) + 1
-
-    @property
-    def waiting(self) -> int:
-        """Where the songs begin that still wait."""
-        return 0 if self.random else self.after_current
-
-    @property
-    def played(self) -> int:
-        """So many entries at the start have been played."""
-        return 0 if self.random else max(self.after_current - 1, 0)
 
 
 @dataclass
@@ -71,6 +43,7 @@ class Step:
     removed: dict[TracklistId, Track] = field(default_factory=dict)
     stopped: TracklistId | None = None  # Was playing, and nothing came after it.
     moved: TracklistId | None = None
+    heard: TracklistId | None = None  # With `removed`: how far the queue was heard.
 
 
 class History:
@@ -101,18 +74,11 @@ class History:
             step.before = [new_ids.get(tlid, tlid) for tlid in step.before]
             if step.moved is not None:
                 step.moved = new_ids.get(step.moved, step.moved)
+            if step.heard is not None:
+                step.heard = new_ids.get(step.heard, step.heard)
 
 
-def look(core: CoreProxy) -> MopidyFuture[Look]:
-    tracklist = core.tracklist
-    playback = core.playback
-    reads = tracklist.get_tl_tracks().join(
-        playback.get_current_tlid(), tracklist.get_random(), playback.get_state()
-    )
-    return reads.map(lambda answers: Look(*answers))
-
-
-def play(core: CoreProxy, tlid: TracklistId) -> MopidyFuture[None]:
+def play(core: CoreProxy, bookmark: Bookmark, tlid: TracklistId) -> MopidyFuture[None]:
     def follow(seen: Look) -> MopidyFuture[None] | None:
         # For an entry that is gone, Mopidy would start the current one again.
         if tlid not in seen.ids:
@@ -121,11 +87,11 @@ def play(core: CoreProxy, tlid: TracklistId) -> MopidyFuture[None]:
             return make_play(core)
         return switched(core, core.playback.play(tlid=tlid), seen.current)
 
-    return then(look(core), follow)
+    return then(look(core, bookmark), follow)
 
 
 def remove(
-    core: CoreProxy, history: History, tlid: TracklistId
+    core: CoreProxy, history: History, bookmark: Bookmark, tlid: TracklistId
 ) -> MopidyFuture[StepName]:
     tracklist = core.tracklist
     playback = core.playback
@@ -134,7 +100,7 @@ def remove(
         if tlid not in seen.ids:
             return None
         track = seen.entries[seen.ids.index(tlid)].track
-        step = Step(seen.ids, seen.played, removed={tlid: track})
+        step = Step(seen.ids, seen.played, removed={tlid: track}, heard=seen.heard)
 
         def take_out(_: None = None) -> MopidyFuture[StepName]:
             return history.kept(tracklist.remove({"tlid": [tlid]}), step)
@@ -157,10 +123,12 @@ def remove(
         leaving: MopidyFuture[None] = then(tracklist.get_next_tlid(), leave)
         return then(leaving, take_out)
 
-    return then(look(core), follow)
+    return then(look(core, bookmark), follow)
 
 
-def clear(core: CoreProxy, history: History) -> MopidyFuture[StepName]:
+def clear(
+    core: CoreProxy, history: History, bookmark: Bookmark
+) -> MopidyFuture[StepName]:
     def follow(seen: Look) -> MopidyFuture[StepName] | None:
         removed = {
             entry.tlid: entry.track
@@ -169,10 +137,10 @@ def clear(core: CoreProxy, history: History) -> MopidyFuture[StepName]:
         }
         if not removed:  # An empty list would remove every second song.
             return None
-        step = Step(seen.ids, seen.played, removed=removed)
+        step = Step(seen.ids, seen.played, removed=removed, heard=seen.heard)
         return history.kept(core.tracklist.remove({"tlid": list(removed)}), step)
 
-    return then(look(core), follow)
+    return then(look(core, bookmark), follow)
 
 
 def shift(
@@ -195,6 +163,7 @@ def shift(
 def move(
     core: CoreProxy,
     history: History,
+    bookmark: Bookmark,
     tlid: TracklistId,
     after: TracklistId | None,
 ) -> MopidyFuture[StepName]:
@@ -204,17 +173,19 @@ def move(
             return None
         return history.kept(change, Step(seen.ids, moved=tlid))
 
-    return then(look(core), follow)
+    return then(look(core, bookmark), follow)
 
 
-def shuffle(core: CoreProxy, history: History) -> MopidyFuture[StepName]:
+def shuffle(
+    core: CoreProxy, history: History, bookmark: Bookmark
+) -> MopidyFuture[StepName]:
     def follow(seen: Look) -> MopidyFuture[StepName] | None:
         if len(seen.entries) - seen.after_current < 2:
             return None
         change = core.tracklist.shuffle(seen.after_current, len(seen.entries))
         return history.kept(change, Step(seen.ids))
 
-    return then(look(core), follow)
+    return then(look(core, bookmark), follow)
 
 
 def put_back(
@@ -293,7 +264,9 @@ def unshuffle(
     return then(adding, drop_old)
 
 
-def undo(core: CoreProxy, history: History, name: str) -> MopidyFuture[bool]:
+def undo(
+    core: CoreProxy, history: History, bookmark: Bookmark, name: str
+) -> MopidyFuture[bool]:
     """Undo a step. The result is whether there was one of this name."""
 
     def follow(seen: Look) -> MopidyFuture[bool] | bool:
@@ -305,14 +278,26 @@ def undo(core: CoreProxy, history: History, name: str) -> MopidyFuture[bool]:
             history.finish(name, new_ids or {})
             return True
 
+        def remember(new_ids: dict[TracklistId, TracklistId]) -> MopidyFuture[bool]:
+            """In a queue that has ended, what was heard is not new again."""
+
+            def move_on(_: Look) -> bool:
+                if step.heard is not None:
+                    bookmark.move_on(new_ids.get(step.heard, step.heard))
+                return True
+
+            return look(core, bookmark).map(move_on)
+
         if step.removed:
 
             def restart(
                 new_ids: dict[TracklistId, TracklistId],
             ) -> MopidyFuture[bool] | bool:
                 finish(new_ids)
-                if step.stopped is None or seen.current is not None:
+                if seen.current is not None:
                     return True
+                if step.stopped is None:
+                    return remember(new_ids)
                 change = core.playback.play(tlid=new_ids[step.stopped])
                 return switched(core, change, None).map(lambda _: True)
 
@@ -323,7 +308,7 @@ def undo(core: CoreProxy, history: History, name: str) -> MopidyFuture[bool]:
         adding = unshuffle(core, seen, step)
         return finish() if adding is None else adding.map(finish)
 
-    return then(look(core), follow)
+    return then(look(core, bookmark), follow)
 
 
 def set_modes(core: CoreProxy, modes: dict[str, bool]) -> MopidyFuture[list[None]]:
@@ -341,17 +326,19 @@ def read_tlid(body: dict[str, Any], name: str = "tlid") -> TracklistId:
     return TracklistId(read_int(body, name, 1))
 
 
-class QueuePlayHandler(CommandHandler):
+class QueuePlayHandler(PlaceHandler):
     async def post(self) -> None:
         tlid = read_tlid(self.read_body())
-        await self.run_command(lambda core: play(core, tlid))
+        await self.run_command(lambda core: play(core, self._bookmark, tlid))
         self.set_status(204)
 
 
-class StepHandler(CommandHandler):
+class StepHandler(PlaceHandler):
     """A command that can be undone: it answers with the name of its step."""
 
-    def initialize(self, *, history: History, **options: Any) -> None:  # ty: ignore[incompatible-method-override]
+    def initialize(  # ty: ignore[incompatible-method-override]
+        self, *, history: History, **options: Any
+    ) -> None:
         super().initialize(**options)
         self._history = history
 
@@ -368,7 +355,9 @@ class StepHandler(CommandHandler):
 class RemoveHandler(StepHandler):
     async def post(self) -> None:
         tlid = read_tlid(self.read_body())
-        await self.run_step(lambda core: remove(core, self._history, tlid))
+        await self.run_step(
+            lambda core: remove(core, self._history, self._bookmark, tlid)
+        )
 
 
 class MoveHandler(StepHandler):
@@ -380,19 +369,23 @@ class MoveHandler(StepHandler):
         after = None if body["after"] is None else read_tlid(body, "after")
         if after == tlid:
             raise invalid("after must not be the entry that is moved.")
-        await self.run_step(lambda core: move(core, self._history, tlid, after))
+        await self.run_step(
+            lambda core: move(
+                core, self._history, self._bookmark, tlid=tlid, after=after
+            )
+        )
 
 
 class ClearHandler(StepHandler):
     async def post(self) -> None:
         self.read_body()
-        await self.run_step(lambda core: clear(core, self._history))
+        await self.run_step(lambda core: clear(core, self._history, self._bookmark))
 
 
 class ShuffleHandler(StepHandler):
     async def post(self) -> None:
         self.read_body()
-        await self.run_step(lambda core: shuffle(core, self._history))
+        await self.run_step(lambda core: shuffle(core, self._history, self._bookmark))
 
 
 class UndoHandler(StepHandler):
@@ -400,7 +393,9 @@ class UndoHandler(StepHandler):
         name = self.read_body().get("undo")
         if not isinstance(name, str) or not name:
             raise invalid("undo must be the name of a step.")
-        if not await self.run_command(lambda core: undo(core, self._history, name)):
+        if not await self.run_command(
+            lambda core: undo(core, self._history, self._bookmark, name)
+        ):
             raise ApiError(
                 HTTPStatus.NOT_FOUND,
                 "unknown_undo",
