@@ -60,7 +60,12 @@ def go_play(core: CoreProxy, bookmark: Bookmark) -> MopidyFuture[int | None]:
         if seen.current is not None:
             return make_play(core).map(lambda _: None)
         if seen.heard is None or seen.random or seen.follower is None:
-            return then(core.tracklist.get_next_tlid(), start).map(lambda _: None)
+            first = next(iter(seen.ids), None)
+            return then(
+                core.tracklist.get_next_tlid(),
+                # With repeat and consume, Mopidy names none for a single song.
+                lambda target: start(target or first),
+            ).map(lambda _: None)
         number = bookmark.looks
         return then(
             start(seen.follower),

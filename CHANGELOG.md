@@ -21,6 +21,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The button of a played song adds this song alone to the end of the queue, and can be undone. It used to cut off the current song and play everything after the chosen one again.
 - A long queue shows the song heard last, the current one and the next 10. "Show all" shows the others. In Pour, the queue also says how many songs are to come.
 
+### Fixed
+
+- In consume mode, the queue no longer jumps back to its beginning whenever a song ends.
+- A song that is dragged or moved to the front stays in front of the others when the next song starts meanwhile.
+- Heard songs stay heard when removals are undone in another order.
+- "Play" works with repeat and consume on and only one song in the queue.
+- A paused song stands below "Paused", not "Playing now". After the last song, the page says that all songs were played, and that "Play" begins anew.
+
 ## [0.2.0] - 2026-12-31
 
 ### Added

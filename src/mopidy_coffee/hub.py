@@ -46,6 +46,10 @@ MIXER_ATTEMPTS = 2
 # Mopidy chooses the song that follows some seconds before the current one ends.
 ENDING = 6_000  # ms
 
+# What the page shows together. One without the other would not fit: the current
+# song may not be in the queue yet, or no more.
+TOGETHER = frozenset[Section](("playback", "queue"))
+
 
 class Subscription:
     """One client: which parts of the state it has not been told yet."""
@@ -228,6 +232,7 @@ class StateHub:
 
     async def _refresh(self) -> None:
         """Read until nothing is dirty. What changes meanwhile is read again."""
+        news: set[Section] = set()  # Read, but the clients do not know yet.
         while self._dirty:
             section = next(iter(self._dirty))
             after_event = self._dirty.pop(section)
@@ -248,11 +253,16 @@ class StateHub:
 
             if not self._is_complete():
                 continue
-            for subscription in self._subscriptions:
-                if not was_complete:
+            if not was_complete:
+                for subscription in self._subscriptions:
                     subscription.mark_snapshot()
-                elif changed:
-                    subscription.mark(section)
+            elif changed:
+                news.add(section)
+            waiting = TOGETHER if TOGETHER & self._dirty.keys() else frozenset()
+            for ready in news - waiting:
+                news.discard(ready)
+                for subscription in self._subscriptions:
+                    subscription.mark(ready)
         self._refreshing = None
 
     def _retry(self, section: Section, *, after_event: bool, sent: bool) -> None:

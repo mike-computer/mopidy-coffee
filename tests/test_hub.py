@@ -789,3 +789,20 @@ async def test_a_change_of_songs_does_not_show_stopped(mopidy: FakeMopidy) -> No
     hub.on_core_event("track_playback_started")
     playback = (await client.until("playback"))["playback"]
     assert (playback["state"], playback["current"]["uri"]) == ("playing", "fake:next")
+
+
+@in_event_loop
+async def test_the_queue_and_the_playback_change_together(mopidy: FakeMopidy) -> None:
+    hub, client, _, _ = await play(mopidy)
+    mopidy.add("fake:next")
+    hub.on_core_event("tracklist_changed")
+    await client.until("queue")
+
+    # In consume mode, the song that has ended leaves the queue.
+    mopidy.core.playback.next().get(timeout=LIMIT)
+    mopidy.core.tracklist.remove({"uri": [Uri("fake:song")]}).get(timeout=LIMIT)
+    hub.on_core_event("tracklist_changed")
+
+    message = await client.until("queue")
+    assert [entry["uri"] for entry in message["queue"]] == ["fake:next"]
+    assert message["playback"]["current"]["uri"] == "fake:next"

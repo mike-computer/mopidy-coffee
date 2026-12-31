@@ -1,5 +1,6 @@
 /** The title of the current track on the sign, its drawing and by-line. */
 import { openDialog } from "../../core/dialog";
+import { useHasEnded } from "../../core/player";
 import { useAppState } from "../../core/store";
 import { byLine, titleSize } from "../../shared/music";
 import { MusicText } from "../../shared/MusicText";
@@ -7,6 +8,7 @@ import { Badge } from "./Badge";
 import { Cover } from "./Cover";
 
 export function Song() {
+  const ended = useHasEnded();
   const known = useAppState(({ player }) => player !== null);
   const current = useAppState(({ player }) => player?.playback.current) ?? null;
   const streamTitle =
@@ -16,7 +18,11 @@ export function Song() {
     return (
       <div data-slot="song" className="line-song">
         <div className="line-title">
-          {known && <p className="line-nothing">Nothing is playing</p>}
+          {known && (
+            <p className="line-nothing">
+              {ended ? "All songs were played" : "Nothing is playing"}
+            </p>
+          )}
         </div>
       </div>
     );

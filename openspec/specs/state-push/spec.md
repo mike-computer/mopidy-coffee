@@ -236,3 +236,11 @@ Every queue entry, the current song and every song in a search SHALL carry the a
 - **GIVEN** a queued song whose album and artists have only names
 - **WHEN** a client connects
 - **THEN** the entry has no fields for addresses
+
+### Requirement: Queue and playback are pushed together
+When both have changed, one update SHALL contain the queue and the playback, so that the current song and the queue fit each other.
+
+#### Scenario: The queue and the playback change together
+- **GIVEN** a client, and a song that leaves the queue when the next one starts, as in consume mode
+- **WHEN** the client gets the new queue
+- **THEN** the same update has the new current song

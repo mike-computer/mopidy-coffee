@@ -6,6 +6,7 @@ import { applyMoves } from "./queue";
 import {
   clear,
   dropHeldMove,
+  moveOnto,
   playEntry,
   removeEntry,
   setMove,
@@ -92,7 +93,8 @@ function serve(queue: Entry[], current: Entry | null = a) {
 /** The `tlid`s in the order in which the page shows them. */
 function shown(): number[] {
   const { player, moves } = store.getState();
-  return applyMoves(player!.queue, moves).map(({ tlid }) => tlid);
+  const { queue, playback } = player!;
+  return applyMoves(queue, moves, playback).map(({ tlid }) => tlid);
 }
 
 const bodies = () => sent.map(({ body }) => body);
@@ -120,6 +122,41 @@ test("quick presses end in the last place", async () => {
   expect(bodies().at(-1)).toEqual({ undo: "step-1" });
   await sent[2]!.answer(204);
   expect(store.getState().steps).toEqual([]);
+});
+
+test("a song that is dragged to the front stays in front of the others", async () => {
+  const queue = [a, b, c, d, e, f];
+  serve(queue);
+  moveOnto(e.tlid, b.tlid);
+  expect(shown()).toEqual([1, 5, 2, 3, 4, 6]);
+
+  // The next song starts under the finger.
+  serve(queue, b);
+  expect(shown()).toEqual([1, 2, 5, 3, 4, 6]);
+  moveOnto(e.tlid, c.tlid);
+  expect(shown()).toEqual([1, 2, 3, 5, 4, 6]);
+
+  // And with the buttons, before the server has answered.
+  dropHeldMove();
+  stepMove(e.tlid, "first");
+  expect(bodies()).toEqual([{ tlid: 5, after: 2 }]);
+  serve(queue, c);
+  expect(shown()).toEqual([1, 2, 3, 5, 4, 6]);
+  await sent[0]!.answer();
+});
+
+test("a dragged song that starts to play is not moved", () => {
+  const queue = [a, b, c, d];
+  serve(queue);
+  moveOnto(b.tlid, d.tlid);
+  expect(shown()).toEqual([1, 3, 4, 2]);
+
+  serve(queue, b);
+
+  expect(shown()).toEqual([1, 2, 3, 4]);
+  setMove(b.tlid, d.tlid, false); // Let go.
+  expect(bodies()).toEqual([]);
+  expect(store.getState().moves).toEqual([]);
 });
 
 test("a failed move puts the song back", async () => {

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+import type { State } from "../api/messages";
 import {
   type AppState,
   type Entry,
@@ -48,10 +49,12 @@ type QueueGroup = {
   rows: { entry: Entry; state: RowState }[];
 };
 
+const titles = { playing: "Playing now", paused: "Paused", stopped: "Stopped" };
+
 /** The groups that every look names, in the queue's order and without empty ones. */
 function groupQueue(
   queue: Entry[],
-  place: Place,
+  place: Place & { state?: State["playback"]["state"] | undefined },
   random: boolean,
 ): QueueGroup[] {
   const split = splitQueue(queue, place, random);
@@ -66,7 +69,7 @@ function groupQueue(
         },
         {
           id: "now",
-          title: "Playing now",
+          title: titles[place.state ?? "playing"],
           rows: marked(split.current ? [split.current] : [], "current"),
         },
         { id: "next", title: "Next", rows: marked(split.next, "next") },
@@ -168,7 +171,9 @@ export function reveal(tlid: number, { player, moves }: AppState): void {
   const { queue, playback, options } = player;
   const isIn = ({ rows }: QueueGroup) =>
     rows.some(({ entry }) => entry.tlid === tlid);
-  const groups = groupQueue(applyMoves(queue, moves), playback, options.random);
+  const { random } = options;
+  const moved = applyMoves(queue, moves, playback, random);
+  const groups = groupQueue(moved, playback, random);
   const group = groups.find(isIn);
   if (group && !foldGroups([group], []).some(isIn)) setUnfolded(group.id, true);
 }
@@ -202,16 +207,27 @@ export function sameEntry(a: Entry, b: Entry): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** The queue with these moves made, one after the other. */
-export function applyMoves(queue: Entry[], moves: Move[]): Entry[] {
+/**
+ * The queue with these moves made, one after the other. As on the server, only
+ * songs to come are moved, and never before the current one, whatever that is
+ * by now.
+ */
+export function applyMoves(
+  queue: Entry[],
+  moves: Move[],
+  place: Place = { current: null },
+  random = false,
+): Entry[] {
   return moves.reduce((entries, { tlid, after }) => {
+    const split = splitQueue(entries, place, random);
+    const waiting = split.ordered ? entries.length - split.next.length : 0;
     const moved = entries.find((entry) => entry.tlid === tlid);
-    if (!moved) return entries;
+    if (!moved || entries.indexOf(moved) < waiting) return entries;
     const others = entries.filter((entry) => entry !== moved);
     const behind = others.findIndex((entry) => entry.tlid === after);
     // Behind an entry that is gone, the move says nothing.
     if (after !== null && behind === -1) return entries;
-    return others.toSpliced(behind + 1, 0, moved);
+    return others.toSpliced(Math.max(behind + 1, waiting), 0, moved);
   }, queue);
 }
 
@@ -219,7 +235,13 @@ export function applyMoves(queue: Entry[], moves: Move[]): Entry[] {
 export function useQueue(): Entry[] | undefined {
   const queue = useAppState(({ player }) => player?.queue);
   const moves = useAppState(({ moves }) => moves);
-  return useMemo(() => queue && applyMoves(queue, moves), [queue, moves]);
+  const current = useAppState(({ player }) => player?.playback.current) ?? null;
+  const heard = useAppState(({ player }) => player?.playback.heard);
+  const random = useAppState(({ player }) => player?.options.random) ?? false;
+  return useMemo(
+    () => queue && applyMoves(queue, moves, { current, heard }, random),
+    [queue, moves, current, heard, random],
+  );
 }
 
 /** The queue in the groups that a template shows; undefined as for `useQueue`. */
@@ -228,6 +250,7 @@ export function useShownGroups(): ShownGroup[] | undefined {
   const current = useAppState(({ player }) => player?.playback.current) ?? null;
   const heard = useAppState(({ player }) => player?.playback.heard);
   const random = useAppState(({ player }) => player?.options.random) ?? false;
+  const state = useAppState(({ player }) => player?.playback.state);
   const unfolded = useAppState((app) => app.unfolded);
   const held = useAppState(
     ({ moves }) => moves.find(({ state }) => state === "held")?.tlid,
@@ -235,7 +258,11 @@ export function useShownGroups(): ShownGroup[] | undefined {
   return useMemo(
     () =>
       queue &&
-      foldGroups(groupQueue(queue, { current, heard }, random), unfolded, held),
-    [queue, current, heard, random, unfolded, held],
+      foldGroups(
+        groupQueue(queue, { current, heard, state }, random),
+        unfolded,
+        held,
+      ),
+    [queue, current, heard, state, random, unfolded, held],
   );
 }

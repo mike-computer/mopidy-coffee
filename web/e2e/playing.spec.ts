@@ -85,7 +85,7 @@ test("A song added when the music has ended plays", async ({
   // To its end, as when nobody touches the page.
   await press(position(page), await along(position(page), 0.8));
   for (const open of [page, other]) {
-    await expect(open.getByText("Nothing is playing")).toBeVisible({
+    await expect(open.getByText("All songs were played")).toBeVisible({
       timeout: 15_000,
     });
   }
