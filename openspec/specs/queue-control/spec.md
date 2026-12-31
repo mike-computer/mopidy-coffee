@@ -12,7 +12,7 @@ The server SHALL accept `POST <path>/api/queue/play`, `remove`, `move`, `clear` 
 #### Scenario: A queue entry is played by its id
 - **GIVEN** a queue of songs a, b, c, d, and a is playing
 - **WHEN** play is sent for c
-- **THEN** the answer is 204 and c plays
+- **THEN** the answer is 204, c plays, and the queue is a, c, b, d
 - **AND** for a current song that is paused, play goes on from where it was
 
 #### Scenario: A command for an entry that is gone does nothing
@@ -128,7 +128,12 @@ The server SHALL accept `POST <path>/api/options` with one or more of `repeat`, 
 - **THEN** the answer is 400 with the code `invalid_request`, and nothing changes
 
 ### Requirement: Every template lets the user change the queue
-Every template SHALL offer, for each entry except the current one, a button that plays it or adds it again, and for every entry one that removes it; and once for the queue Shuffle, Clear and four mode buttons that show whether they are on. No command SHALL ask for confirmation. A button SHALL show that its command is pending and ignore further presses until the answer. It SHALL be marked as disabled when it can do nothing.
+Every template SHALL offer, for each entry except the current one, a button that plays it or adds it again (unless `coffee/play_now` takes it away), and for every entry one that removes it; and once for the queue Shuffle, Clear and mode buttons that show whether they are on. No command SHALL ask for confirmation. A button SHALL show that its command is pending and ignore further presses until the answer. It SHALL be marked as disabled when it can do nothing.
+
+#### Scenario: A control that goes gives the focus to its song
+- **GIVEN** the focus is on "Play" or on a move button of a song
+- **WHEN** the button goes, because this song starts or songs to come may not be played now
+- **THEN** the focus is on the song's row
 
 #### Scenario: Each entry can be played and removed
 - **GIVEN** a queue of four songs of which the second is current
@@ -283,13 +288,13 @@ When the last song has ended, Mopidy has no current song. The server SHALL then 
 
 #### Scenario: A song added to a finished queue is the one that plays
 - **GIVEN** a queue of two songs that was heard to its end
-- **WHEN** a third song is added, and somebody presses play
+- **WHEN** another client adds a third song, and somebody presses play
 - **THEN** the third song plays, and the queue has the three songs in this order
 
 #### Scenario: Play now and play next go behind a finished queue
 - **GIVEN** a queue that was heard to its end
 - **WHEN** a song is added at `now` or at `next`
-- **THEN** it is the last of the queue, and no song that was heard is played after it
+- **THEN** it is the last of the queue and plays, and no song that was heard is played after it
 
 #### Scenario: Play starts a finished queue again when nothing was added
 - **GIVEN** a queue that was heard to its end
@@ -342,7 +347,7 @@ When the last song has ended, Mopidy has no current song. The server SHALL then 
 
 #### Scenario: A queue that ended in random mode was heard as a whole
 - **GIVEN** a queue that was heard to its end in random mode, which was switched off since
-- **WHEN** a song is added, and somebody presses play
+- **WHEN** another client adds a song, and somebody presses play
 - **THEN** the added song plays
 
 ### Requirement: A removed song is not played
@@ -405,7 +410,7 @@ Where the queue shows played songs, every template SHALL offer "Clear played" be
 - **THEN** there is no "Clear played"
 
 ### Requirement: A song of the queue can be added again
-The server SHALL accept `POST <path>/api/queue/again` with a `tlid`, add the song of this entry to the end of the queue without asking its source, and answer like every other command that changes the queue. An undo SHALL remove the added entry, unless it is already the current one.
+The server SHALL accept `POST <path>/api/queue/again` with a `tlid`, add the song of this entry to the end of the queue without asking its source, and answer like every other command that changes the queue. When the music has ended, the added song SHALL play, as for every addition. An undo SHALL remove the added entry, unless it is already the current one.
 
 #### Scenario: A played song is added again on its own
 - **GIVEN** a queue of songs a, b, c, d, and c is playing at 0:07
@@ -429,7 +434,7 @@ The server SHALL accept `POST <path>/api/queue/again` with a `tlid`, add the son
 
 #### Scenario: Only the song added again plays after a finished queue
 - **GIVEN** a queue of three songs that was heard to its end
-- **WHEN** again is sent for the first, and then play
+- **WHEN** again is sent for the first
 - **THEN** the added song plays, and nothing comes after it
 
 ### Requirement: The button of a played song follows the setting
@@ -449,3 +454,30 @@ With `coffee/play_again` set to `add`, the button of a played song SHALL show a 
 - **GIVEN** `coffee/play_again` is `jump`
 - **WHEN** the user presses the button of a played song
 - **THEN** a play command is sent for it
+
+### Requirement: Random mode is only there to be switched off
+The mode buttons SHALL be Repeat, Single and Consume. Random SHALL be added to them only while random mode is on.
+
+#### Scenario: Random mode can only be switched off
+- **WHEN** random mode is off
+- **THEN** there is no "Random"
+- **AND** when another client switches it on, "Random" is there, and a press sends `{"random": false}`
+- **AND** when it has gone, the focus is on the queue's heading
+
+### Requirement: A chosen song leaves the others waiting
+Before a song to come is played, it SHALL be moved behind the current one, or behind what was heard, so that the songs before it still wait. In random mode it SHALL stay where it is.
+
+#### Scenario: The songs that a chosen one passes still wait
+- **GIVEN** a queue of songs a, b, c, d, e, and a is playing
+- **WHEN** play is sent for d
+- **THEN** the queue is a, d, b, c, e, and only a counts as played
+
+#### Scenario: Going back to a played song moves nothing
+- **GIVEN** a queue of songs a, b, c, d, and c is playing
+- **WHEN** play is sent for a
+- **THEN** a plays, and the queue is unchanged
+
+#### Scenario: Undo after another song was chosen puts nobody first
+- **GIVEN** a queue of songs a, b, c, d, e, a is playing, and e was removed or moved
+- **WHEN** play is sent for d, and the step is undone
+- **THEN** the queue is a, d, b, c, e

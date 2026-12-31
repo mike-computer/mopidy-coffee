@@ -927,14 +927,7 @@ for (const look of Object.keys(looks) as TemplateId[]) {
     await expect(queueHeading(page)).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(currentLink(page)).toBeFocused();
-    for (const name of [
-      "Shuffle",
-      "Clear",
-      "Repeat",
-      "Random",
-      "Single",
-      "Consume",
-    ]) {
+    for (const name of ["Shuffle", "Clear", "Repeat", "Single", "Consume"]) {
       await page.keyboard.press("Tab");
       await expect(page.getByRole("button", { name })).toBeFocused();
     }
@@ -1074,7 +1067,9 @@ test("line: the words of the modes have room beside them @edge", async ({
 }) => {
   test.skip(page.viewportSize()!.width < 1200, "icons only, or one above");
   await open(page, "line", "#/queue");
-  await send(page, playing(entry(1)));
+  // Random mode is on, or its button would not be there.
+  const options = { ...state().options, random: true };
+  await send(page, playing(entry(1), undefined, { options }));
 
   const room = await page.evaluate(() =>
     [...document.querySelectorAll(".line-mode")].map((button) => {

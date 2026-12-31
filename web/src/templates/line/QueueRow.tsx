@@ -74,16 +74,18 @@ export const QueueRow = memo(
           <Route line={line} before={before} after={after} headed={headed} />
           {state === "current" && <Train />}
           <div className="line-card" data-card>
-            {state === "current" ? (
-              <Cover entry={entry} size="row" />
-            ) : (
-              <PlayEntry entry={entry} state={state} className="line-go">
-                <Cover entry={entry} size="row" />
+            <PlayEntry
+              entry={entry}
+              state={state}
+              className="line-go"
+              badge={
                 <span className="line-go-badge">
                   {addsAgain(state) ? <AddIcon /> : <PlayIcon />}
                 </span>
-              </PlayEntry>
-            )}
+              }
+            >
+              <Cover entry={entry} size="row" />
+            </PlayEntry>
             <div className="line-text">
               <button
                 type="button"

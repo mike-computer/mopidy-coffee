@@ -14,6 +14,7 @@ import {
   pressEntry,
   removeEntry,
   stepMove,
+  useCanPlay,
   useClearPlayed,
   useMode,
   useQueueTools,
@@ -30,23 +31,27 @@ export function focusQueueHeading(): void {
 }
 
 /**
- * Around the drawing of every entry but the current one. A played song is added
- * again, unless the setting says to go back to it.
+ * Around the drawing of an entry that can be played, with a badge that says so.
+ * A played song is added again, unless the setting says to go back to it.
  */
 export function PlayEntry({
   entry,
   state,
   className,
+  badge,
   children,
 }: {
   entry: Entry;
   state: RowState;
   className: string;
+  badge: ReactNode;
   children: ReactNode;
 }) {
   const tooltip = useTooltip();
   const command = useCommand(`play-${String(entry.tlid)}`);
   const again = addsAgain(state);
+  const offered = useCanPlay(state) && state !== "current";
+  if (!offered) return children;
   return (
     <ControlButton
       label={
@@ -61,8 +66,29 @@ export function PlayEntry({
       className={className}
     >
       {children}
+      {badge}
+      <FocusToRow />
     </ControlButton>
   );
+}
+
+/**
+ * In a control that goes when its song starts or the music does: its row takes
+ * the focus, or the keys would begin at the top of the page again.
+ */
+function FocusToRow() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const control = ref.current!.parentElement!;
+    const row = control.closest("li");
+    // In the cleanup of a layout effect it is still in the document.
+    return () => {
+      if (control.contains(document.activeElement)) {
+        row?.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+  return <span ref={ref} hidden />;
 }
 
 export type RowIcons = Record<
@@ -146,6 +172,8 @@ export function RowActions({
   const row = useFocusHeir();
   const tooltip = useTooltip();
   const movable = state === "next" || state === "plain";
+  // Or the buttons would be there again when the song is.
+  if (moving && !movable) setMoving(false);
   const open = moving && movable;
 
   const turn = (to: boolean, focus: string) => {
@@ -234,6 +262,8 @@ function MoveButtons({
 
   return (
     <>
+      {/* First, or the button with the focus would be gone before it. */}
+      <FocusToRow />
       <ControlButton
         label={`Move ${title} to the front`}
         pending={false}
@@ -307,7 +337,13 @@ export function QueueToolButtons({
 }
 
 /** Around a button that goes together with the songs it is for. */
-function Leaving({ children }: { children: ReactNode }) {
+function Leaving({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const place = ref.current!;
@@ -316,7 +352,11 @@ function Leaving({ children }: { children: ReactNode }) {
       if (place.contains(document.activeElement)) focusQueueHeading();
     };
   }, []);
-  return <div ref={ref}>{children}</div>;
+  return (
+    <div ref={ref} className={className}>
+      {children}
+    </div>
+  );
 }
 
 const what: Record<ShownGroup["id"], string> = {
@@ -412,13 +452,26 @@ export function ModeButtons({
   className: string;
   icons: Record<Mode, ReactNode>;
 }) {
-  return modes.map(([mode, title]) => (
-    <ModeButton
-      key={mode}
-      mode={mode}
-      title={title}
-      className={className}
-      icon={icons[mode]}
-    />
-  ));
+  // "Shuffle" does the same where everybody sees it. In random mode, Mopidy also
+  // plays songs again. So it is only there to switch off what others switched on.
+  const random = useAppState(({ player }) => player?.options.random);
+  return modes.map(([mode, title]) => {
+    const button = (
+      <ModeButton
+        key={mode}
+        mode={mode}
+        title={title}
+        className={className}
+        icon={icons[mode]}
+      />
+    );
+    if (mode !== "random") return button;
+    return (
+      random && (
+        <Leaving key={mode} className="contents">
+          {button}
+        </Leaving>
+      )
+    );
+  });
 }

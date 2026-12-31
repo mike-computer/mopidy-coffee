@@ -29,6 +29,9 @@ class Bookmark:
         self._order: list[TracklistId] = []
         self.looks = 0  # How often a command has looked where the queue stands.
         self.queued: TracklistId | None = None  # The last current one in the queue.
+        # Added behind the last song while that was playing. If Mopidy had looked
+        # for a song to follow before that, it stops there.
+        self.due: TracklistId | None = None
         self._shuffled = False  # `_at` was played by chance, wherever it stands.
 
     def see(
@@ -103,8 +106,16 @@ class Look:
         """The entry after the current one or after what was heard."""
         return next(iter(self.ids[self.after_current :]), None)
 
+    @property
+    def is_finished(self) -> bool:
+        """Nothing plays or is paused, and no song waits that nobody has heard."""
+        return self.current is None and self.heard == next(reversed(self.ids), None)
 
-def look(core: CoreProxy, bookmark: Bookmark) -> MopidyFuture[Look]:
+
+def look(
+    core: CoreProxy, bookmark: Bookmark, *, acts: bool = True
+) -> MopidyFuture[Look]:
+    """Without `acts`, it does not count as something that somebody has done."""
     tracklist = core.tracklist
     playback = core.playback
     reads = tracklist.get_tl_tracks().join(
@@ -112,13 +123,42 @@ def look(core: CoreProxy, bookmark: Bookmark) -> MopidyFuture[Look]:
     )
 
     def conclude(answers: Iterable[Any]) -> Look:
-        bookmark.looks += 1
+        bookmark.looks += acts
         entries, current, random, state = answers
         ids = [entry.tlid for entry in entries]
         heard = bookmark.see(ids, current, random=random)
         return Look(entries, current, random, state, heard)
 
     return reads.map(conclude)
+
+
+def note_due(bookmark: Bookmark, seen: Look, added: TracklistId) -> None:
+    is_last = seen.is_current_queued and seen.follower is None and not seen.random
+    if is_last and seen.state == PlaybackState.PLAYING:
+        bookmark.due = added
+
+
+def start_due(core: CoreProxy, bookmark: Bookmark) -> MopidyFuture[None]:
+    """Go on with a song that was added too late for Mopidy, once."""
+
+    def start(seen: Look, *, single: bool) -> MopidyFuture[None] | None:
+        due = bookmark.due
+        if due is None or seen.current is not None:
+            return None
+        bookmark.due = None
+        # Only after an end by itself: a song that was removed leaves the state.
+        if seen.state != PlaybackState.STOPPED:
+            return None
+        if single or seen.random or seen.follower != due:
+            return None
+        return switched(core, core.playback.play(tlid=due), None)
+
+    return then(
+        look(core, bookmark, acts=False),
+        lambda seen: then(
+            core.tracklist.get_single(), lambda single: start(seen, single=single)
+        ),
+    )
 
 
 def pass_over(

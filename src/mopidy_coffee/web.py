@@ -204,7 +204,11 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
         (absolute_rule(player + "seek"), SeekHandler, commands),
         (absolute_rule(base + "/api/mixer/volume"), VolumeHandler, commands),
         (absolute_rule(base + "/api/mixer/mute"), MuteHandler, commands),
-        (absolute_rule(queue + "play"), QueuePlayHandler, place),
+        (
+            absolute_rule(queue + "play"),
+            QueuePlayHandler,
+            {"cuts_off": settings["play_now"], **place},
+        ),
         (absolute_rule(queue + "again"), AgainHandler, steps),
         (absolute_rule(queue + "remove"), RemoveHandler, steps),
         (absolute_rule(queue + "move"), MoveHandler, steps),

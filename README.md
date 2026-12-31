@@ -59,11 +59,12 @@ On every device that has the page open:
 - play, pause, previous and next; skipping is a plain action, and two people who press "next" together skip one song
 - drag the progress slider to seek
 - set the volume or mute, and everybody sees it
-- play any song in the queue, or remove it
+- play any song in the queue, or remove it; the songs before it keep waiting
+- add a song when the music has ended, and it plays at once
 - move a song: drag its handle, or press it for buttons that move it to the front, earlier or later
 - shuffle the songs to come, or clear the queue but for the song that plays
 - undo your own removing, clearing, moving and shuffling, for 20 seconds after the last step
-- switch repeat, random, single and consume
+- switch repeat, single and consume
 - see in about how many minutes each song starts
 - see the covers of songs, albums and artists where your sources have them; the others get a drawing
 - browse the folders of your sources, and add an album or a whole folder of songs
@@ -103,7 +104,7 @@ play_again = add
 
 `template` is the look of the page on devices where nobody has chosen one: `pour` or `line`. Each user can choose another look on their own device. Any other value disables the extension, and Mopidy logs the valid names.
 
-`play_now` and `play_next` offer "Play now" and "Play next" for songs in the search. Set one to `false` to switch it off for everyone. With both off, songs from the search can only be added to the end of the queue.
+`play_now` and `play_next` offer "Play now" and "Play next" for songs in the search. Set one to `false` to switch it off for everyone. With both off, songs from the search can only be added to the end of the queue. With `play_now = false`, a song in the queue cannot be played either while another one is on.
 
 `play_again` is what the button of a song in "Played" does. With `add`, it puts this song alone at the end of the queue. With `jump`, it goes back to the song at once: what is playing is cut off, and the songs after it are played again.
 

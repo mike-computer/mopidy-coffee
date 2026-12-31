@@ -15,7 +15,7 @@ from mopidy.models import TlTrack
 from mopidy.types import PlaybackState, TracklistId
 
 from . import __version__
-from .bookmark import Bookmark, pass_over
+from .bookmark import Bookmark, pass_over, start_due
 from .bridge import ActorLane, MopidyTimeout, find_audio
 from .state import Json, Playback, encode, encode_queue, follow_up, make_entry
 
@@ -311,6 +311,13 @@ class StateHub:
         state, tl_track, stream_title, heard = reads
         if tl_track and state == PlaybackState.PLAYING and heard != tl_track.tlid:
             await self._pass_over(tl_track.tlid)
+        if tl_track and state != PlaybackState.PLAYING:
+            self._bookmark.due = None  # Somebody wants silence.
+        if tl_track is None and self._bookmark.due is not None:
+            # What it starts is reported like any other song.
+            await self._core_lane.call(
+                lambda: start_due(self._core, self._bookmark), self._read_timeout
+            )
         # Mopidy may say that it plays without a song: for good when the current
         # one was removed and the next could not be started.
         if tl_track is None:

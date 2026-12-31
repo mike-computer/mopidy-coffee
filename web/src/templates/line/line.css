@@ -612,7 +612,8 @@
     grid-area: modes;
     align-self: end;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     gap: 6px;
     height: 52px;
   }

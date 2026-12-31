@@ -231,7 +231,7 @@ test("the buttons of the queue are named, and the modes show whether they are on
 
   render(
     <>
-      <PlayEntry entry={b} state="next" className="flex">
+      <PlayEntry entry={b} state="next" className="flex" badge={null}>
         drawing
       </PlayEntry>
       <QueueToolButtons
@@ -249,7 +249,6 @@ test("the buttons of the queue are named, and the modes show whether they are on
   expect(button("Shuffle")).toBeTruthy();
   expect(button("Clear")).toBeTruthy();
   expect(button("Repeat").getAttribute("aria-pressed")).toBe("true");
-  expect(button("Random").getAttribute("aria-pressed")).toBe("false");
   expect(button("Single").getAttribute("title")).toBe(
     "Stop after the current song",
   );

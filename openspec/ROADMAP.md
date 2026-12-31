@@ -35,7 +35,7 @@ Each change delivers the shared logic once and its UI in both Pour and Line.
 | Change | Scope | Status |
 | --- | --- | --- |
 | `add-player-controls` | Now playing with artwork and progress; play, pause, next, previous, seek. Volume and mute, in sync across clients | merged |
-| `add-queue` | View the queue; play an entry, remove, reorder, clear, shuffle; repeat, random, single and consume modes. Undo after removing, clearing, moving or shuffling. Waiting time per upcoming song ("in 7 min"), hidden when it cannot be known (random on, unknown length) | merged |
+| `add-queue` | View the queue; play an entry, remove, reorder, clear, shuffle; repeat, single and consume modes (random only to switch it off). Undo after removing, clearing, moving or shuffling. Waiting time per upcoming song ("in 7 min"), hidden when it cannot be known (random on, unknown length) | merged |
 | `add-search-engine` | Server side of search, see "Search" below. Needs only `add-app-foundation`, so it can run alongside `add-templates` | merged |
 | `add-search-ui` | Shared search session in the frontend core and the search popup in Pour and Line, see "Search" below. After `add-search-engine` and `add-templates` | merged |
 | `add-keyboard-shortcuts` | See "Keyboard shortcuts" below. After the other Wave 2 changes | merged |
@@ -104,7 +104,10 @@ These pages use one shared layout that takes each template's colours and type.
 | `keep-place-in-queue` | One place in the queue for the page and all commands; removed songs are passed over | merged |
 | `fix-review-findings` | What a review of the core found: undo, covers, albums, slow folders, old pages | merged |
 | `shorten-queue` | A long queue shows only what matters now; what was played can be cleared on its own | merged |
-| `add-played-again` | A played song is added to the end of the queue alone; a setting brings back the old way | review |
+| `add-played-again` | A played song is added to the end of the queue alone; a setting brings back the old way | merged |
+| `start-added-songs` | An added song plays when the music has ended; a chosen song leaves the others waiting; no "Random" button | review |
+| `remember-heard` | What was heard survives a restart of Mopidy | todo |
+| `fix-queue-review` | The smaller findings of the review of the queue: a song whose stream breaks, a page that jumps in consume mode, drags when the song changes, undo out of order, focus, words | todo |
 
 ## On hold: more templates
 
@@ -132,7 +135,7 @@ Rare cases left out on purpose. They end in the generic message or in Mopidy's o
 - Queue: after a restart of Mopidy, nothing is marked as played; after the last song, a new one that needs more than 5 s to start loses to the first of the queue; one song that ended in random and single mode counts the whole queue as heard.
 - Queue: undo when the queue has become full; another client that changes the queue between our read and write; a dragged song that starts to play; redo.
 - Search: highlighting the matching letters; removing one recent search; the browser's forward button after a new search; a reload with an album open needs one more Esc; a double click on "Try again" also presses "Stop"; a retry that fails without rows drops the earlier ones.
-- Adding: a queue that is full or that ends while a song is added; "play next" while a slow song has not started yet, in single mode, or right after the next song was moved in the last seconds; asking before a playlist of hundreds of songs is added.
+- Adding: after a last song that cannot be played, added songs wait until somebody presses play; an addition while the first song of a finished queue is still loading again plays at once; a queue that is full; "play next" while a slow song has not started yet, in single mode, or right after the next song was moved in the last seconds; asking before a playlist of hundreds of songs is added.
 - Sliders: lifting a second finger ends the drag early.
 - Covers: a YouTube video without a large thumbnail after a restart of Mopidy; another size when one is broken; black bars at the sides or with writing in them, and transparent parts; covers for artists without one.
 - Covers: after a restart of Mopidy or an error of a proxy in front of it, a cover that was not loaded yet stays a drawing until a reload.

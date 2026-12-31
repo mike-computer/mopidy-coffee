@@ -56,6 +56,26 @@ test("The queue is changed and restored, and every device follows", async ({
   await inOrder(A, E, C);
 });
 
+test("The songs that a chosen one passes still wait", async ({
+  page,
+  another,
+  press,
+}) => {
+  await queue();
+  await startPaused();
+  await open(page);
+  const other = await another("Line");
+  await openQueue(page);
+
+  await press(button(page, "Play Tone E"));
+
+  for (const open of [page, other]) {
+    await expect(queued(open)).toHaveText([A, E, C]);
+    await expect(playing(open, "Tone E")).toBeVisible();
+    await expect(button(open, "Play Tone C sharp")).toBeVisible();
+  }
+});
+
 test("A played song is added again on its own", async ({
   page,
   another,
