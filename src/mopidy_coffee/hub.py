@@ -15,7 +15,7 @@ from mopidy.models import TlTrack
 from mopidy.types import PlaybackState, TracklistId
 
 from . import __version__
-from .bookmark import Bookmark, leave_silent, pass_over, start_due
+from .bookmark import Bookmark, pass_over, start_due
 from .bridge import ActorLane, MopidyTimeout, find_audio
 from .state import Json, Playback, encode, encode_queue, follow_up, make_entry
 
@@ -45,10 +45,6 @@ MIXER_ATTEMPTS = 2
 
 # Mopidy chooses the song that follows some seconds before the current one ends.
 ENDING = 6_000  # ms
-
-# A song whose stream breaks: Mopidy stops the audio, but says that it plays on.
-# The position is then 0 again, for longer than starting over or seeking takes.
-SILENT = 15.0
 
 # What the page shows together. One without the other would not fit: the current
 # song may not be in the queue yet, or no more.
@@ -107,7 +103,6 @@ class StateHub:
         read_timeout: float = 5,
         position_timeout: float = 1,
         period: float = 5,
-        silent: float = SILENT,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._core = core
@@ -117,13 +112,6 @@ class StateHub:
         self._read_timeout = read_timeout
         self._position_timeout = position_timeout
         self._period = period
-        self._silent = silent
-        # The current entry, once its position was above 0. Until then it may only
-        # load slowly, or its backend may not play through Mopidy's audio.
-        self._sounded: TracklistId | None = None
-        # The entry that plays without a sound, and since when.
-        self._silence: tuple[TracklistId, float] | None = None
-        self._watching: asyncio.TimerHandle | None = None
         self._clock = clock
 
         self._busy = False
@@ -188,8 +176,6 @@ class StateHub:
         self._subscriptions.discard(subscription)
         if not self._subscriptions and self._timer:
             self._timer.cancel()
-            # From here on, each reading arranges the next while a song plays.
-            self.poll()
 
     def is_ending(self) -> bool:
         """Whether the current song is in its last seconds, from what is known."""
@@ -349,7 +335,6 @@ class StateHub:
         position = (
             None if state == PlaybackState.STOPPED else await self._read_position()
         )
-        await self._leave_if_silent(tl_track, state, position)
         read = Playback(
             state=state,
             current=None if tl_track is None else make_entry(tl_track),
@@ -363,37 +348,6 @@ class StateHub:
             last, read, sampled=position is not None, after_event=after_event
         )
         return self._playback is not last
-
-    async def _leave_if_silent(
-        self, entry: TlTrack | None, state: PlaybackState, position: int | None
-    ) -> None:
-        """Do what Mopidy does not: go on when the stream of a song has broken."""
-        if self._watching:
-            self._watching.cancel()
-            self._watching = None
-        if entry is None or state != PlaybackState.PLAYING:
-            self._silence = None
-            return
-        if not self._subscriptions:
-            # Nobody asks periodically, but the phones may only be asleep.
-            loop = asyncio.get_running_loop()
-            self._watching = loop.call_later(self._period, self.poll)
-        if position:
-            self._sounded = entry.tlid
-        # A live stream may not have a position. Without an answer, wait.
-        if position != 0 or not entry.track.length or self._sounded != entry.tlid:
-            self._silence = None
-            return
-        now = self._clock()
-        if self._silence is None or self._silence[0] != entry.tlid:
-            self._silence = (entry.tlid, now)
-        elif now - self._silence[1] >= self._silent:
-            # Again after the same time, if the next one is broken as well.
-            self._silence = (entry.tlid, now)
-            logger.warning("Mopidy Coffee: went on, because a song could not be heard")
-            await self._core_lane.call(
-                lambda: leave_silent(self._core, entry.tlid), self._read_timeout
-            )
 
     def _find_place(
         self,

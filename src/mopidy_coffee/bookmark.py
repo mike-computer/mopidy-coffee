@@ -214,17 +214,3 @@ def pass_over(
             tracklist.get_repeat(), lambda repeat: leave(seen, repeat=repeat)
         ),
     )
-
-
-def leave_silent(core: CoreProxy, tlid: TracklistId) -> MopidyFuture[None]:
-    """Go on from an entry that Mopidy says it plays, although nothing is heard."""
-    playback = core.playback
-
-    def follow(answers: Iterable[Any]) -> MopidyFuture[None] | None:
-        current, state = answers
-        if current != tlid or state != PlaybackState.PLAYING:
-            return None
-        # It goes past a broken song that Mopidy has chosen but could not start.
-        return playback.next()
-
-    return then(playback.get_current_tlid().join(playback.get_state()), follow)

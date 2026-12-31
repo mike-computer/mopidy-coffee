@@ -23,7 +23,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- When a song breaks off or its file is missing, the music goes on with the next one after 15 seconds, also while no page is open.
 - In consume mode, the queue no longer jumps back to its beginning whenever a song ends.
 - A song that is dragged or moved to the front stays in front of the others when the next song starts meanwhile.
 - Heard songs stay heard when removals are undone in another order.

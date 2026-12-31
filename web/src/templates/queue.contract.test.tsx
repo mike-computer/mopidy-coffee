@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { dropHeldMove, setMove } from "../core/queue-actions";
 import { applyMessage, type Entry, store } from "../core/store";
 import { findAxeViolations } from "../test/axe";
 import { describeTemplates } from "../test/contract";
@@ -218,6 +219,19 @@ describeTemplates("the queue is shown in order", (show) => {
     );
     expect(screen.queryByText("Played")).toBeNull();
     expect(screen.queryByText("Next")).toBeNull();
+  });
+
+  test("in random mode, a song above the current one is moved", async () => {
+    const { container } = await show();
+    const queue = songs(4);
+    live(queue, queue[1]!, { random: true });
+
+    act(() => {
+      setMove(1, 3, true);
+    });
+
+    expect(listed(container).map(({ tlid }) => tlid)).toEqual([2, 3, 1, 4]);
+    act(dropHeldMove);
   });
 
   test("a restarted Mopidy reuses queue ids", async () => {
