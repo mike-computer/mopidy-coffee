@@ -542,12 +542,20 @@ def test_a_place_that_cannot_be_written_is_only_logged(
     assert "could not keep what was heard" in caplog.text
 
 
-@pytest.mark.parametrize("silence", ["pause", "stop"])
-@pytest.mark.parametrize("since", ["before", "after"])
+@pytest.mark.parametrize(
+    ("silence", "since"),
+    [
+        ("pause", "before"),
+        ("pause", "after"),
+        ("stop", "before"),
+        ("stop", "after"),
+        (None, "never"),
+    ],
+)
 def test_an_added_song_does_not_end_a_silence_by_itself(
-    tmp_path: Path, silence: str, since: str
+    tmp_path: Path, silence: str | None, since: str
 ) -> None:
-    """The last song is silenced before or after the addition, and then removed."""
+    """The last song may be silenced before or after the addition; it is removed."""
     with (
         running_mopidy() as mopidy,
         running_server(mopidy.core, tmp_path) as server,
@@ -561,6 +569,7 @@ def test_an_added_song_does_not_end_a_silence_by_itself(
         playback = mopidy.core.playback
 
         def be_silent() -> None:
+            assert silence
             getattr(playback, silence)().get(timeout=LIMIT)
             while events.until("playback")["playback"]["state"] == "playing":
                 pass
