@@ -108,7 +108,7 @@ These pages use one shared layout that takes each template's colours and type.
 | `start-added-songs` | An added song plays when the music has ended; a chosen song leaves the others waiting; no "Random" button | merged |
 | `remember-heard` | What was heard survives a restart of Mopidy | merged |
 | `fix-queue-review` | The smaller findings of the review of the queue: a page that jumps in consume mode, drags when the song changes, undo out of order, focus, words | merged |
-| `leave-broken-songs` | The music goes on when the stream of a song breaks, in every mode, but never past a song that only loads slowly | todo |
+| `leave-broken-songs` | The music goes on when the stream of a song breaks, in every mode, but never past a song that only loads slowly | review |
 
 ## On hold: more templates
 
@@ -127,6 +127,7 @@ Rare cases left out on purpose. They end in the generic message or in Mopidy's o
 - Queue: two people clear the played songs, and the older step is undone first: the songs come back in another order.
 - Queue: a waiting move is dropped without a word if the song it goes behind is removed; a shuffle within a second of a move is shown wrongly for that second; two quick presses on "Remove" can remove two songs; Previous restarts the song in repeat and consume mode; Line says "Last song" also in repeat mode.
 - Queue: somebody's "Play next" pushes the song that is being dragged out of the ten shown, which ends the drag.
+- Player: while a broken song is in the queue in random mode, songs that were heard may come again, and the music does not end by itself; somebody who presses next just as a song breaks may skip one more; five broken songs with only very short ones between them stop the music; the song before a broken one loses its last seconds; a stop by another client just as a song breaks is undone; a broken song that another client chooses during a pause, or a missing last one that it plays by itself, or one that Mopidy resumes at its start, stands still; behind a missing file, Mopidy itself sometimes refuses the next song too (2 of 40 tries without this extension); music that another client pauses while a song loads starts again if that one breaks; after a stop in single mode, play tries the broken song again; when the same missing file also stands last, "next" ends the music instead of waiting for a slow song between the two.
 - Player: seeking on a backend that cannot seek, or at the moment a song ends.
 - Player: a mixer that is slow or refuses a change.
 - Player: "previous" restarting a song after some seconds, or going back past a song that cannot be played.

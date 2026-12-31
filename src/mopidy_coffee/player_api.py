@@ -16,7 +16,7 @@ from mopidy.types import DurationMs, Percentage, PlaybackState, TracklistId
 
 from .api import ApiError, CommandHandler, invalid, not_done
 from .bookmark import Bookmark, Look, look
-from .bridge import MopidyFuture, in_turn, switched, then
+from .bridge import MopidyFuture, forget_change, in_turn, switched, then
 
 # So long after the answer, the next song has started or never will.
 STUCK_AFTER = 5.0
@@ -39,6 +39,12 @@ def make_play(core: CoreProxy) -> MopidyFuture[None]:
         playback.get_state(),
         lambda state: None if state == PlaybackState.PLAYING else playback.play(),
     )
+
+
+def go_pause(core: CoreProxy) -> MopidyFuture[None]:
+    # A song that still loads must not start the music again if it breaks.
+    forget_change()
+    return core.playback.pause()
 
 
 def other_than(ids: Sequence[TracklistId], tlid: TracklistId) -> TracklistId | None:
@@ -216,7 +222,7 @@ class PlayHandler(PlaceHandler):
 class PauseHandler(CommandHandler):
     async def post(self) -> None:
         self.read_body()
-        await self.run_command(lambda core: core.playback.pause())
+        await self.run_command(go_pause)
         self.set_status(204)
 
 
