@@ -187,6 +187,105 @@ def test_a_song_that_was_left_once_is_not_left_because_of_a_pause(
         assert now(mopidy) == ("paused", "fake:1")
 
 
+@contextmanager
+def commands(mopidy: FakeMopidy, data_dir: Path) -> Generator[Callable[[str], None]]:
+    """What the page sends for the current song."""
+    current = mopidy.core.playback.get_current_tlid().get(timeout=LIMIT)
+    with running_server(mopidy.core, data_dir) as server:
+
+        def send(command: str) -> None:
+            body = {"tlid": current} if command == "next" else {}
+            assert server.post(f"/api/playback/{command}", body).status == 204
+
+        yield send
+
+
+@pytest.mark.parametrize("last", ["fake:missing", "fake:dead"])
+@pytest.mark.parametrize("modes", [{}, {"random": True}])
+@pytest.mark.parametrize("paused", [False, True])
+def test_the_music_ends_after_a_last_song_that_is_refused(
+    tmp_path: Path, last: str, modes: dict[str, bool], paused: bool
+) -> None:
+    with (
+        playing(tmp_path, "fake:1", last, **modes) as mopidy,
+        commands(mopidy, tmp_path) as send,
+    ):
+        if paused:
+            send("pause")
+
+        send("next")
+
+        assert becomes(mopidy, "stopped", None)
+
+
+@pytest.mark.parametrize("modes", [{}, {"random": True}, {"repeat": True}])
+def test_a_slow_last_song_behind_a_missing_one_is_not_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, modes: dict[str, bool]
+) -> None:
+    monkeypatch.setattr(random, "shuffle", lambda _: None)
+    uris = ["fake:1", "fake:missing", "fake:2"]
+    if modes.get("repeat"):  # The missing one is last, and the first one follows.
+        uris = ["fake:2", "fake:1", "fake:missing"]
+    with (
+        playing(tmp_path, *uris, **modes) as mopidy,
+        commands(mopidy, tmp_path) as send,
+    ):
+        if modes.get("repeat"):
+            send("next")
+            assert becomes(mopidy, "playing", "fake:1")
+            tlid = mopidy.core.playback.get_current_tlid().get(timeout=LIMIT)
+        with mopidy.loading_slowly(0.3):  # Longer than a command waits for it.
+            if modes.get("repeat"):
+                with commands(mopidy, tmp_path) as send_now:
+                    assert tlid
+                    send_now("next")
+            else:
+                send("next")
+
+        assert becomes(mopidy, "playing", "fake:2")
+        time.sleep(0.2)
+        assert now(mopidy) == ("playing", "fake:2")
+
+
+def test_music_that_was_paused_while_a_song_loads_does_not_start_again(
+    tmp_path: Path,
+) -> None:
+    with (
+        playing(tmp_path, "fake:1", "fake:2", "fake:3") as mopidy,
+        commands(mopidy, tmp_path) as send,
+    ):
+        mopidy.controls.holds_start = True
+        send("next")
+        send("pause")
+
+        report_broken_stream()  # The song that loads.
+        mopidy.controls.holds_start = False
+        time.sleep(0.2)
+
+        assert now(mopidy) == ("paused", "fake:1")
+
+
+def test_a_song_that_was_left_for_a_slow_one_is_not_left_because_of_a_pause(
+    tmp_path: Path,
+) -> None:
+    with (
+        playing(tmp_path, "fake:1", "fake:2") as mopidy,
+        commands(mopidy, tmp_path) as send,
+    ):
+        with mopidy.loading_slowly(0.3):  # Longer than a command waits for it.
+            send("next")
+        assert becomes(mopidy, "playing", "fake:2")
+        time.sleep(0.1)  # The server reads that.
+        mopidy.core.playback.previous().get(timeout=LIMIT)
+        assert becomes(mopidy, "playing", "fake:1")
+        mopidy.core.playback.pause().get(timeout=LIMIT)  # By another client.
+
+        report_broken_stream()
+        time.sleep(0.2)
+
+        assert now(mopidy) == ("paused", "fake:1")
+
+
 def test_a_slow_song_behind_a_missing_one_is_not_left(tmp_path: Path) -> None:
     with playing(tmp_path, "fake:1", "fake:missing", "fake:2", "fake:3") as mopidy:
         with mopidy.loading_slowly(0.3):  # Much longer than an error takes.

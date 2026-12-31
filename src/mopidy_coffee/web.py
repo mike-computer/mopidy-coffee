@@ -120,7 +120,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     # In this order, a change is either reported or seen by the first read.
     CoffeeFrontend.notify = partial(io_loop.add_callback, hub.on_core_event)
     broken = BrokenSongs(core, core_lane)
-    CoffeeFrontend.notify_broken = partial(io_loop.add_callback, broken.on_sign)
+    CoffeeFrontend.notify_sign = partial(io_loop.add_callback, broken.on_sign)
     io_loop.add_callback(hub.start)
     sources = Sources()
     io_loop.add_callback(sources.start)

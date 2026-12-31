@@ -8,13 +8,14 @@ import asyncio
 import logging
 import random
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Coroutine, Iterable
 from typing import Any
 
 from mopidy.core import CoreProxy
 from mopidy.types import PlaybackState, TracklistId
 
 from .bridge import ActorLane, MopidyFuture, MopidyTimeout, is_leaving, switched, then
+from .frontend import Sign
 
 logger = logging.getLogger(__name__)
 
@@ -48,12 +49,18 @@ class BrokenSongs:
         self._tried: TracklistId | None = None  # What the last error led to.
         self._known: set[TracklistId] = set()
 
-    def on_sign(self, is_refusal: bool) -> None:
+    def on_sign(self, sign: Sign, line: str) -> None:
         """Runs on the web server's event loop."""
-        if is_refusal:
-            self._refusals.append(self._clock())
-            return
-        task = asyncio.create_task(self._go_on(self._clock()))
+        match sign:
+            case "broken":
+                self._start(self._go_on(self._clock()))
+            case "refused":
+                self._refusals.append(self._clock())
+            case "unplayable":
+                self._start(self._call(lambda: self._end_after(line)))
+
+    def _start(self, work: Coroutine[Any, Any, None]) -> None:
+        task = asyncio.create_task(work)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -63,15 +70,45 @@ class BrokenSongs:
         while self._refusals:
             if self._refusals.pop(0) >= since - SETTLE:
                 return
+        await self._call(self._leave)
+
+    async def _call(self, send: Callable[[], MopidyFuture[None]]) -> None:
         while True:
             try:
-                await self._core_lane.call(self._leave, CALL_LIMIT)
+                await self._core_lane.call(send, CALL_LIMIT)
             except MopidyTimeout as timeout:
                 if not timeout.sent:
                     continue  # Core is busy, and nobody else would go on.
             except Exception:
                 logger.exception("Mopidy Coffee could not leave a broken song")
             return
+
+    def _end_after(self, line: str) -> MopidyFuture[None]:
+        """End the music if this song was the last one.
+
+        Mopidy's `next` does that, but its `play` with a song, which our commands
+        send, then only gives up, and core says that the old song plays on.
+        """
+        tracklist = self._core.tracklist
+        playback = self._core.playback
+        reads = playback.get_current_tlid().join(
+            tracklist.get_next_tlid(),
+            tracklist.get_tl_tracks(),
+            tracklist.get_random(),
+            tracklist.get_repeat(),
+        )
+
+        def end(answers: Iterable[Any]) -> MopidyFuture[None] | None:
+            current, target, entries, shuffled, repeat = answers
+            if repeat or not is_leaving(current):
+                return None
+            if shuffled:
+                is_last = target is None
+            else:
+                is_last = bool(entries) and line.endswith(f" {entries[-1].track.uri}")
+            return playback.next() if is_last else None
+
+        return then(reads, end)
 
     def _leave(self) -> MopidyFuture[None]:
         tracklist = self._core.tracklist

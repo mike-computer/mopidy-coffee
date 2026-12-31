@@ -16,7 +16,7 @@ from mopidy.types import PlaybackState, TracklistId
 
 from . import __version__
 from .bookmark import Bookmark, pass_over, start_due
-from .bridge import ActorLane, MopidyTimeout, find_audio
+from .bridge import ActorLane, MopidyTimeout, find_audio, forget_change
 from .state import Json, Playback, encode, encode_queue, follow_up, make_entry
 
 logger = logging.getLogger(__name__)
@@ -355,6 +355,7 @@ class StateHub:
     ) -> tuple[PlaybackState, TlTrack | None, str | None, TracklistId | None]:
         """Runs in the lane's thread, as the bookmark needs."""
         state, tl_track, stream_title, entries, random = answers
+        forget_change(None if tl_track is None else tl_track.tlid)
         heard = self._bookmark.see(
             entries,
             None if tl_track is None else tl_track.tlid,

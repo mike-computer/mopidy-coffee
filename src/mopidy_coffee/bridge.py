@@ -197,6 +197,12 @@ def is_leaving(current: TracklistId | None) -> bool:
     return current is not None and getattr(_unfinished, "left", None) == current
 
 
+def forget_change(current: TracklistId | None = None) -> None:
+    """Somebody has paused, or `current` is what core names now."""
+    if not is_leaving(current):
+        _unfinished.left = None
+
+
 def switched(
     core: CoreProxy, change: MopidyFuture[None], left: TracklistId | None
 ) -> MopidyFuture[None]:

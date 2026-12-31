@@ -1,39 +1,42 @@
 import logging
 from collections.abc import Callable
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 import pykka
 from mopidy.core import CoreEvent, CoreListener
 
 logger = logging.getLogger(__name__)
 
+type Sign = Literal["broken", "refused", "unplayable"]
+
 # Mopidy's audio stops when a stream breaks, but tells nobody: core says that it
-# plays on. All there is to see is this logger's error. A song that only loads
-# slowly causes none.
-STREAM_LOGGER = "mopidy.audio.gst"
+# plays on. All there is to see are lines in the log. Each sign has a logger, a level
+# and the beginning of the line.
+SIGNS: dict[Sign, tuple[str, int, str]] = {
+    # A stream has broken. A song that only loads slowly does not cause this.
+    "broken": ("mopidy.audio.gst", logging.ERROR, ""),
+    # In addition, if it was refused at once, as a missing file is. Core learns that
+    # and goes on by itself.
+    "refused": ("mopidy.audio", logging.WARNING, "Setting GStreamer state to"),
+    # Core goes on from this song, or has nothing left to go on to.
+    "unplayable": ("mopidy.core", logging.WARNING, "Track is not playable"),
+}
 
-# A missing file causes the same error, but is refused at once. Core learns that and
-# goes on by itself. This is how the audio reports it, in addition.
-REFUSAL_LOGGER = "mopidy.audio"
-REFUSAL = "Setting GStreamer state to"
 
-
-class StreamErrors(logging.Handler):
+class SignHandler(logging.Handler):
     """Tells the web server that a song could not be played, or not to its end."""
 
-    def __init__(self, *, refusals: bool = False) -> None:
-        super().__init__(logging.WARNING if refusals else logging.ERROR)
-        self._refusals = refusals
+    def __init__(self, sign: Sign) -> None:
+        self._sign: Sign = sign
+        _, level, self._start = SIGNS[sign]
+        super().__init__(level)
 
     def emit(self, record: logging.LogRecord) -> None:
-        if self._refusals and not record.msg.startswith(REFUSAL):
-            return
         # Read once: the web server's thread may replace it.
-        notify = CoffeeFrontend.notify_broken
-        if notify is None:
-            return
+        notify = CoffeeFrontend.notify_sign
         try:
-            notify(self._refusals)
+            if notify and str(record.msg).startswith(self._start):
+                notify(self._sign, record.getMessage())
         except Exception:
             self.handleError(record)
 
@@ -47,24 +50,20 @@ class CoffeeFrontend(pykka.ThreadingActor, CoreListener):
     None instead of an event means that anything may have changed.
     """
 
-    notify_broken: ClassVar[Callable[[bool], None] | None] = None
-    """Set by the web app too; called in the audio's threads, with whether it is a
-    refusal."""
+    notify_sign: ClassVar[Callable[[Sign, str], None] | None] = None
+    """Set by the web app too; called in Mopidy's threads, with the line."""
 
     def __init__(self, config: Any, core: Any) -> None:
         super().__init__()
-        self._handlers = {
-            STREAM_LOGGER: StreamErrors(),
-            REFUSAL_LOGGER: StreamErrors(refusals=True),
-        }
+        self._handlers = [(SIGNS[sign][0], SignHandler(sign)) for sign in SIGNS]
 
     def on_start(self) -> None:
-        for name, handler in self._handlers.items():
+        for name, handler in self._handlers:
             logging.getLogger(name).addHandler(handler)
         self._forward(None)
 
     def on_stop(self) -> None:
-        for name, handler in self._handlers.items():
+        for name, handler in self._handlers:
             logging.getLogger(name).removeHandler(handler)
 
     def on_event(self, event: CoreEvent, **_data: Any) -> None:

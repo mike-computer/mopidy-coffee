@@ -41,6 +41,16 @@ When the stream of a song breaks, or cannot be opened, the server SHALL go on wi
 - **WHEN** the connection of a paused song is lost
 - **THEN** it stays the current one
 
+#### Scenario: The music ends after a last song that is refused
+- **GIVEN** the last song is a file that is missing, and the one before it plays or is paused, also in random mode
+- **WHEN** somebody presses next
+- **THEN** the music has ended
+
+#### Scenario: Music that was paused while a song loads does not start again
+- **GIVEN** somebody has pressed next and then pause, before the next song was heard
+- **WHEN** the stream of that song breaks
+- **THEN** the player stays paused
+
 #### Scenario: A slow song behind a missing one is not left
 - **GIVEN** a file that is missing, from which Mopidy goes on by itself, and a song behind it that loads slowly
 - **WHEN** their turn comes
