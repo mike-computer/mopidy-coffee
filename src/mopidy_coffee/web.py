@@ -21,6 +21,7 @@ from .add_api import AddHandler
 from .api import EventsHandler, VersionHandler
 from .bookmark import Bookmark
 from .bridge import ActorLane
+from .broken_songs import BrokenSongs
 from .cover_api import CoverHandler, CoversHandler
 from .covers import Covers
 from .frontend import CoffeeFrontend
@@ -118,6 +119,8 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     io_loop = IOLoop.current()
     # In this order, a change is either reported or seen by the first read.
     CoffeeFrontend.notify = partial(io_loop.add_callback, hub.on_core_event)
+    broken = BrokenSongs(core, core_lane)
+    CoffeeFrontend.notify_broken = partial(io_loop.add_callback, broken.on_error)
     io_loop.add_callback(hub.start)
     sources = Sources()
     io_loop.add_callback(sources.start)

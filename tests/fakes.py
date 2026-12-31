@@ -2,6 +2,7 @@
 
 import asyncio
 import functools
+import logging
 import threading
 import time
 from collections.abc import Awaitable, Callable, Generator, Iterable, Mapping
@@ -138,6 +139,8 @@ class Controls:
     held_uri: str | None = None
     # Set when such a song has been started.
     held: threading.Event = field(default_factory=threading.Event)
+    # Songs whose stream breaks before anything is heard.
+    broken: set[str] = field(default_factory=set)
     position_ms: int = 0
     volume: int | None = 50
     mute: bool = False
@@ -211,6 +214,11 @@ class LibraryBackend(backend.BackendActor):
         self.library = library(self)
 
 
+def report_broken_stream() -> None:
+    """All that Mopidy's audio does, apart from stopping without a word to core."""
+    logging.getLogger("mopidy.audio.gst").error("GStreamer error: Forbidden")
+
+
 class FakeAudio(pykka.ThreadingActor, Audio):
     """Reports each change to core as Mopidy's GStreamer audio does."""
 
@@ -218,6 +226,7 @@ class FakeAudio(pykka.ThreadingActor, Audio):
         super().__init__()
         self._controls = controls
         self._pending_uri: str | None = None
+        self._has_stopped = False  # By itself, because of a broken stream.
 
     def get_position(self) -> DurationMs:
         self._controls.audio_gate.pass_through()
@@ -240,12 +249,17 @@ class FakeAudio(pykka.ThreadingActor, Audio):
         self._pending_uri = uri
 
     def start_playback(self) -> bool:
-        if self._pending_uri and self._controls.holds_start:
+        if self._pending_uri in self._controls.broken:
+            self._pending_uri = None
+            self._has_stopped = True
+            report_broken_stream()
+        elif self._pending_uri and self._controls.holds_start:
             self._controls.held_uri = self._pending_uri
             self._pending_uri = None
             self._controls.held.set()
         elif self._pending_uri:
             self._controls.position_ms = 0
+            self._has_stopped = False
             AudioListener.send("stream_changed", uri=self._pending_uri)
             self._pending_uri = None
         return True
@@ -263,7 +277,8 @@ class FakeAudio(pykka.ThreadingActor, Audio):
         return True
 
     def stop_playback(self) -> bool:
-        AudioListener.send("stream_changed", uri=None)
+        if not self._has_stopped:
+            AudioListener.send("stream_changed", uri=None)
         return True
 
 
