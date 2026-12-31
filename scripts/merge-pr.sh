@@ -4,7 +4,7 @@
 #   scripts/merge-pr.sh <number> <commit> <subject> <file with the message body>
 #
 # Waits for CI. Exits with 0 only if GitHub says that the PR is merged, and
-# deletes the branch only then.
+# deletes the branch only then. PRs that build on it are pointed at its base.
 set -euo pipefail
 
 number=$1 commit=$2 subject="$3 (#$1)" body=$4
@@ -36,5 +36,12 @@ done
 [ "$state" = MERGED ] || { echo "The PR is $state, not merged." >&2; exit 1; }
 
 branch=$(gh pr view "$number" --json headRefName --jq .headRefName)
+# GitHub closes the PRs that build on a deleted branch, and they cannot be opened
+# again. Their branches still need a merge of the new base afterwards.
+base=$(gh pr view "$number" --json baseRefName --jq .baseRefName)
+for stacked in $(gh pr list --base "$branch" --json number --jq '.[].number'); do
+  gh pr edit "$stacked" --base "$base" >/dev/null
+  echo "Pointed #$stacked at $base."
+done
 gh api --silent --method DELETE "repos/{owner}/{repo}/git/refs/heads/$branch"
 echo "Merged #$number and deleted $branch."
