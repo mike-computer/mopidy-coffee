@@ -400,3 +400,56 @@ def test_only_the_song_added_again_plays_after_a_finished_queue(
         entries = mopidy.core.tracklist.get_tl_tracks().get(timeout=LIMIT)
         assert entry == entries[-1]
         assert entry.track.uri == "fake:1"
+
+
+def test_a_restored_queue_is_still_heard(tmp_path: Path) -> None:
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, _, ids):
+        mopidy.add("fake:9")
+
+        # Only the server is new, as when Mopidy has restored its queue.
+        with running_server(mopidy.core, tmp_path) as server:
+            assert heard(server) == ids[-1]
+            post(server, "playback/play", {})
+
+            assert current(mopidy) == "fake:9"
+
+
+def test_a_song_added_to_a_restored_queue_plays(tmp_path: Path) -> None:
+    with (
+        heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, _, __),
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
+
+        assert current(mopidy) == "fake:9"
+
+
+@pytest.mark.parametrize("song", ["fake:1", "fake:9"])
+def test_a_new_queue_is_not_taken_for_the_old_one(tmp_path: Path, song: str) -> None:
+    with heard_to_the_end(tmp_path, "fake:1") as (_, __, ids):
+        pass
+
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+        server.events() as events,
+    ):
+        events.state()
+        assert mopidy.add(song) == ids
+
+        assert heard(server) is None
+
+
+@pytest.mark.parametrize("content", ["", "{", "[1]", '{"tlid": "1"}', None])
+def test_a_damaged_file_is_as_if_nothing_was_heard(
+    tmp_path: Path, content: str | None
+) -> None:
+    path = tmp_path / "coffee" / "heard.json"
+    if content is None:
+        path.mkdir(parents=True)  # It can neither be read nor written.
+    else:
+        path.parent.mkdir()
+        path.write_text(content)
+
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (_, server, ids):
+        assert heard(server) == ids[-1]

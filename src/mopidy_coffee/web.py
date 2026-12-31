@@ -25,6 +25,7 @@ from .cover_api import CoverHandler, CoversHandler
 from .covers import Covers
 from .frontend import CoffeeFrontend
 from .hub import StateHub
+from .place_file import PlaceFile
 from .player_api import (
     LastLeft,
     LeaveHandler,
@@ -111,7 +112,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     base = "" if path == "/" else re.escape(path)
     # One for reads and commands: a second lane would queue behind the first in core.
     core_lane = ActorLane("core")
-    bookmark = Bookmark()
+    bookmark = Bookmark(PlaceFile(config))
     hub = StateHub(core, core_lane, bookmark)
     # Mopidy calls this in the web server's thread, before its loop runs.
     io_loop = IOLoop.current()

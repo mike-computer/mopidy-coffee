@@ -15,6 +15,7 @@ from mopidy.models import TlTrack
 from mopidy.types import PlaybackState, TracklistId
 
 from .bridge import MopidyFuture, switched, then
+from .place_file import PlaceFile
 
 
 class Bookmark:
@@ -24,7 +25,9 @@ class Bookmark:
     read and what is concluded from it.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, file: PlaceFile | None = None) -> None:
+        self._file = file
+        self._kept = self._restored = file.load() if file else None
         self._at: TracklistId | None = None
         self._order: list[TracklistId] = []
         self.looks = 0  # How often a command has looked where the queue stands.
@@ -32,9 +35,28 @@ class Bookmark:
         self._shuffled = False  # `_at` was played by chance, wherever it stands.
 
     def see(
-        self, ids: list[TracklistId], current: TracklistId | None, *, random: bool
+        self, entries: list[TlTrack], current: TracklistId | None, *, random: bool
     ) -> TracklistId | None:
         """Learn from what was just read, and return the entry if there is one."""
+        if self._restored:
+            # Mopidy restores its queue, with its ids, before anything asks here.
+            # Without that the ids begin anew, but the queue is still empty.
+            for entry in entries:
+                if (entry.tlid, entry.track.uri) == self._restored:
+                    self._at = entry.tlid
+            self._restored = None
+        heard = self._learn([entry.tlid for entry in entries], current, random=random)
+        if self._file:
+            uris = {entry.tlid: str(entry.track.uri) for entry in entries}
+            place = None if heard is None else (int(heard), uris[heard])
+            if place != self._kept:
+                self._kept = place
+                self._file.save(place)
+        return heard
+
+    def _learn(
+        self, ids: list[TracklistId], current: TracklistId | None, *, random: bool
+    ) -> TracklistId | None:
         before, self._order = self._order, ids
         there = set(ids)
         if current in there:
@@ -122,8 +144,7 @@ def look(
     def conclude(answers: Iterable[Any]) -> Look:
         bookmark.looks += acts
         entries, current, random, state = answers
-        ids = [entry.tlid for entry in entries]
-        heard = bookmark.see(ids, current, random=random)
+        heard = bookmark.see(entries, current, random=random)
         return Look(entries, current, random, state, heard)
 
     return reads.map(conclude)

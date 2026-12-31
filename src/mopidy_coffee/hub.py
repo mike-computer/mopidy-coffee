@@ -339,7 +339,7 @@ class StateHub:
         """Runs in the lane's thread, as the bookmark needs."""
         state, tl_track, stream_title, entries, random = answers
         heard = self._bookmark.see(
-            [entry.tlid for entry in entries],
+            entries,
             None if tl_track is None else tl_track.tlid,
             random=random,
         )
