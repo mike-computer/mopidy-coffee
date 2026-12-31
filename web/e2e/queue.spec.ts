@@ -6,6 +6,7 @@ import {
   open,
   openQueue,
   play,
+  playing,
   queued,
   queueRegion,
   test,
@@ -55,6 +56,30 @@ test("The queue is changed and restored, and every device follows", async ({
   await inOrder(A, E, C);
 });
 
+test("A played song is added again on its own", async ({
+  page,
+  another,
+  press,
+}) => {
+  await queue();
+  await startPaused();
+  await open(page);
+  const other = await another("Line");
+  await openQueue(page);
+  await press(button(page, "Play Tone C sharp"));
+
+  await press(button(page, "Add to queue again: Tone A"));
+  for (const open of [page, other]) {
+    await expect(queued(open)).toHaveText([A, C, E, A]);
+    await expect(playing(open, "Tone C sharp")).toBeVisible();
+  }
+
+  await press(button(page, "Undo"));
+  for (const open of [page, other]) {
+    await expect(queued(open)).toHaveText([A, C, E]);
+  }
+});
+
 test("Only the played songs are cleared, and come back", async ({
   page,
   another,
@@ -66,7 +91,7 @@ test("Only the played songs are cleared, and come back", async ({
   const other = await another("Line");
   await openQueue(page);
   await press(button(page, "Play Tone C sharp"));
-  await expect(button(page, "Play Tone A")).toBeVisible();
+  await expect(button(page, "Add to queue again: Tone A")).toBeVisible();
 
   await press(button(page, "Clear played"));
   for (const open of [page, other]) {

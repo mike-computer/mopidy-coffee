@@ -23,6 +23,7 @@ def test_default_config_is_valid_and_enabled() -> None:
         "template": "pour",
         "play_now": True,
         "play_next": True,
+        "play_again": "add",
     }
 
 
@@ -33,3 +34,11 @@ def test_setup_registers_the_web_app_and_the_event_listener() -> None:
 
     assert registry["http:app"] == [{"name": "coffee", "factory": make_routes}]
     assert registry["frontend"] == [CoffeeFrontend]
+
+
+def test_an_unknown_way_to_play_again_is_reported() -> None:
+    schema = Extension().get_config_schema()
+
+    _, errors = schema.deserialize({"play_again": "now"})
+
+    assert "play_again" in errors

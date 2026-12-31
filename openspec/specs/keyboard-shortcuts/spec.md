@@ -83,7 +83,7 @@ A shortcut SHALL NOT fire while the user types in a field, with other modifier k
 - **AND** Esc in the field goes back to the page before
 
 ### Requirement: The queue can be used with the keyboard
-Down and Up SHALL move through the entries of the queue wherever it is shown, starting at the current song, without needing Tab. The entry that is reached SHALL be marked and in view. Enter SHALL play it, Delete or Backspace SHALL remove it, and Alt with Up or Down SHALL move it by one place. These SHALL only act on an entry that was reached with the keys.
+Down and Up SHALL move through the entries of the queue wherever it is shown, starting at the current song, without needing Tab. The entry that is reached SHALL be marked and in view. Enter SHALL do what the entry's button does: play it, or add a played one again; Delete or Backspace SHALL remove it, and Alt with Up or Down SHALL move it by one place. These SHALL only act on an entry that was reached with the keys.
 
 #### Scenario: Down enters the queue at the current song
 - **GIVEN** a queue of 30 songs of which the 20th is current, and nothing has the focus
@@ -111,6 +111,12 @@ Down and Up SHALL move through the entries of the queue wherever it is shown, st
 - **GIVEN** the user has clicked an entry with the mouse, and it has the focus
 - **WHEN** they press Delete or Enter
 - **THEN** no command is sent
+
+#### Scenario: Enter adds a played song again
+- **GIVEN** the default setting, and a played song that was reached with the keys
+- **WHEN** the user presses Enter
+- **THEN** the song is added to the end of the queue, and what plays goes on
+- **AND** the help says that Enter does this
 
 ### Requirement: Search results can be used with the keyboard
 In the search popup, Down and Up SHALL move through everything that can be chosen in the list: results, folders, playlists, recent searches, "Browse folders" and "Playlists". Enter SHALL add a song to the end, open an artist, album, folder or playlist, or run the recent search; Shift+Enter SHALL play a song next; Ctrl+Enter and Cmd+Enter SHALL play it now. The digits 1 to 4 SHALL show all, songs, artists or albums. `/` SHALL put the focus into the search field.

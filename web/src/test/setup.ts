@@ -3,6 +3,7 @@ import { afterEach } from "vitest";
 
 // As the server writes it into the page.
 document.documentElement.dataset["jumps"] = "now next";
+document.documentElement.dataset["again"] = "add";
 
 // Testing Library unmounts by itself only with vitest's globals, which are off.
 afterEach(cleanup);

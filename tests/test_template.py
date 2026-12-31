@@ -133,3 +133,14 @@ def test_the_page_knows_what_is_switched_off(
     assert b'data-default-template="line"' in page
     assert page.count(b"data-jumps") == 1
     assert f'data-version="{__version__}"'.encode() in page
+
+
+@pytest.mark.parametrize(
+    ("setting", "told"),
+    [({}, b'data-again="add"'), ({"play_again": "jump"}, b'data-again="jump"')],
+)
+def test_the_page_knows_what_a_played_song_does(
+    serve: Serve, setting: dict[str, str], told: bytes
+) -> None:
+    with serve(template="line", **setting) as server:
+        assert told in default_of(server)

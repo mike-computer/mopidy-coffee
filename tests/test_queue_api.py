@@ -688,3 +688,79 @@ def test_invalid_parts_are_rejected(
     assert response.status == 400
     assert response.json()["code"] == "invalid_request"
     assert queued(mopidy) == "a b"
+
+
+def test_a_played_song_is_added_again_on_its_own(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    a, _, c, _ = queue(mopidy, "a b c d")
+    start(mopidy, c)
+    mopidy.controls.position_ms = 7_000
+
+    name = step(server, "again", {"tlid": a})
+
+    assert queued(mopidy) == "a b c d a"
+    assert playing(mopidy) == ("playing", "c")
+    assert position(mopidy) == 7_000
+
+    undo(server, name)
+
+    assert queued(mopidy) == "a b c d"
+    assert playing(mopidy) == ("playing", "c")
+
+
+def test_adding_again_does_not_ask_a_music_source(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    a, b = queue(mopidy, "a b")
+    start(mopidy, b)
+    mopidy.controls.search_gate.close()
+    mopidy.backend.library.search({"any": ["slow"]})
+    mopidy.controls.search_gate.wait_until_reached()
+
+    started = time.monotonic()
+    step(server, "again", {"tlid": a})
+
+    assert time.monotonic() - started < 1
+    assert queued(mopidy) == "a b a"
+
+
+def test_adding_an_entry_again_that_is_gone_does_nothing(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    a, _ = queue(mopidy, "a b")
+    step(server, "remove", {"tlid": a})
+
+    done(server, "again", {"tlid": a})
+
+    assert queued(mopidy) == "b"
+
+
+def test_undo_leaves_an_added_song_that_already_plays(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    a, b = queue(mopidy, "a b")
+    start(mopidy, b)
+    name = step(server, "again", {"tlid": a})
+    entries = mopidy.core.tracklist.get_tl_tracks().get(timeout=LIMIT)
+    start(mopidy, entries[-1].tlid)
+
+    undo(server, name)
+
+    assert queued(mopidy) == "a b a"
+    assert playing(mopidy) == ("playing", "a")
+
+
+def test_an_added_song_that_was_removed_and_restored_can_be_undone(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    a, b = queue(mopidy, "a b")
+    start(mopidy, b)
+    adding = step(server, "again", {"tlid": a})
+    entries = mopidy.core.tracklist.get_tl_tracks().get(timeout=LIMIT)
+    removing = step(server, "remove", {"tlid": entries[-1].tlid})
+
+    undo(server, removing)
+    undo(server, adding)
+
+    assert queued(mopidy) == "a b"

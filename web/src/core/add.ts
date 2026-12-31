@@ -33,6 +33,16 @@ let last: Promise<unknown> | undefined;
 /** When each command succeeded last. */
 const succeeded = new Map<string, number>();
 
+/** Whether this command has succeeded a moment ago: a double press. */
+export function isTwice(name: string): boolean {
+  const at = succeeded.get(name);
+  return at !== undefined && performance.now() - at < AGAIN;
+}
+
+export function noteSuccess(name: string): void {
+  succeeded.set(name, performance.now());
+}
+
 /** For tests, which press the same buttons one after another. */
 export function forgetAdded(): void {
   succeeded.clear();
@@ -51,8 +61,7 @@ type Added = {
 function add({ uri, title, place, list }: Added): void {
   const name = `add ${place} ${uri}`;
   if (store.getState().commands[name]?.status === "pending") return;
-  const at = succeeded.get(name);
-  if (at !== undefined && performance.now() - at < AGAIN) return;
+  if (isTwice(name)) return;
   // Emptied, so that the same text is announced again.
   addedStore.setState({ text: "" });
   // One after another, so that the server gets them in the order of the presses.
@@ -66,7 +75,7 @@ function add({ uri, title, place, list }: Added): void {
 }
 
 function remember(name: string, text: string): void {
-  succeeded.set(name, performance.now());
+  noteSuccess(name);
   addedStore.setState(({ done }) => ({
     text,
     done: { ...done, [name]: true },

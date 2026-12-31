@@ -9,9 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - "Clear played" takes the songs that were heard out of the queue, and leaves the rest. It can be undone.
+- The setting `coffee/play_again`. With `jump`, the button of a played song goes back to it, as before.
 
 ### Changed
 
+- The button of a played song adds this song alone to the end of the queue, and can be undone. It used to cut off the current song and play everything after the chosen one again.
 - A long queue shows the song heard last, the current one and the next 10. "Show all" shows the others. In Pour, the queue also says how many songs are to come.
 
 ## [0.2.0] - 2026-12-31

@@ -651,7 +651,7 @@ describeTemplates("keyboard shortcuts", (show) => {
         .map(({ textContent }) => textContent);
       expect(does).not.toContain("Play next");
       expect(does).not.toContain("Play now");
-      expect(does).toContain("Play the song");
+      expect(does).toContain("Move through the songs");
     } finally {
       document.documentElement.dataset["jumps"] = "now next";
     }

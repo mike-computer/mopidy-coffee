@@ -231,7 +231,7 @@ test("the buttons of the queue are named, and the modes show whether they are on
 
   render(
     <>
-      <PlayEntry entry={b} className="flex">
+      <PlayEntry entry={b} state="next" className="flex">
         drawing
       </PlayEntry>
       <QueueToolButtons

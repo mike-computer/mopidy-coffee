@@ -7,6 +7,7 @@ import { memo } from "react";
 import { openDialog } from "../../core/dialog";
 import { formatTime } from "../../core/position";
 import { type RowState, sameEntry } from "../../core/queue";
+import { addsAgain } from "../../core/queue-actions";
 import type { Entry } from "../../core/store";
 import { artistsText } from "../../shared/music";
 import { MusicText } from "../../shared/MusicText";
@@ -14,6 +15,7 @@ import { PlayEntry, RowActions } from "../../shared/QueueControls";
 import { Wait } from "../../shared/Wait";
 import { Cover } from "./Cover";
 import {
+  AddIcon,
   DoneIcon,
   EarlierIcon,
   FrontIcon,
@@ -47,10 +49,10 @@ export const QueueRow = memo(
           {state === "current" ? (
             <Cover entry={entry} size="row" />
           ) : (
-            <PlayEntry entry={entry} className="pour-play-entry">
+            <PlayEntry entry={entry} state={state} className="pour-play-entry">
               <Cover entry={entry} size="row" />
               <span className="pour-badge">
-                <PlayIcon />
+                {addsAgain(state) ? <AddIcon /> : <PlayIcon />}
               </span>
             </PlayEntry>
           )}

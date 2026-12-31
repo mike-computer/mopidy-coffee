@@ -7,9 +7,10 @@ import { say } from "../core/notice";
 import { closePage, isPageOpen } from "../core/page";
 import { changeVolume, playOrPause, seekBy } from "../core/player";
 import { formatTime } from "../core/position";
+import type { RowState } from "../core/queue";
 import {
   arrangeable,
-  playEntry,
+  pressEntry,
   removeEntry,
   stepMove,
 } from "../core/queue-actions";
@@ -159,7 +160,8 @@ const run: Record<ShortcutId, (nth: number) => void> = {
     pick(queue(), nth ? -1 : 1, isCurrent);
   },
   playSong: () => {
-    playEntry(Number(picked()!.dataset.tlid));
+    const { tlid, state } = picked()!.dataset;
+    pressEntry(Number(tlid), state as RowState);
   },
   removeSong: () => {
     removeEntry(Number(picked()!.dataset.tlid));
