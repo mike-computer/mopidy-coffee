@@ -92,7 +92,7 @@ Each source SHALL have a block of its own with songs, artists and albums. Blocks
 - **THEN** its block stands below the other
 
 ### Requirement: Results can be filtered without searching again
-The popup SHALL filter by type (all, songs, artists, albums) and by source. Under "All" it SHALL show the first 5 songs, 3 artists and 3 albums of each source, with a control that shows the rest.
+The popup SHALL filter by type (all, songs, artists, albums) and by source, the latter from a list. Under "All" it SHALL show the first 5 songs, 3 artists and 3 albums of each source, with a control that shows the rest.
 
 #### Scenario: Filtering asks nobody
 - **WHEN** the user chooses a type and a source
@@ -119,8 +119,8 @@ The popup SHALL filter by type (all, songs, artists, albums) and by source. Unde
 
 #### Scenario: Each source shows how it is doing
 - **WHEN** a search lists several sources that can search
-- **THEN** each one has a filter that says whether it is searching, how much it found, or that it failed, was too slow or was stopped
-- **AND** sources that cannot search are not listed, and with a single source there is no source filter
+- **THEN** each one is an entry of that list, which says whether it is searching, how much it found, or that it failed, was too slow or was stopped
+- **AND** sources that cannot search are not listed, and with a single source there is no such list
 
 ### Requirement: Every state of a search is said in words
 The popup SHALL say in one place what the search is doing and offer what can be done about it. It SHALL never wait without a way out.
@@ -186,7 +186,7 @@ Choosing an artist or album SHALL show its songs, and an artist's albums, in pla
 - **THEN** the popup is closed and the page has the address it had before
 
 ### Requirement: Results can be added to the queue
-Every song SHALL offer play now, play next and add to end. An opened album and a link to more than one song SHALL offer the same for all their songs. Adding SHALL NOT close the popup, scroll it or move the focus. The popup SHALL show the page's messages, with the offer to undo the user's own steps in the queue.
+Adding to the queue SHALL come first: every song SHALL have one button, which adds it to the end of the queue. "Play next" and "Play now" SHALL appear only in an unfolded song, apart from that button. An opened album and a link to more than one song SHALL offer "Add all to queue", and the other two behind "More". Adding SHALL NOT close the popup, scroll it or move the focus. The popup SHALL show the page's messages, with the offer to undo the user's own steps in the queue.
 
 #### Scenario: Songs are added without losing the place
 - **WHEN** the user adds three songs one after another
@@ -197,11 +197,11 @@ Every song SHALL offer play now, play next and add to end. An opened album and a
 - **THEN** nothing more is sent
 
 #### Scenario: Quick presses keep their order
-- **WHEN** the user presses "Add to end" on several songs before the first answer
+- **WHEN** the user presses "Add to queue" on several songs before the first answer
 - **THEN** the commands are sent one after another in the order of the presses
 
 #### Scenario: A whole album is added
-- **WHEN** the user opens an album and presses "Add to end" above its songs
+- **WHEN** the user opens an album and presses "Add all to queue" above its songs
 - **THEN** one command is sent for the album
 
 #### Scenario: Songs in the queue are marked live
@@ -221,6 +221,15 @@ Every song SHALL offer play now, play next and add to end. An opened album and a
 - **GIVEN** the user has removed a song from the queue and then opened the search
 - **WHEN** they press "Undo" in the popup with the keyboard
 - **THEN** the step is undone, the offer goes, and the focus is on the list of the popup
+
+#### Scenario: Past the queue only from an unfolded song
+- **GIVEN** a song in the results
+- **WHEN** it is folded, and then unfolded
+- **THEN** only "Add to queue" can be pressed, and then also "Play next" and "Play now", at least 8 px below it
+
+#### Scenario: Past the queue with a whole album only after "More"
+- **WHEN** an album is opened, and then "More" is pressed
+- **THEN** only "Add all to queue" is offered, and then also "Play next" and "Play now"
 
 ### Requirement: Recent searches stay on the device
 The page SHALL remember the last 8 texts that were searched, newest first and each once whatever its case, and offer them when nothing is searched. It SHALL work when the browser refuses storage.
@@ -266,7 +275,7 @@ The popup SHALL meet the rules of `layout-robustness` with every odd track as so
 - **GIVEN** a screen of at most 420 px height
 - **WHEN** results are scrolled past their heading
 - **THEN** at least two whole songs can be seen
-- **AND** the filters are one row that scrolls sideways, while the popup does not
+- **AND** the types, the state of the search and the choice of the source share one line
 
 #### Scenario: Every control of the popup can be tapped
 - **WHEN** each control of the popup is scrolled into view on a touch screen

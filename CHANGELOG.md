@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- The settings `coffee/play_now` and `coffee/play_next`. Set one to `false`, and songs can only be added to the queue, not played now or next.
+
+### Changed
+
+- Adding to the queue comes first: a search result has one button, "+". "Play next" and "Play now" appear when a song is unfolded, or behind "More" for a whole album, playlist or folder, so they are hard to press by mistake.
+- The search is calmer and shows results higher up: one row of types, the sources in a list beside the state of the search, square covers that can be recognised, and clear buttons to search and to close.
+- In Pour on a large screen, the songs of the queue fill the whole column, up to its wavy edge.
+- The details of a song show its cover, title, length, artists and album as one piece, without technical data.
+
+### Fixed
+
+- Videos from YouTube no longer say that they are from an album named "YouTube Playlist".
+
 ## [0.1.0] - 2026-12-30
 
 The first release: a shared jukebox page for Mopidy 4, made for several people on their phones.
@@ -24,4 +41,5 @@ The first release: a shared jukebox page for Mopidy 4, made for several people o
 - Keyboard shortcuts, and a setting that turns single-key shortcuts off.
 - The `coffee/path` setting, to serve the page somewhere else than at the root of Mopidy's web server.
 
+[Unreleased]: https://github.com/mike-computer/mopidy-coffee/compare/v0.1.0...main
 [0.1.0]: https://github.com/mike-computer/mopidy-coffee/releases/tag/v0.1.0

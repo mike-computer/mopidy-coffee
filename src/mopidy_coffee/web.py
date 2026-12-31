@@ -70,11 +70,11 @@ class FrontendHandler(StaticFileHandler):
 
 
 class PageHandler(RequestHandler):
-    """Serve the page with the configured default look written into it."""
+    """Serve the page with the settings that it needs written into it."""
 
-    def initialize(self, index: Path, template: str) -> None:
+    def initialize(self, index: Path, attributes: dict[str, str]) -> None:
         self.index = index
-        self.template = template
+        self.attributes = attributes
 
     def set_default_headers(self) -> None:
         self.set_header("Cache-Control", "no-cache")
@@ -86,13 +86,11 @@ class PageHandler(RequestHandler):
             raise HTTPError(404) from None
         # Tornado sets an Etag of the body and answers 304 by itself.
         self.set_header("Content-Type", "text/html; charset=UTF-8")
-        self.write(
-            page.replace(
-                b'data-default-template="pour"',
-                f'data-default-template="{self.template}"'.encode(),
-                1,
-            )
+        attributes = "".join(
+            f' data-{name}="{value}"' for name, value in self.attributes.items()
         )
+        # The built page has the defaults, for `vite dev`.
+        self.write(re.sub(rb" data-[^>]*(?=>)", attributes.encode(), page, count=1))
 
     head = get
 
@@ -121,8 +119,16 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     io_loop.add_callback(sources.start)
     checks = {"allowed_origins": frozenset(config["http"]["allowed_origins"])}
     memory = SongMemory(config)
-    template = config["coffee"]["template"]
-    page = {"index": STATIC_DIR / "index.html", "template": template}
+    settings = config["coffee"]
+    # What "Play now" and "Play next" send as `at`, unless switched off.
+    jumps = [at for at in ("now", "next") if settings[f"play_{at}"]]
+    page = {
+        "index": STATIC_DIR / "index.html",
+        "attributes": {
+            "default-template": settings["template"],
+            "jumps": " ".join(jumps),
+        },
+    }
     search = {"sources": sources, "requests": defaultdict(set), **checks}
     # Called by the first download: httpx raises for a proxy that it cannot use.
     make_client = partial(
@@ -171,7 +177,13 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
         (
             absolute_rule(base + r"/api/queue/add"),
             AddHandler,
-            {"sources": sources, "hub": hub, "memory": memory, **commands},
+            {
+                "sources": sources,
+                "hub": hub,
+                "memory": memory,
+                "places": frozenset(["end", *jumps]),
+                **commands,
+            },
         ),
         (
             absolute_rule(base + r"/api/playlists/save"),

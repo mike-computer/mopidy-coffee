@@ -41,6 +41,8 @@ function useColours(recipe: number) {
   }, [recipe, cover]);
 }
 
+export { Cover } from "./Cover";
+
 export default function Pour() {
   const page = usePage();
   const recipe = useRecipe();

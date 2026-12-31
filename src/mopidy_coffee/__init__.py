@@ -23,6 +23,8 @@ class Extension(ext.Extension):
         schema = super().get_config_schema()
         schema["path"] = config.String(transformer=normalize_web_path)
         schema["template"] = config.String(choices=TEMPLATES)
+        schema["play_now"] = config.Boolean()
+        schema["play_next"] = config.Boolean()
         return schema
 
     def setup(self, registry: ext.Registry) -> None:

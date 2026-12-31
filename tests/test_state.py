@@ -55,6 +55,12 @@ def test_complete_metadata_is_passed_on() -> None:
     }
 
 
+def test_the_stand_in_for_a_missing_album_is_not_shown() -> None:
+    assert entry(album=Album(name="YouTube Playlist"))["album"] is None
+    real = Album(name="YouTube Playlist", uri=Uri("fake:album"))
+    assert entry(album=real)["album"] == "YouTube Playlist"
+
+
 def test_a_length_of_zero_is_unknown() -> None:
     assert entry(length=0, album=Album())["lengthMs"] is None
 

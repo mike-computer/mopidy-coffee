@@ -85,7 +85,7 @@ function pressIn(row: Element, selector: string): void {
   // Random mode cannot promise "next": the button says so, and does nothing.
   if (!button || button.getAttribute("aria-disabled") === "true") return;
   button.click();
-  // In a small window, Pour's rows hide "Play now" and "Play next".
+  // "Play now" and "Play next" are hidden until the row is unfolded.
   if (button.getClientRects().length === 0) {
     say(button.getAttribute("aria-label") ?? "");
   }

@@ -20,6 +20,37 @@
     }
   }
 
+  /* In the popup and the details: square, so that a picture is recognised. */
+  .cover-tile {
+    width: 56px;
+    height: 56px;
+    border-radius: min(var(--radius), 12px);
+  }
+
+  /* A song as one piece: the cover, and beside it what is known. */
+  .song-details {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 4px 16px;
+
+    & > .cover-tile {
+      grid-row: 1 / span 4;
+      width: 112px;
+      height: 112px;
+      border-radius: min(var(--radius), 18px);
+    }
+    & > .search-credits {
+      grid-column: 1 / -1;
+      margin-top: 8px;
+    }
+  }
+
+  .song-title {
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.25;
+  }
+
   @keyframes cover-in {
     from {
       opacity: 0;

@@ -5,7 +5,6 @@ import {
   AddIcon,
   BackIcon,
   ClearIcon,
-  CloseIcon,
   DoneIcon,
   FolderIcon,
   OpenIcon,
@@ -20,7 +19,6 @@ const look: Look = {
   icons: {
     search: SearchIcon,
     clear: ClearIcon,
-    close: CloseIcon,
     back: BackIcon,
     open: OpenIcon,
     folder: FolderIcon,

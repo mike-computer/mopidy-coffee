@@ -18,7 +18,10 @@ import { findAxeViolations } from "../test/axe";
 import { entry, snapshot } from "../test/messages";
 import { Dialogs } from "./Dialogs";
 
-const module: TemplateModule = { default: () => null };
+const module: TemplateModule = {
+  default: () => null,
+  Cover: () => <i data-testid="cover" />,
+};
 const loaded = () => Promise.resolve(module);
 
 beforeEach(async () => {
@@ -107,10 +110,9 @@ const song: Entry = entry(1, {
 });
 
 const fields = () =>
-  screen.getAllByRole("term").map((term) => {
-    const value = term.nextElementSibling?.textContent ?? "";
-    return `${term.textContent}: ${value}`;
-  });
+  [...document.querySelectorAll("[data-field]")].map(
+    ({ textContent }) => textContent,
+  );
 
 test("the song details show every field in full", async () => {
   const { container } = open({
@@ -123,15 +125,16 @@ test("the song details show every field in full", async () => {
   expect(fields()).toEqual([
     `Title: ${long}`,
     "On air: On the air",
+    "Length: 1:01:01",
     // Separate buttons, without a comma.
     "Artists: EllaPeggy",
     "Album: Duets",
-    "Length: 1:01:01",
-    "Address: fake:track/long",
   ]);
   for (const name of ["Ella", "Peggy"]) {
     expect(screen.getByRole("button", { name })).toBeTruthy();
   }
+  expect(screen.getByTestId("cover")).toBeTruthy();
+  expect(screen.queryByText(song.uri)).toBeNull();
   expect(screen.getByRole("dialog").innerHTML).not.toMatch(/truncate|clamp/);
   expect(await findAxeViolations(container)).toEqual([]);
 });
@@ -141,7 +144,7 @@ test("fields that are missing are left out of the details", () => {
 
   open({ kind: "song", entry: bare, streamTitle: null });
 
-  expect(fields()).toEqual(["Title: Song 1", "Address: fake:1"]);
+  expect(fields()).toEqual(["Title: Song 1"]);
 });
 
 test("the details stay open when the track changes", () => {

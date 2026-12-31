@@ -2,6 +2,8 @@ import type { ComponentType } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
+import type { Entry } from "./store";
+
 /** Every template. The ids are also in TEMPLATES in `__init__.py`. */
 export const templates = [
   {
@@ -18,13 +20,21 @@ export const templates = [
 
 export type TemplateId = (typeof templates)[number]["id"];
 
-export type TemplateModule = { default: ComponentType };
+export type TemplateModule = {
+  default: ComponentType;
+  /** A cover, or the look's drawing, for the dialogs that every look shares. */
+  Cover: ComponentType<{ entry: Pick<Entry, "album" | "uri">; size: "tile" }>;
+};
 
 type Loaders = Record<TemplateId, () => Promise<TemplateModule>>;
 
 type TemplatesState = {
   /** Null until the first look is loaded. */
-  current: { id: TemplateId; Template: ComponentType } | null;
+  current: {
+    id: TemplateId;
+    Template: ComponentType;
+    Cover: TemplateModule["Cover"];
+  } | null;
   loading: TemplateId | null;
   failed: TemplateId | null;
 };
@@ -66,7 +76,7 @@ async function show(id: TemplateId): Promise<boolean> {
     if (call !== latest) return false;
     document.documentElement.dataset.template = id;
     templatesStore.setState({
-      current: { id, Template: module.default },
+      current: { id, Template: module.default, Cover: module.Cover },
       loading: null,
     });
     return true;

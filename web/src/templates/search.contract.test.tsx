@@ -329,6 +329,14 @@ describeTemplates("search", (show) => {
     );
   }
 
+  const sourceFilter = () =>
+    inDialog().queryByRole<HTMLSelectElement>("combobox", {
+      name: "Show results from",
+    });
+  const from = (value: string) => {
+    fireEvent.change(sourceFilter()!, { target: { value } });
+  };
+
   const choose = (name: string | RegExp) => {
     fireEvent.click(button(name));
   };
@@ -342,10 +350,10 @@ describeTemplates("search", (show) => {
     expect(headings()).toEqual(["Artists · local"]);
     choose("Songs");
     expect(headings()).toEqual(["Songs · local", "Songs · tube"]);
-    choose(/^tube/);
+    from("tube");
     expect(headings()).toEqual(["Songs · tube"]);
     choose("All");
-    choose("All sources");
+    from("");
     expect(headings()).toHaveLength(4);
     expect(button("All").getAttribute("aria-pressed")).toBe("true");
     expect(server.requests).toHaveLength(1);
@@ -386,7 +394,7 @@ describeTemplates("search", (show) => {
     await ready();
     await searched(answered("local", songs("local:1")));
 
-    choose(/^tube/);
+    from("tube");
 
     expect(inDialog().queryByText(/ here\.$/)).toBeNull();
   });
@@ -395,10 +403,7 @@ describeTemplates("search", (show) => {
     await ready();
     open();
     submit("mua");
-    const filters = () =>
-      within(inDialog().getByRole("group", { name: "Show results from" }))
-        .getAllByRole("button")
-        .map((filter) => filter.textContent);
+    const filters = () => [...sourceFilter()!.options].map(({ text }) => text);
     await send(-1, {
       type: "start",
       link: false,
@@ -421,14 +426,14 @@ describeTemplates("search", (show) => {
 
     expect(filters()).toEqual([
       "All sources",
-      "a2 found",
-      "bNothing",
-      "cFailed",
-      "dToo slow",
-      "eSearching",
+      "a: 2 found",
+      "b: nothing",
+      "c: failed",
+      "d: too slow",
+      "e: searching",
     ]);
     choose("Stop");
-    expect(filters().at(-1)).toBe("eStopped");
+    expect(filters().at(-1)).toBe("e: stopped");
   });
 
   test("a single source has no source filter", async () => {
@@ -442,9 +447,7 @@ describeTemplates("search", (show) => {
       complete,
     );
 
-    expect(
-      inDialog().queryByRole("group", { name: "Show results from" }),
-    ).toBeNull();
+    expect(sourceFilter()).toBeNull();
   });
 
   test("an unfolded song says everything about itself", async () => {
@@ -466,7 +469,7 @@ describeTemplates("search", (show) => {
 
     expect(row.getAttribute("aria-expanded")).toBe("true");
     expect(inDialog().getByText("Black Coffee")).toBeTruthy();
-    expect(inDialog().getByText("local:1")).toBeTruthy();
+    expect(inDialog().queryByText("local:1")).toBeNull();
     expect(inDialog().queryByText(/^No length/)).toBeNull();
     fireEvent.click(button(/^Title of local:2/));
     expect(
@@ -479,7 +482,7 @@ describeTemplates("search", (show) => {
   test("Going back returns to the same place", async () => {
     await ready();
     await mixed();
-    choose(/^local/);
+    from("local");
     choose(/^Absolution/);
     await send(-1, start(["local"]), answered("local", songs("x:1")), complete);
     expect(
@@ -491,7 +494,7 @@ describeTemplates("search", (show) => {
     await waitFor(() => {
       expect(button(/^Absolution/)).toBeTruthy();
     });
-    expect(button(/^local/).getAttribute("aria-pressed")).toBe("true");
+    expect(sourceFilter()?.value).toBe("local");
     expect(server.requests).toHaveLength(2);
     expect(document.activeElement).toBe(list());
   });
@@ -509,9 +512,7 @@ describeTemplates("search", (show) => {
       name: "Muse",
     });
     expect(inDialog().getByText("Artist")).toBeTruthy();
-    expect(
-      inDialog().queryByRole("group", { name: "Show results from" }),
-    ).toBeNull();
+    expect(sourceFilter()).toBeNull();
     await send(
       -1,
       start(["local"]),
@@ -537,11 +538,15 @@ describeTemplates("search", (show) => {
       complete,
     );
 
-    choose("Add to end: Absolution");
+    choose("Add all to queue: Absolution");
 
     await waitFor(() => {
       expect(sent()).toEqual([{ uri: "local:album:1", at: "end" }]);
     });
+    expect(
+      inDialog().queryByRole("button", { name: "Play now: Absolution" }),
+    ).toBeNull();
+    choose("More for Absolution");
     expect(button("Play now: Absolution")).toBeTruthy();
     expect(button("Play next: Absolution")).toBeTruthy();
   });
@@ -564,10 +569,9 @@ describeTemplates("search", (show) => {
       answered("tube", songs("t:1", "t:2")),
       complete,
     );
-    expect(
-      inDialog().queryByRole("group", { name: "Show results from" }),
-    ).toBeNull();
+    expect(sourceFilter()).toBeNull();
 
+    choose("More for this link");
     choose("Play now: this link");
 
     await waitFor(() => {
@@ -589,7 +593,7 @@ describeTemplates("search", (show) => {
     for (const [index, name] of [
       "Play now: Title of local:1",
       "Play next: Title of local:2",
-      "Add to end: Title of local:3",
+      "Add to queue: Title of local:3",
     ].entries()) {
       const press = button(name);
       press.focus();
@@ -606,17 +610,79 @@ describeTemplates("search", (show) => {
 
     expect(added[0]).toContain("Playing Title of local:1");
     expect(added[1]).toContain("Playing next: Title of local:2");
-    expect(added[2]).toContain("Added to the end: Title of local:3");
+    expect(added[2]).toContain("Added to the queue: Title of local:3");
     expect(scrolls).not.toHaveBeenCalled();
     scrolls.mockRestore();
+  });
+
+  test("Past the queue only from an unfolded song", async () => {
+    await ready();
+    await searched(answered("local", songs("local:1")), complete);
+    const row = button(/^Title of local:1/).closest("li")!;
+    const names = [...row.querySelectorAll(".search-add")].map((add) =>
+      add.getAttribute("aria-label"),
+    );
+
+    expect(names).toEqual([
+      "Add to queue: Title of local:1",
+      "Play next: Title of local:1",
+      "Play now: Title of local:1",
+    ]);
+    // Hidden by the style sheet while the row is folded; see `web/layout/`.
+    expect(button(/^Play next/).closest(".search-under")).not.toBeNull();
+    expect(button(/^Play now/).closest(".search-under")).not.toBeNull();
+    expect(button(/^Add to queue/).closest(".search-under")).toBeNull();
+  });
+
+  test('Past the queue with a whole album only after "More"', async () => {
+    await ready();
+    await mixed();
+    choose(/^Absolution/);
+    const jumps = () =>
+      inDialog()
+        .queryAllByRole("button", { name: /^Play (next|now): Absolution/ })
+        .map((jump) => jump.getAttribute("aria-label"));
+
+    expect(button("Add all to queue: Absolution")).toBeTruthy();
+    expect(jumps()).toEqual([]);
+
+    choose("More for Absolution");
+
+    expect(jumps()).toEqual(["Play next: Absolution", "Play now: Absolution"]);
+  });
+
+  test("What is switched off is nowhere to be seen", async () => {
+    document.documentElement.dataset["jumps"] = "next";
+    try {
+      await ready();
+      await mixed();
+      expect(
+        inDialog().queryByRole("button", { name: /^Play now/ }),
+      ).toBeNull();
+      expect(button("Play next: Title of local:1")).toBeTruthy();
+
+      document.documentElement.dataset["jumps"] = "";
+      choose(/^Absolution/);
+      await send(
+        -1,
+        start(["local"]),
+        answered("local", songs("x:1", "x:2")),
+        complete,
+      );
+      expect(button("Add all to queue: Absolution")).toBeTruthy();
+      expect(inDialog().queryByRole("button", { name: /^More/ })).toBeNull();
+      expect(inDialog().queryByRole("button", { name: /^Play/ })).toBeNull();
+    } finally {
+      document.documentElement.dataset["jumps"] = "now next";
+    }
   });
 
   test("Quick presses keep their order", async () => {
     await ready();
     await searched(answered("local", songs("local:1", "local:2")), complete);
 
-    choose("Add to end: Title of local:1");
-    choose("Add to end: Title of local:2");
+    choose("Add to queue: Title of local:1");
+    choose("Add to queue: Title of local:2");
     await waitFor(() => {
       expect(server.commands).toHaveLength(1);
     });
@@ -674,7 +740,7 @@ describeTemplates("search", (show) => {
     const next = button("Play next: Title of local:1");
     expect(next.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(next);
-    choose("Add to end: Title of local:1");
+    choose("Add to queue: Title of local:1");
 
     await waitFor(() => {
       expect(sent()).toEqual([{ uri: "local:1", at: "end" }]);
@@ -685,7 +751,7 @@ describeTemplates("search", (show) => {
     await ready();
     await searched(answered("local", songs("local:1")), complete);
     const scrolls = vi.spyOn(Element.prototype, "scrollTo");
-    choose("Add to end: Title of local:1");
+    choose("Add to queue: Title of local:1");
     await waitFor(() => {
       expect(server.commands).toHaveLength(1);
     });
@@ -695,7 +761,7 @@ describeTemplates("search", (show) => {
     expect(inDialog().getByText("That did not work. Try again.")).toBeTruthy();
     expect(scrolls).not.toHaveBeenCalled();
     scrolls.mockRestore();
-    choose("Add to end: Title of local:1");
+    choose("Add to queue: Title of local:1");
     await waitFor(() => {
       expect(server.commands).toHaveLength(2);
     });

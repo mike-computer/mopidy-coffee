@@ -224,7 +224,7 @@ for (const look of looks) {
       await openPlaylist(page, /^Playlist 150\b/, ...songLines(12));
       await popup(page)
         .getByRole("button", {
-          name: "Add to end: Playlist 150, 12 songs",
+          name: "Add all to queue: Playlist 150, 12 songs",
           exact: true,
         })
         .click();

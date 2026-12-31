@@ -145,6 +145,11 @@ In the search popup, Down and Up SHALL move through everything that can be chose
 - **WHEN** they press Esc and then Down
 - **THEN** the fifth result has the focus
 
+#### Scenario: Keys of what is switched off do nothing
+- **GIVEN** `coffee/play_now` and `coffee/play_next` are `false`
+- **WHEN** the user presses Shift+Enter and Ctrl+Enter on a song in the results
+- **THEN** nothing is sent, and the help does not list these keys
+
 ### Requirement: Esc goes back one step and never leaves the page
 Esc SHALL close the dialog on top, else go back in the search or close it, else close the queue where it is a page of its own. With nothing to close, it SHALL be left to the browser.
 

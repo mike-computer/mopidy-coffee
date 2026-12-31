@@ -26,6 +26,8 @@ function useLine(): number | null {
   });
 }
 
+export { Cover } from "./Cover";
+
 export default function Line() {
   const line = useLine();
   const colour = line === null ? INK : lines[line]!.colour;

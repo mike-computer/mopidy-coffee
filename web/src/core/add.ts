@@ -17,7 +17,7 @@ const AGAIN = 500;
 const said: Record<Place, (title: string) => string> = {
   now: (title) => `Playing ${title}`,
   next: (title) => `Playing next: ${title}`,
-  end: (title) => `Added to the end: ${title}`,
+  end: (title) => `Added to the queue: ${title}`,
 };
 
 const addedStore = createStore<{

@@ -27,7 +27,7 @@ test("Songs of a folder lead to their album and artist, and back", async ({
   await expect(opened(page, "Local media")).toBeVisible();
   await press(button(popup(page), "Tracks"));
   await expect(opened(page, "Tracks")).toBeVisible();
-  await press(button(popup(page), "Add to end: Tracks, 3 songs"));
+  await press(button(popup(page), "Add all to queue: Tracks, 3 songs"));
   await expect(popup(page).getByText("In queue")).toHaveCount(3);
 
   // Back, one step at a time.
@@ -43,7 +43,7 @@ test("Songs of a folder lead to their album and artist, and back", async ({
   await expect(queued(page)).toHaveCount(3);
   await press(queued(page).getByRole("button", { name: /^Tone C sharp/ }));
   const details = page.getByRole("dialog", { name: "Song details" });
-  await expect(details).toContainText("local:track:2-554hz.ogg");
+  await expect(details).toContainText("Tone C sharp");
   await expect(button(details, "Test Tones")).toBeVisible();
 
   await press(button(details, "Dev Mopidy"));

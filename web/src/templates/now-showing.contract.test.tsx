@@ -127,6 +127,26 @@ describeTemplates("the current track is shown", (show) => {
     expect(dialog.getByText(track.uri)).toBeTruthy();
   });
 
+  test("the details have no technical data", async () => {
+    const { container } = await show();
+    live(song);
+
+    fireEvent.click(within(slot(container, "song")).getAllByRole("button")[0]!);
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector(".cover-tile")).not.toBeNull();
+    for (const text of [
+      "Black Coffee",
+      "3:33",
+      "Ella",
+      "Peggy",
+      "Kitchen Radio",
+    ]) {
+      expect(dialog.textContent).toContain(text);
+    }
+    expect(dialog.textContent).not.toContain(song.uri);
+  });
+
   test("text from a source is never treated as markup", async () => {
     const { container } = await show();
     const track = oddTracks["HTML-like text"]!;
@@ -168,7 +188,6 @@ describeTemplates("the current track is shown", (show) => {
     expect(dialog.getByRole("heading", { name: "Song details" })).toBeTruthy();
     expect(dialog.getAllByText(track.title).length).toBeGreaterThan(0);
     expect(dialog.getAllByText(track.artists[0]!).length).toBeGreaterThan(0);
-    expect(dialog.getByText(track.uri)).toBeTruthy();
   });
 });
 

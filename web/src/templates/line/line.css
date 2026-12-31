@@ -1758,6 +1758,10 @@
         outline-color: var(--line-on);
       }
     }
+    /* The head has a colour of its own to stand apart from. */
+    & .search-bar {
+      padding-top: 8px;
+    }
     & .search-field {
       border: 3px solid var(--line-ink);
       border-radius: 8px;
@@ -1782,91 +1786,9 @@
     & :is(.search-song, .search-item, .search-recent li) {
       border-bottom: 1px solid var(--line-wash);
     }
-    /* A phone has no room for a drawing beside three buttons. */
-    & .search-song {
-      grid-template-columns: minmax(0, 1fr) auto;
-      height: 92px;
-      contain-intrinsic-size: auto 92px;
-
-      & > .line-thumb {
-        display: none;
-      }
-    }
-    & .search-by {
-      flex-direction: column;
-      align-items: flex-start;
-    }
     /* Or the badge makes its line higher than the row has room for. */
     & .search-facts .line-badge {
       height: 18px;
-    }
-    & .search-filter {
-      border-radius: 8px;
-
-      &[aria-pressed="true"] {
-        background: var(--line-ink);
-      }
-    }
-    /* The lower edge says which line a source has. */
-    & .search-source {
-      min-height: 52px;
-      border-bottom: 6px solid var(--c);
-    }
-    & .search-add {
-      border-radius: 8px;
-      font-weight: 700;
-    }
-    & :is(.search-opened, .search-save) .search-add {
-      min-height: 46px;
-      border: 2px solid var(--line-ink);
-    }
-    /* On every row, a word below each sign. */
-    & .search-song > .search-acts {
-      gap: 0;
-
-      & > .search-add {
-        flex-direction: column;
-        gap: 2px;
-        width: 46px;
-        height: 56px;
-        font-size: 12px;
-      }
-    }
-    & .search-song[data-open] > .search-acts {
-      grid-column: 2;
-      grid-row: 1;
-      align-self: center;
-    }
-  }
-
-  @media (min-width: 560px) {
-    .line-find .search-song[data-open] > .search-acts {
-      grid-column: 3;
-    }
-  }
-
-  @media (min-width: 560px) {
-    .line-find {
-      & .search-song {
-        grid-template-columns: 44px minmax(0, 1fr) auto;
-        height: 80px;
-        contain-intrinsic-size: auto 80px;
-
-        & > .line-thumb {
-          display: grid;
-        }
-      }
-      /* The row is too low for them below each other. */
-      & .search-by {
-        flex-direction: row;
-        align-items: center;
-      }
-    }
-  }
-
-  @media (max-height: 420px) {
-    .line-find .search-filters > div > .search-source {
-      border-bottom-width: 4px;
     }
   }
 }

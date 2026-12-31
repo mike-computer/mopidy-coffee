@@ -4,7 +4,6 @@
  */
 import {
   type ComponentType,
-  type CSSProperties,
   type RefObject,
   useEffect,
   useMemo,
@@ -21,6 +20,7 @@ import {
   useAddedText,
 } from "../core/add";
 import { useCommand } from "../core/commands";
+import { offeredJumps } from "../core/jumps";
 import { SAVE, saveQueue } from "../core/playlists";
 import {
   type AlbumRow,
@@ -57,7 +57,7 @@ import { formatTime } from "../core/position";
 import { type ShortcutId, useTooltip } from "../core/shortcuts";
 import { type Entry, useAppState } from "../core/store";
 import { Messages } from "./Messages";
-import { artistsText } from "./music";
+import { addressBehind, artistsText } from "./music";
 import { MusicText } from "./MusicText";
 import { SearchDialog } from "./SearchDialog";
 import { AlbumLink, ArtistLinks } from "./SongLinks";
@@ -68,7 +68,6 @@ export type Look = {
   icons: Record<
     | "search"
     | "clear"
-    | "close"
     | "back"
     | "open"
     | "folder"
@@ -79,14 +78,10 @@ export type Look = {
   >;
   Cover: ComponentType<{
     entry: Pick<Entry, "album" | "uri">;
-    size: "row";
+    size: "tile";
   }>;
-  /** Short words for the buttons of a row; without them, their names. */
-  words?: Record<Place, string>;
   /** The source of a song. */
   Badge?: ComponentType<{ uri: string }>;
-  /** The colour of a source, for its filter. */
-  sourceColour?: (id: string) => string;
 };
 
 export function SearchPopup({ look }: { look: Look }) {
@@ -114,10 +109,16 @@ function Popup({ look, depth }: { look: Look; depth: number }) {
       className={`search-popup ${look.className}`}
     >
       <Head look={look} field={field} list={list} />
-      {level?.subject.kind === "search" && !level.link && (
-        <Filters look={look} level={level} list={list} />
+      {level && note && (
+        <div className="search-bar">
+          {isFiltered(level) && <KindFilter list={list} />}
+          {level.subject.kind !== "search" && <Back look={look} />}
+          <NoteLine level={level} note={note} />
+          {isFiltered(level) && level.sources.length > 1 && (
+            <SourceFilter sources={level.sources} list={list} />
+          )}
+        </div>
       )}
-      {level && note && <NoteLine level={level} note={note} />}
       <div
         ref={list}
         className="search-list"
@@ -220,18 +221,22 @@ function Head({
             <icons.clear />
           </button>
         )}
-        <button type="submit" className="search-tap" aria-label="Search">
+        <button
+          type="submit"
+          className="search-tap search-submit"
+          aria-label="Search"
+        >
           <icons.search />
         </button>
       </div>
       <button
         type="button"
-        className="search-tap search-close"
+        className="search-close"
         aria-label="Close search"
         title={tooltip("close", "Close search")}
         onClick={closeSearch}
       >
-        <icons.close />
+        Close
       </button>
     </form>
   );
@@ -244,76 +249,38 @@ const kinds: [Kind, string][] = [
   ["albums", "Albums"],
 ];
 
-function Filters({
-  look,
-  level,
-  list,
-}: {
-  look: Look;
-  level: Level;
-  list: RefObject<HTMLDivElement | null>;
-}) {
+/** A link has one source and few results. */
+const isFiltered = ({ subject, link }: Level) =>
+  subject.kind === "search" && !link;
+
+type ListRef = RefObject<HTMLDivElement | null>;
+
+/** Another list is read from its start. */
+function toTheTop(list: ListRef): void {
+  list.current?.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function KindFilter({ list }: { list: ListRef }) {
   const kind = useSearch(({ kind }) => kind);
-  const wanted = useSearch(({ source }) => source);
   const tooltip = useTooltip();
-  // Another list is read from its start.
-  const toTheTop = () => {
-    list.current?.scrollTo({ top: 0, behavior: "instant" });
-  };
-  const chooseSource = (id: string | null) => {
-    if (id !== wanted) toTheTop();
-    setSource(id);
-  };
   return (
-    // At a low height the two groups are one row that scrolls sideways.
-    <div className="search-filters" data-scrolls-sideways>
-      <div role="group" aria-label="Show" className="search-kinds">
-        {kinds.map(([id, name], nth) => (
-          <button
-            key={id}
-            type="button"
-            className="search-filter"
-            data-kind={id}
-            title={tooltip("filter", name, nth)}
-            aria-pressed={kind === id}
-            onClick={() => {
-              if (id !== kind) toTheTop();
-              setKind(id);
-            }}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      {level.sources.length > 1 && (
-        <div
-          role="group"
-          aria-label="Show results from"
-          className="search-sources"
+    <div role="group" aria-label="Show" className="search-kinds">
+      {kinds.map(([id, name], nth) => (
+        <button
+          key={id}
+          type="button"
+          className="search-filter"
+          data-kind={id}
+          title={tooltip("filter", name, nth)}
+          aria-pressed={kind === id}
+          onClick={() => {
+            if (id !== kind) toTheTop(list);
+            setKind(id);
+          }}
         >
-          <button
-            type="button"
-            className="search-filter"
-            aria-pressed={wanted === null}
-            onClick={() => {
-              chooseSource(null);
-            }}
-          >
-            All sources
-          </button>
-          {level.sources.map((source) => (
-            <SourceFilter
-              key={source.id}
-              source={source}
-              colour={look.sourceColour?.(source.id)}
-              pressed={wanted === source.id}
-              onChoose={() => {
-                chooseSource(source.id);
-              }}
-            />
-          ))}
-        </div>
-      )}
+          {name}
+        </button>
+      ))}
     </div>
   );
 }
@@ -321,42 +288,61 @@ function Filters({
 function stateOf(source: SourceState): string {
   switch (source.status) {
     case "searching":
-      return "Searching";
+      return "searching";
     case "done": {
       const count = countOf(source);
-      return count ? `${String(count)} found` : "Nothing";
+      return count ? `${String(count)} found` : "nothing";
     }
     case "failed":
-      return "Failed";
+      return "failed";
     case "timed_out":
-      return "Too slow";
+      return "too slow";
     case "stopped":
-      return "Stopped";
+      return "stopped";
   }
 }
 
+/** The system's own list: a phone shows it large, however many there are. */
 function SourceFilter({
-  source,
-  colour,
-  pressed,
-  onChoose,
+  sources,
+  list,
 }: {
-  source: SourceState;
-  colour: string | undefined;
-  pressed: boolean;
-  onChoose: () => void;
+  sources: SourceState[];
+  list: ListRef;
 }) {
+  const wanted = useSearch(({ source }) => source);
+  return (
+    <span className="search-source">
+      <select
+        aria-label="Show results from"
+        value={wanted ?? ""}
+        onChange={({ target }) => {
+          toTheTop(list);
+          setSource(target.value || null);
+        }}
+      >
+        <option value="">All sources</option>
+        {sources.map((source) => (
+          <option key={source.id} value={source.id}>
+            {`${source.name}: ${stateOf(source)}`}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
+function Back({ look: { icons } }: { look: Look }) {
+  const tooltip = useTooltip();
   return (
     <button
       type="button"
-      className="search-filter search-source"
-      aria-pressed={pressed}
-      // The look draws its lower edge in it.
-      style={{ "--c": colour } as CSSProperties}
-      onClick={onChoose}
+      className="search-back"
+      title={tooltip("close", "Back")}
+      onClick={backInSearch}
     >
-      <MusicText text={source.name} lines={1} />
-      <span className="search-state">{stateOf(source)}</span>
+      <icons.back />
+      Back
     </button>
   );
 }
@@ -364,7 +350,6 @@ function SourceFilter({
 /** The head of what was opened, and of a link to several songs. */
 function Opened({ look, level }: { look: Look; level: Level }) {
   const { subject } = level;
-  const tooltip = useTooltip();
   if (subject.kind === "search") {
     const songs = level.sources.reduce(
       (total, source) => total + source.tracks.length,
@@ -373,21 +358,17 @@ function Opened({ look, level }: { look: Look; level: Level }) {
     if (!level.link || songs < 2) return null;
     return (
       <div className="search-opened">
-        <AddAll look={look} uri={subject.text} title="this link" />
+        <AddAll
+          key={subject.text}
+          look={look}
+          uri={subject.text}
+          title="this link"
+        />
       </div>
     );
   }
   return (
     <div className="search-opened">
-      <button
-        type="button"
-        className="search-back"
-        title={tooltip("close", "Back")}
-        onClick={backInSearch}
-      >
-        <look.icons.back />
-        Back
-      </button>
       {subject.kind === "browse" || subject.kind === "playlists" ? (
         <h2 className="search-name">
           <MusicText
@@ -417,7 +398,7 @@ function ItemHead({
       <div className="search-subject">
         <look.Cover
           entry={{ album: item.name, uri: item.uri ?? "" }}
-          size="row"
+          size="tile"
         />
         <div>
           <h2 className="search-name">
@@ -439,7 +420,7 @@ function ItemHead({
         </div>
       </div>
       {item.kind === "album" && (
-        <AddAll look={look} uri={item.uri} title={item.name} />
+        <AddAll key={item.uri} look={look} uri={item.uri} title={item.name} />
       )}
     </>
   );
@@ -483,7 +464,7 @@ function PlaylistHead({
       <div className="search-subject">
         <look.Cover
           entry={{ album: playlist.name, uri: playlist.uri }}
-          size="row"
+          size="tile"
         />
         <div>
           <h2 className="search-name">
@@ -494,6 +475,7 @@ function PlaylistHead({
       </div>
       {adds && (
         <AddAll
+          key={playlist.uri}
           look={look}
           uri={playlist.uri}
           title={`${playlist.name}, ${adds}`}
@@ -548,6 +530,7 @@ function FolderHead({
       <p className="search-kind">{line}</p>
       {adds && (
         <AddAll
+          key={folder.uri}
           look={look}
           uri={folder.uri}
           title={`${folder.name}, ${adds}`}
@@ -558,11 +541,10 @@ function FolderHead({
   );
 }
 
-const places: Place[] = ["now", "next", "end"];
 const names: Record<Place, string> = {
   now: "Play now",
   next: "Play next",
-  end: "Add to end",
+  end: "Add to queue",
 };
 
 const keysOf: Record<Place, ShortcutId> = {
@@ -571,16 +553,43 @@ const keysOf: Record<Place, ShortcutId> = {
   end: "addEnd",
 };
 
-function AddAll(props: {
-  look: Look;
-  uri: string;
-  title: string;
-  list?: ListKind;
-}) {
+type Adding = { look: Look; uri: string; title: string; list?: ListKind };
+
+/** The queue comes first; the ways past it take a second press. */
+function AddAll(props: Adding) {
+  const [more, setMore] = useState(false);
+  const jumps = offeredJumps();
   return (
-    <div className="search-acts">
-      {places.map((place) => (
-        <AddButton key={place} {...props} place={place} word={names[place]} />
+    <>
+      <div className="search-all">
+        <AddButton {...props} place="end" name="Add all to queue" main />
+        {jumps.length > 0 && (
+          <button
+            type="button"
+            className="search-add"
+            aria-expanded={more}
+            aria-label={`More for ${props.title}`}
+            onClick={() => {
+              setMore(!more);
+            }}
+          >
+            {more ? "Less" : "More"}
+          </button>
+        )}
+      </div>
+      {more && <Jumps {...props} />}
+    </>
+  );
+}
+
+/** "Play next" and "Play now", as far as they are not switched off. */
+function Jumps(props: Adding & { keyed?: boolean }) {
+  const jumps = offeredJumps();
+  if (jumps.length === 0) return null;
+  return (
+    <div className="search-jumps">
+      {jumps.map((place) => (
+        <AddButton key={place} {...props} place={place} />
       ))}
     </div>
   );
@@ -591,16 +600,15 @@ function AddButton({
   place,
   uri,
   title,
-  word,
+  name = names[place],
   list,
+  main = false,
   keyed = false,
-}: {
-  look: Look;
+}: Adding & {
   place: Place;
-  uri: string;
-  title: string;
-  word: string;
-  list?: ListKind | undefined;
+  name?: string;
+  /** The one that is meant to be pressed. */
+  main?: boolean;
   /** A button of a result, which a shortcut stands for. */
   keyed?: boolean;
 }) {
@@ -610,17 +618,17 @@ function AddButton({
   return (
     <button
       type="button"
-      className="search-add"
+      className={`search-add ${main ? "search-main" : ""}`}
       data-place={place}
-      aria-label={`${names[place]}: ${title}`}
-      title={keyed ? tooltip(keysOf[place], names[place]) : undefined}
+      aria-label={`${name}: ${title}`}
+      title={keyed ? tooltip(keysOf[place], name) : undefined}
       aria-busy={pending || undefined}
       // Not `disabled`: it keeps the focus when random mode is switched on.
       aria-disabled={disabled || undefined}
       onClick={onPress}
     >
       <Icon />
-      <span className="search-word">{word}</span>
+      <span className="search-word">{name}</span>
     </button>
   );
 }
@@ -635,7 +643,7 @@ function NoteLine({
   return (
     <div className="search-note">
       <p>
-        <MusicText text={note.text} lines={2} />
+        <MusicText text={note.text} lines={2} className="leading-4.5" />
       </p>
       {note.action && (
         <button
@@ -733,8 +741,7 @@ function SaveQueue({
         </div>
         <button
           type="submit"
-          className="search-add"
-          data-place="end"
+          className="search-add search-main"
           aria-busy={pending || undefined}
           aria-disabled={empty || undefined}
         >
@@ -1010,7 +1017,6 @@ function List({
                 key={row.uri}
                 look={look}
                 row={row}
-                source={source.name}
                 queued={queued.has(row.uri)}
                 inFolder={kind === "folder" || kind === "playlist"}
                 unfolded={level.unfolded.includes(key)}
@@ -1066,7 +1072,6 @@ function List({
 function SongRow({
   look,
   row,
-  source,
   queued,
   inFolder,
   unfolded,
@@ -1074,7 +1079,6 @@ function SongRow({
 }: {
   look: Look;
   row: TrackRow;
-  source: string;
   queued: boolean;
   /** A folder or playlist may give only the names of its songs. */
   inFolder: boolean;
@@ -1082,9 +1086,12 @@ function SongRow({
   onToggle: () => void;
 }) {
   const { Cover, Badge } = look;
-  const artists = artistsText(row);
+  const { uri, title, album, lengthMs } = row;
+  const known = row.artists.length > 0;
   // What is not known is not said.
-  const bare = inFolder && row.artists.length === 0 && row.lengthMs === null;
+  const bare = inFolder && !known && lengthMs === null;
+  const address = addressBehind(row);
+  const adding = { look, uri, title, keyed: true };
   return (
     <li
       className="search-song"
@@ -1092,7 +1099,7 @@ function SongRow({
       tabIndex={-1}
       data-open={unfolded || undefined}
     >
-      <Cover entry={row} size="row" />
+      <Cover entry={row} size="tile" />
       <button
         type="button"
         className="search-text"
@@ -1100,74 +1107,63 @@ function SongRow({
         onClick={onToggle}
       >
         <MusicText
-          text={row.title}
+          text={title}
           lines={unfolded ? undefined : 2}
           className="search-title leading-[22px]"
         />
         <span className="search-by">
-          {!bare && (
+          {/* Unfolded, they are below, as ways to their pages. */}
+          {!bare && !(unfolded && known) && (
             <MusicText
-              text={artists}
-              lines={unfolded ? undefined : 1}
+              text={artistsText(row)}
+              lines={1}
               className="leading-[18px]"
             />
           )}
           <span className="search-facts" data-queued={queued || undefined}>
-            {Badge && <Badge uri={row.uri} />}
-            {row.lengthMs !== null && (
-              <span className="search-length">{formatTime(row.lengthMs)}</span>
+            {Badge && <Badge uri={uri} />}
+            {lengthMs !== null && (
+              <span className="search-length">{formatTime(lengthMs)}</span>
             )}
             {queued && <span className="search-queued">In queue</span>}
           </span>
         </span>
       </button>
-      <div className="search-acts">
-        {places.map((place) => (
-          <AddButton
-            key={place}
-            look={look}
-            place={place}
-            uri={row.uri}
-            title={row.title}
-            word={look.words?.[place] ?? names[place]}
-            keyed
-          />
-        ))}
+      <AddButton {...adding} place="end" />
+      {/* Always there for the keys; seen only when the row is unfolded. */}
+      <div className="search-under">
+        {unfolded && (known || album) && (
+          <dl className="search-credits">
+            {known && (
+              <div>
+                <dt className="sr-only">Artists</dt>
+                <dd>
+                  <ArtistLinks song={row} />
+                </dd>
+              </div>
+            )}
+            {album && (
+              <div>
+                <dt className="sr-only">Album</dt>
+                <dd>
+                  <AlbumLink song={row} />
+                </dd>
+              </div>
+            )}
+          </dl>
+        )}
+        {unfolded && address && (
+          <p className="search-hint">
+            <MusicText text={address} />
+          </p>
+        )}
+        {unfolded && lengthMs === null && !bare && (
+          <p className="search-hint">
+            No length: a live stream, or an address that does not play.
+          </p>
+        )}
+        <Jumps {...adding} />
       </div>
-      {unfolded && (
-        <dl className="search-details">
-          {(
-            [
-              ["Artists", row.artists.length > 0 && <ArtistLinks song={row} />],
-              ["Album", row.album && <AlbumLink song={row} />],
-              ["Source", source],
-              ["Address", row.uri],
-            ] as const
-          ).map(
-            ([name, value]) =>
-              value && (
-                <div key={name}>
-                  <dt>{name}</dt>
-                  <dd>
-                    {typeof value === "string" ? (
-                      <MusicText text={value} />
-                    ) : (
-                      value
-                    )}
-                  </dd>
-                </div>
-              ),
-          )}
-          {row.lengthMs === null && !bare && (
-            <div>
-              <dt className="sr-only">Length</dt>
-              <dd>
-                No length: a live stream, or an address that does not play.
-              </dd>
-            </div>
-          )}
-        </dl>
-      )}
     </li>
   );
 }
@@ -1195,7 +1191,7 @@ function ArtistItem({
           });
         }}
       >
-        <Cover entry={{ album: row.name, uri: row.uri ?? "" }} size="row" />
+        <Cover entry={{ album: row.name, uri: row.uri ?? "" }} size="tile" />
         <span className="search-text">
           <MusicText
             text={row.name}
@@ -1234,7 +1230,7 @@ function AlbumItem({
           );
         }}
       >
-        <Cover entry={{ album: name, uri }} size="row" />
+        <Cover entry={{ album: name, uri }} size="tile" />
         <span className="search-text">
           <MusicText
             text={name}
