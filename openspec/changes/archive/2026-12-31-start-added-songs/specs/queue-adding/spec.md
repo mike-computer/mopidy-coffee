@@ -81,6 +81,11 @@ When there is no current song, and no song in the queue waits that nobody has he
 - **WHEN** a song is added at `end` or `next`, or a played one is added again, and the last song ends
 - **THEN** the added song plays, unless single mode is on
 
+#### Scenario: An added song does not end a silence by itself
+- **GIVEN** a song was added while the last song of the queue is on, and that one is paused or stopped, before or after the addition
+- **WHEN** another client removes the last song
+- **THEN** the music stays silent
+
 #### Scenario: A song added during a pause waits
 - **GIVEN** the last song of the queue is paused, or was stopped by another client
 - **WHEN** a song is added at `end` or `next`

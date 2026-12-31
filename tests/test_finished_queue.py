@@ -480,6 +480,17 @@ def test_a_new_queue_is_not_taken_for_the_old_one(tmp_path: Path, song: str) -> 
         assert heard(server) is None
 
 
+def test_another_song_with_the_same_number_was_not_heard(tmp_path: Path) -> None:
+    with heard_to_the_end(tmp_path, "fake:1") as (_, __, ids):
+        pass
+
+    # Somebody filled the queue before this server was up.
+    with running_mopidy() as mopidy:
+        assert mopidy.add("fake:9") == ids
+        with running_server(mopidy.core, tmp_path) as server:
+            assert heard(server) is None
+
+
 @pytest.mark.parametrize("content", ["", "{", "[1]", '{"tlid": "1"}', None])
 def test_a_damaged_file_is_as_if_nothing_was_heard(
     tmp_path: Path, content: str | None
@@ -529,3 +540,69 @@ def test_a_single_song_plays_with_repeat_and_consume(tmp_path: Path) -> None:
         post(server, "playback/play", {})
 
         assert current(mopidy) == "fake:1"
+
+
+@pytest.mark.parametrize("silence", ["pause", "stop"])
+@pytest.mark.parametrize("since", ["before", "after"])
+def test_an_added_song_does_not_end_a_silence_by_itself(
+    tmp_path: Path, silence: str, since: str
+) -> None:
+    """The last song is silenced before or after the addition, and then removed."""
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+        server.events() as events,
+    ):
+        CoffeeFrontend.start(config={}, core=mopidy.core)
+        events.state()
+        [song] = mopidy.add("fake:1")
+        mopidy.play()
+        until_current(events, song)
+        playback = mopidy.core.playback
+
+        def be_silent() -> None:
+            getattr(playback, silence)().get(timeout=LIMIT)
+            while events.until("playback")["playback"]["state"] == "playing":
+                pass
+
+        if since == "before":
+            be_silent()
+        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
+        if since == "after":
+            be_silent()
+        # By another client.
+        mopidy.core.tracklist.remove({"tlid": [TracklistId(song)]}).get(timeout=LIMIT)
+        until_current(events, None)
+        time.sleep(0.2)
+
+        assert current(mopidy) is None
+
+
+def test_a_due_song_that_cannot_start_is_tried_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(bridge, "SWITCH_LIMIT", 0.05)
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+        server.events() as events,
+    ):
+        CoffeeFrontend.start(config={}, core=mopidy.core)
+        events.state()
+        [song] = mopidy.add("fake:1")
+        mopidy.play()
+        until_current(events, song)
+        mopidy.choose_next()
+        post(server, "queue/add", {"uri": "fake:9", "at": "end"})
+        mopidy.controls.holds_start = True
+
+        mopidy.end_of_queue()
+
+        until_current(events, None)
+        assert mopidy.controls.held.wait(LIMIT)
+        mopidy.controls.held.clear()
+        for repeat in (True, False):  # So that everything is read again.
+            post(server, "options", {"repeat": repeat})
+            assert CoffeeFrontend.notify
+            CoffeeFrontend.notify(None)
+        assert not mopidy.controls.held.wait(0.3)
