@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
 ### Added
 
 - "Clear played" takes the songs that were heard out of the queue, and leaves the rest. It can be undone.
@@ -74,6 +76,7 @@ The first release: a shared jukebox page for Mopidy 4, made for several people o
 - Keyboard shortcuts, and a setting that turns single-key shortcuts off.
 - The `coffee/path` setting, to serve the page somewhere else than at the root of Mopidy's web server.
 
-[Unreleased]: https://github.com/mike-computer/mopidy-coffee/compare/v0.2.0...main
+[Unreleased]: https://github.com/mike-computer/mopidy-coffee/compare/v0.3.0...main
+[0.3.0]: https://github.com/mike-computer/mopidy-coffee/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mike-computer/mopidy-coffee/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mike-computer/mopidy-coffee/releases/tag/v0.1.0
