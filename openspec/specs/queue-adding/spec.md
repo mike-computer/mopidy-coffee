@@ -195,7 +195,7 @@ When there is no current song, and no song in the queue waits that nobody has he
 - **THEN** the added song plays, unless single mode is on
 
 #### Scenario: An added song does not end a silence by itself
-- **GIVEN** a song was added while the last song of the queue is on, and that one is paused or stopped, before or after the addition
+- **GIVEN** a song was added while the last song of the queue is on, and that one plays on, or is paused or stopped before or after the addition
 - **WHEN** another client removes the last song
 - **THEN** the music stays silent
 
