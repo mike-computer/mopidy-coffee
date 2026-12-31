@@ -1,16 +1,16 @@
 ## ADDED Requirements
 
 ### Requirement: A song that breaks off is left
-When Mopidy says that a song with a length plays, but its position is 0 for 15 seconds, the server SHALL go on to the next song, also while no page is open. Without one, playback SHALL end.
+When Mopidy says that a song with a length plays, but its position has gone back to 0 and stays there for 15 seconds, the server SHALL go on to the next song, also while no page is open. Without one, playback SHALL end.
 
 #### Scenario: A song that breaks off is left
 - **GIVEN** two songs, and the stream of the first has broken
-- **WHEN** 15 seconds have passed, with or without a page open
+- **WHEN** 15 seconds have passed, with a page open, without one, or after the last one was closed
 - **THEN** the second song plays
 - **AND** when that one has broken too, the music ends after 15 more seconds
 
 #### Scenario: A song is not left without a reason
-- **WHEN** a song is heard, is paused, is a live stream, or the audio does not answer
+- **WHEN** a song is heard, still loads, is paused, is a live stream, or the audio does not answer
 - **THEN** it stays the current one
 
 ### Requirement: Play starts a single song in every mode

@@ -9,7 +9,7 @@ import pytest
 from mopidy.models import Album, Artist, Track
 from mopidy.types import DurationMs, TracklistId, Uri
 
-from mopidy_coffee.bookmark import Bookmark
+from mopidy_coffee.bookmark import Bookmark, leave_silent
 from mopidy_coffee.bridge import ActorLane, MopidyFuture, MopidyTimeout
 from mopidy_coffee.hub import StateHub
 from mopidy_coffee.player_api import go_play
@@ -822,6 +822,12 @@ class Silent:
         mopidy.play()
         self.hub = start_hub(mopidy, period=0.01, silent=15, clock=lambda: self.now)
 
+    async def sound(self) -> None:
+        """The song is heard, and then its stream breaks."""
+        self.mopidy.controls.position_ms = 7_000
+        await asyncio.sleep(0.1)
+        self.mopidy.controls.position_ms = 0
+
     def current(self) -> str | None:
         track = self.mopidy.core.playback.get_current_track().get(timeout=LIMIT)
         return None if track is None else track.uri
@@ -832,31 +838,38 @@ class Silent:
         await asyncio.sleep(0.1)
 
 
-@pytest.mark.parametrize("watched", [False, True])
+@pytest.mark.parametrize("page", ["none", "open", "closed since"])
 @in_event_loop
-async def test_a_song_that_breaks_off_is_left(
-    mopidy: FakeMopidy, watched: bool
-) -> None:
+async def test_a_song_that_breaks_off_is_left(mopidy: FakeMopidy, page: str) -> None:
     silent = Silent(mopidy)
-    if watched:
-        Client(silent.hub)
+    client = None if page == "none" else Client(silent.hub)
+    if client and page == "closed since":
+        await client.state()
+        client.subscription.close()
 
+    await silent.sound()
     await silent.wait(14)
     assert silent.current() == "fake:1"
     await silent.wait(2)
     assert silent.current() == "fake:2"
 
     # The last one as well: then the music has ended.
+    await silent.sound()
     await silent.wait(16)
     assert silent.current() is None
 
 
-@pytest.mark.parametrize("why", ["it is heard", "paused", "a live stream", "no answer"])
+@pytest.mark.parametrize(
+    "why",
+    ["it is heard", "it still loads", "paused", "a live stream", "no answer"],
+)
 @in_event_loop
 async def test_a_song_is_not_left_without_a_reason(
     mopidy: FakeMopidy, why: str
 ) -> None:
     silent = Silent(mopidy, length=None if why == "a live stream" else 100_000)
+    if why != "it still loads":
+        await silent.sound()
     if why == "it is heard":
         mopidy.controls.position_ms = 7_000
     elif why == "paused":
@@ -868,3 +881,42 @@ async def test_a_song_is_not_left_without_a_reason(
     await silent.wait(16)
 
     assert silent.current() == "fake:1"
+
+
+@in_event_loop
+async def test_a_song_that_starts_over_after_the_last_page_was_closed_is_not_left(
+    mopidy: FakeMopidy,
+) -> None:
+    silent = Silent(mopidy)
+    client = Client(silent.hub)
+    await client.state()
+    await silent.sound()
+    await silent.wait(1)  # Its position is 0, as right after a start.
+    client.subscription.close()
+    mopidy.controls.position_ms = 7_000
+    await silent.wait(60)
+
+    mopidy.controls.position_ms = 0
+    silent.hub.on_core_event("seeked")
+    await asyncio.sleep(0.1)
+
+    assert silent.current() == "fake:1"
+
+
+@pytest.mark.parametrize("meanwhile", ["another song", "a pause"])
+def test_only_the_song_that_was_silent_is_left(
+    mopidy: FakeMopidy, meanwhile: str
+) -> None:
+    [first, second, _] = mopidy.add("fake:1", "fake:2", "fake:3")
+    mopidy.play()
+    playback = mopidy.core.playback
+    if meanwhile == "a pause":
+        playback.pause().get(timeout=LIMIT)
+    else:
+        playback.next().get(timeout=LIMIT)
+    current = playback.get_current_tlid().get(timeout=LIMIT)
+
+    leave_silent(mopidy.core, TracklistId(first)).get(timeout=LIMIT)
+
+    assert playback.get_current_tlid().get(timeout=LIMIT) == current
+    assert current == (first if meanwhile == "a pause" else second)

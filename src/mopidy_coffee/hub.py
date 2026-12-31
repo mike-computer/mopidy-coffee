@@ -46,9 +46,8 @@ MIXER_ATTEMPTS = 2
 # Mopidy chooses the song that follows some seconds before the current one ends.
 ENDING = 6_000  # ms
 
-
 # A song whose stream breaks: Mopidy stops the audio, but says that it plays on.
-# The position is then 0. A song that only loads slowly needs less time than this.
+# The position is then 0 again, for longer than starting over or seeking takes.
 SILENT = 15.0
 
 # What the page shows together. One without the other would not fit: the current
@@ -119,6 +118,9 @@ class StateHub:
         self._position_timeout = position_timeout
         self._period = period
         self._silent = silent
+        # The current entry, once its position was above 0. Until then it may only
+        # load slowly, or its backend may not play through Mopidy's audio.
+        self._sounded: TracklistId | None = None
         # The entry that plays without a sound, and since when.
         self._silence: tuple[TracklistId, float] | None = None
         self._watching: asyncio.TimerHandle | None = None
@@ -186,6 +188,8 @@ class StateHub:
         self._subscriptions.discard(subscription)
         if not self._subscriptions and self._timer:
             self._timer.cancel()
+            # From here on, each reading arranges the next while a song plays.
+            self.poll()
 
     def is_ending(self) -> bool:
         """Whether the current song is in its last seconds, from what is known."""
@@ -372,8 +376,10 @@ class StateHub:
             # Nobody asks periodically, but the phones may only be asleep.
             loop = asyncio.get_running_loop()
             self._watching = loop.call_later(self._period, self.poll)
+        if position:
+            self._sounded = entry.tlid
         # A live stream may not have a position. Without an answer, wait.
-        if position != 0 or not entry.track.length:
+        if position != 0 or not entry.track.length or self._sounded != entry.tlid:
             self._silence = None
             return
         now = self._clock()
