@@ -105,9 +105,9 @@ These pages use one shared layout that takes each template's colours and type.
 | `fix-review-findings` | What a review of the core found: undo, covers, albums, slow folders, old pages | merged |
 | `shorten-queue` | A long queue shows only what matters now; what was played can be cleared on its own | merged |
 | `add-played-again` | A played song is added to the end of the queue alone; a setting brings back the old way | merged |
-| `start-added-songs` | An added song plays when the music has ended; a chosen song leaves the others waiting; no "Random" button | review |
-| `remember-heard` | What was heard survives a restart of Mopidy | review |
-| `fix-queue-review` | The smaller findings of the review of the queue: a page that jumps in consume mode, drags when the song changes, undo out of order, focus, words | review |
+| `start-added-songs` | An added song plays when the music has ended; a chosen song leaves the others waiting; no "Random" button | merged |
+| `remember-heard` | What was heard survives a restart of Mopidy | merged |
+| `fix-queue-review` | The smaller findings of the review of the queue: a page that jumps in consume mode, drags when the song changes, undo out of order, focus, words | merged |
 | `leave-broken-songs` | The music goes on when the stream of a song breaks, in every mode, but never past a song that only loads slowly | todo |
 
 ## On hold: more templates
