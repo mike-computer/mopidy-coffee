@@ -19,6 +19,7 @@ from tornado.web import (
 from . import __version__
 from .add_api import AddHandler
 from .api import EventsHandler, VersionHandler
+from .bookmark import Bookmark
 from .bridge import ActorLane
 from .cover_api import CoverHandler, CoversHandler
 from .covers import Covers
@@ -109,7 +110,8 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     base = "" if path == "/" else re.escape(path)
     # One for reads and commands: a second lane would queue behind the first in core.
     core_lane = ActorLane("core")
-    hub = StateHub(core, core_lane)
+    bookmark = Bookmark()
+    hub = StateHub(core, core_lane, bookmark)
     # Mopidy calls this in the web server's thread, before its loop runs.
     io_loop = IOLoop.current()
     # In this order, a change is either reported or seen by the first read.
@@ -145,7 +147,8 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     up = "../" * (path.rstrip("/").count("/") + 2)
     commands = {"core": core, "core_lane": core_lane, **checks}
     leave = {"last": LastLeft(), **commands}
-    steps = {"history": History(), "hub": hub, **commands}
+    place = {"bookmark": bookmark, **commands}
+    steps = {"history": History(), **place}
     player = base + "/api/playback/"
     queue = base + "/api/queue/"
     # Never a catch-all: at "/" it would hide Mopidy and every other web client.
@@ -182,7 +185,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
                 "hub": hub,
                 "memory": memory,
                 "places": frozenset(["end", *jumps]),
-                **commands,
+                **place,
             },
         ),
         (
@@ -190,14 +193,14 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
             SaveHandler,
             {"sources": sources, "memory": memory, **commands},
         ),
-        (absolute_rule(player + "play"), PlayHandler, {"hub": hub, **commands}),
+        (absolute_rule(player + "play"), PlayHandler, place),
         (absolute_rule(player + "pause"), PauseHandler, commands),
         (absolute_rule(player + "next"), LeaveHandler, {"go": go_next, **leave}),
         (absolute_rule(player + "previous"), LeaveHandler, {"go": go_back, **leave}),
         (absolute_rule(player + "seek"), SeekHandler, commands),
         (absolute_rule(base + "/api/mixer/volume"), VolumeHandler, commands),
         (absolute_rule(base + "/api/mixer/mute"), MuteHandler, commands),
-        (absolute_rule(queue + "play"), QueuePlayHandler, commands),
+        (absolute_rule(queue + "play"), QueuePlayHandler, place),
         (absolute_rule(queue + "remove"), RemoveHandler, steps),
         (absolute_rule(queue + "move"), MoveHandler, steps),
         (absolute_rule(queue + "clear"), ClearHandler, steps),

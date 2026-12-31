@@ -8,12 +8,14 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable, Iterable
-from typing import Literal
+from typing import Any, Literal
 
 from mopidy.core import CoreEvent, CoreProxy
+from mopidy.models import TlTrack
 from mopidy.types import PlaybackState, TracklistId
 
 from . import __version__
+from .bookmark import Bookmark, pass_over
 from .bridge import ActorLane, MopidyTimeout, find_audio
 from .state import Json, Playback, encode, encode_queue, follow_up, make_entry
 
@@ -92,6 +94,7 @@ class StateHub:
         self,
         core: CoreProxy,
         core_lane: ActorLane,
+        bookmark: Bookmark | None = None,
         *,
         read_timeout: float = 5,
         position_timeout: float = 1,
@@ -100,6 +103,7 @@ class StateHub:
     ) -> None:
         self._core = core
         self._core_lane = core_lane
+        self._bookmark = bookmark or Bookmark()
         self._audio_lane = ActorLane("audio")
         self._read_timeout = read_timeout
         self._position_timeout = position_timeout
@@ -113,8 +117,7 @@ class StateHub:
         # As JSON text, because it can be long and every client gets the same.
         self._queue: str | None = None
         self._queue_version: int | None = None
-        self._ids: list[TracklistId] = []
-        self._heard: TracklistId | None = None
+        self._passed_over: TracklistId | None = None
 
         self._subscriptions: set[Subscription] = set()
         self._timer: asyncio.TimerHandle | None = None
@@ -180,15 +183,6 @@ class StateHub:
         if not length:
             return False
         return length - playback.position_at(self._clock()) < ENDING
-
-    @property
-    def heard(self) -> TracklistId | None:
-        """The entry that is current or was the last one, if it is in the queue.
-
-        Mopidy forgets it when the last song ends. Without it, everything that
-        was heard would look like new, and be played again.
-        """
-        return self._heard
 
     def make_snapshot(self) -> str:
         state = self._encode_sections(SECTIONS) if self._is_complete() else "null"
@@ -300,34 +294,65 @@ class StateHub:
 
     async def _read_playback(self, *, after_event: bool) -> bool:
         playback = self._core.playback
-        state, tl_track, stream_title = await self._core_lane.call(
-            lambda: playback.get_state().join(
-                playback.get_current_tl_track(), playback.get_stream_title()
+        tracklist = self._core.tracklist
+        reads = await self._core_lane.call(
+            lambda: (
+                playback.get_state()
+                .join(
+                    playback.get_current_tl_track(),
+                    playback.get_stream_title(),
+                    tracklist.get_tl_tracks(),
+                    tracklist.get_random(),
+                )
+                .map(self._find_place)
             ),
             self._read_timeout,
         )
+        state, tl_track, stream_title, heard = reads
+        if tl_track and state == PlaybackState.PLAYING and heard != tl_track.tlid:
+            await self._pass_over(tl_track.tlid)
         # Mopidy may say that it plays without a song: for good when the current
         # one was removed and the next could not be started.
         if tl_track is None:
             state = PlaybackState.STOPPED
-        else:
-            self._heard = tl_track.tlid
         position = (
             None if state == PlaybackState.STOPPED else await self._read_position()
         )
         read = Playback(
             state=state,
-            current=tl_track and make_entry(tl_track),
+            current=None if tl_track is None else make_entry(tl_track),
             stream_title=stream_title,
             position_ms=position or 0,
             sampled_at=self._clock(),
-            heard=self._heard if tl_track is None else None,
+            heard=None if tl_track and tl_track.tlid == heard else heard,
         )
         last = self._playback
         self._playback = follow_up(
             last, read, sampled=position is not None, after_event=after_event
         )
         return self._playback is not last
+
+    def _find_place(
+        self,
+        answers: Iterable[Any],
+    ) -> tuple[PlaybackState, TlTrack | None, str | None, TracklistId | None]:
+        """Runs in the lane's thread, as the bookmark needs."""
+        state, tl_track, stream_title, entries, random = answers
+        heard = self._bookmark.see(
+            [entry.tlid for entry in entries],
+            None if tl_track is None else tl_track.tlid,
+            random=random,
+        )
+        return state, tl_track, stream_title, heard
+
+    async def _pass_over(self, tlid: TracklistId) -> None:
+        """Leave a removed song, once: the next one may need time to start."""
+        if tlid == self._passed_over:
+            return
+        self._passed_over = tlid
+        await self._core_lane.call(
+            lambda: pass_over(self._core, self._bookmark, tlid), self._read_timeout
+        )
 
     async def _read_position(self) -> int | None:
         """Ask the audio output, because core would wait for the track's backend."""
@@ -373,15 +398,4 @@ class StateHub:
         last = self._queue
         self._queue = await asyncio.to_thread(encode_queue, tl_tracks)
         self._queue_version = version
-        self._follow_heard([tl_track.tlid for tl_track in tl_tracks])
         return last != self._queue
-
-    def _follow_heard(self, ids: list[TracklistId]) -> None:
-        """If the entry heard last is gone, the nearest one before it takes over."""
-        before, self._ids = self._ids, ids
-        if self._heard is None or self._heard in ids:
-            return
-        left = set(ids)
-        earlier = before[: before.index(self._heard)] if self._heard in before else []
-        self._heard = next((tlid for tlid in reversed(earlier) if tlid in left), None)
-        self._mark_dirty("playback", after_event=False)

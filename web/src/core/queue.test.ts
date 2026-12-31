@@ -47,6 +47,16 @@ test("a finished queue was played up to the song heard last", () => {
   });
 });
 
+test("a song that plays although it was removed does not hide the order", () => {
+  const removed = entry(9);
+  expect(splitQueue(queue, { current: removed, heard: 2 }, false)).toEqual({
+    ordered: true,
+    played: [a, b],
+    current: null,
+    next: [c, d],
+  });
+});
+
 test.each([
   ["it has left the queue", 9, false],
   ["random mode is on", 2, true],

@@ -6,16 +6,16 @@ it never waits for a lookup.
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from functools import partial
 from http import HTTPStatus
 from typing import Any, Literal
 
 from mopidy.core import CoreProxy
 from mopidy.models import TlTrack, Track
-from mopidy.types import TracklistId
 
 from .api import ApiError, CommandHandler, invalid, not_done
+from .bookmark import Bookmark, Look, look
 from .bridge import MopidyFuture, switched, then
 from .hub import StateHub
 from .links import to_uri
@@ -35,24 +35,19 @@ type Place = Literal["now", "next", "end"]
 
 def add(
     core: CoreProxy,
+    bookmark: Bookmark,
     tracks: Sequence[Track],
     place: Place,
     *,
     ending: bool,
-    heard: TracklistId | None,
 ) -> MopidyFuture[Any]:
     tracklist = core.tracklist
     if place == "end":
         return tracklist.add(tracks)
 
-    def insert(seen: Iterable[Any]) -> MopidyFuture[Any]:
-        # The current song's index and its ID, and the index of what was heard.
-        current, playing, last = seen
-        if current is not None:
-            last = current
-        # Where nothing was heard, the first of the queue is the next one.
-        position = 0 if last is None else last + 1
-        if place == "next" and current is not None and ending:
+    def insert(seen: Look) -> MopidyFuture[Any]:
+        position = seen.after_current
+        if place == "next" and seen.is_current_queued and ending:
             position += 1  # Mopidy has already chosen the song after this one.
         added = tracklist.add(tracks, at_position=position)
         if place == "next":
@@ -60,17 +55,11 @@ def add(
 
         def start(new: list[TlTrack]) -> MopidyFuture[None]:
             # Or the next command would still act on the song that was left.
-            return switched(core, core.playback.play(tlid=new[0].tlid), playing)
+            return switched(core, core.playback.play(tlid=new[0].tlid), seen.current)
 
         return then(added, start)
 
-    # Without arguments, `index` is that of the current song.
-    return then(
-        tracklist.index().join(
-            core.playback.get_current_tlid(), tracklist.index(tlid=heard)
-        ),
-        insert,
-    )
+    return then(look(core, bookmark), insert)
 
 
 async def find_tracks(
@@ -132,12 +121,14 @@ class AddHandler(CommandHandler):
         *,
         sources: Sources,
         hub: StateHub,
+        bookmark: Bookmark,
         memory: SongMemory,
         places: frozenset[Place],
         **options: Any,
     ) -> None:
         super().initialize(**options)
         self._places = places
+        self._bookmark = bookmark
         self._sources, self._hub, self._memory = sources, hub, memory
 
     async def post(self) -> None:
@@ -173,10 +164,10 @@ class AddHandler(CommandHandler):
         )
         if not tracks:
             raise ApiError(HTTPStatus.NOT_FOUND, "not_found", "There is no such song.")
-        ending, heard = self._hub.is_ending(), self._hub.heard
+        ending = self._hub.is_ending()
         left = COMMAND_LIMIT - (loop.time() - started)
         await self.run_command(
-            lambda core: add(core, tracks, place, ending=ending, heard=heard),
+            lambda core: add(core, self._bookmark, tracks, place, ending=ending),
             left,
         )
         self.set_status(204)

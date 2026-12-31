@@ -9,6 +9,7 @@ import pytest
 from mopidy.models import Album, Artist, Track
 from mopidy.types import DurationMs, TracklistId, Uri
 
+from mopidy_coffee.bookmark import Bookmark
 from mopidy_coffee.bridge import ActorLane, MopidyFuture, MopidyTimeout
 from mopidy_coffee.hub import StateHub
 from mopidy_coffee.player_api import go_play
@@ -741,7 +742,7 @@ def test_mopidy_says_it_plays_but_has_no_song(state: str) -> None:
             assert playback["positionMs"] == 0
 
             # One press of play, which is what the page now offers.
-            go_play(mopidy.core).get(timeout=LIMIT)
+            go_play(mopidy.core, Bookmark()).get(timeout=LIMIT)
             hub.on_core_event("track_playback_started")
 
             playback = (await client.until("playback"))["playback"]

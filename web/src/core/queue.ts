@@ -6,7 +6,7 @@ export type SplitQueue =
   | { ordered: true; played: Entry[]; current: Entry | null; next: Entry[] }
   | { ordered: false; entries: Entry[] };
 
-/** The current entry, and without one the last that was heard. */
+/** The current entry, and without one in the queue the last that was heard. */
 export type Place = { current: Entry | null; heard?: number | undefined };
 
 /**
@@ -19,15 +19,15 @@ export function splitQueue(
   { current, heard }: Place,
   random: boolean,
 ): SplitQueue {
-  const index = random
-    ? -1
-    : queue.findIndex(({ tlid }) => tlid === (current ? current.tlid : heard));
-  const found = queue[index];
-  if (!found) return { ordered: false, entries: queue };
+  const indexOf = (id: number | undefined) =>
+    random ? -1 : queue.findIndex(({ tlid }) => tlid === id);
+  const at = indexOf(current?.tlid);
+  const index = at === -1 ? indexOf(heard) : at;
+  if (index === -1) return { ordered: false, entries: queue };
   return {
     ordered: true,
-    played: queue.slice(0, current ? index : index + 1),
-    current: current && found,
+    played: queue.slice(0, at === -1 ? index + 1 : index),
+    current: queue[at] ?? null,
     next: queue.slice(index + 1),
   };
 }

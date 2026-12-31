@@ -82,7 +82,7 @@ class Playback:
     stream_title: str | None
     position_ms: int
     sampled_at: float
-    # Without a current song: the entry up to which the queue was heard.
+    # Without a current entry in the queue: the one up to which the queue was heard.
     heard: TracklistId | None = None
 
     def position_at(self, now: float) -> int:

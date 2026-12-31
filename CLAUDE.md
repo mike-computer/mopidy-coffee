@@ -51,6 +51,7 @@ make e2e          # journeys in Chromium and WebKit against a real Mopidy of the
 | `src/mopidy_coffee/` | The extension: `__init__.py` registers it, `webpath.py` checks the configured path, `web.py` holds the routes |
 | `src/mopidy_coffee/bridge.py` | The only code that waits on Mopidy: one `ActorLane` per actor |
 | `src/mopidy_coffee/hub.py`, `state.py`, `frontend.py` | Live state: the cache and what each client still has to be told, its JSON, and the event listener |
+| `src/mopidy_coffee/bookmark.py` | Where the queue stands, also after its last song: the hub and every command that depends on the current song ask it, with `look` |
 | `src/mopidy_coffee/api.py` | HTTP handlers. A command is a subclass of `CommandHandler` |
 | `src/mopidy_coffee/player_api.py` | The player's commands: `api/playback/*` and `api/mixer/*` |
 | `src/mopidy_coffee/queue_api.py` | The queue's commands and undo, `api/queue/*`, and the modes, `api/options` |
