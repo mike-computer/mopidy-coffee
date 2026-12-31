@@ -12,7 +12,8 @@ MAX_TRACKS = 100
 MAX_ARTISTS = 50
 MAX_ALBUMS = 50
 MAX_OPENED_TRACKS = 500  # For an album, an artist or a link.
-MAX_LISTED = 2000  # Entries of a folder.
+MAX_LISTED = 2000  # Entries of a folder, or albums of an artist.
+FOLDER_SONGS = 100  # So many are looked up, and can be added at once.
 
 # Letters that Unicode does not decompose into a plain letter and a mark.
 LETTERS = str.maketrans({"đ": "d", "ø": "o", "ł": "l", "æ": "ae", "œ": "oe"})
@@ -29,7 +30,7 @@ class Answer:
     albums: tuple[Album, ...] = ()
     # Only of a folder, which is neither cached nor merged as an `Answer`.
     folders: tuple[Ref, ...] = ()
-    more: bool = False  # The folder or playlist has more entries than are listed.
+    more: bool = False  # There is more than is listed.
 
     def __len__(self) -> int:  # All items, so that an empty answer is falsy.
         return len(self.tracks) + len(self.artists) + len(self.albums)
@@ -48,8 +49,8 @@ def from_search(result: SearchResult | None) -> Answer:
 
 
 def from_tracks(tracks: Iterable[Track]) -> Answer:
-    known = (track for track in tracks if track.uri != UNKNOWN_URI)
-    return Answer(tuple(known)[:MAX_OPENED_TRACKS])
+    known = tuple(track for track in tracks if track.uri != UNKNOWN_URI)
+    return Answer(known[:MAX_OPENED_TRACKS], more=len(known) > MAX_OPENED_TRACKS)
 
 
 def from_refs(refs: tuple[Ref, ...]) -> Answer:
@@ -113,6 +114,7 @@ def merge(first: Answer, second: Answer) -> Answer:
         first.tracks + second.tracks,
         first.artists + second.artists,
         first.albums + second.albums,
+        more=first.more or second.more,
     )
 
 
@@ -155,7 +157,7 @@ def in_album_order(answer: Answer) -> Answer:
             track.track_no or 0,
         ),
     )
-    return Answer(tuple(tracks), answer.artists, answer.albums)
+    return replace(answer, tracks=tuple(tracks))
 
 
 def says_more(track: Track) -> bool:
@@ -220,12 +222,22 @@ def make_search_rows(found: Answer, text: str) -> Json:
     }
 
 
-def make_rows(found: Answer) -> Json:
-    """The rows in the order of the source."""
+def make_rows(found: Answer, *, alike: bool = False) -> Json:
+    """The rows of what was opened, in the order of the source.
+
+    With `alike`, songs that look the same stay apart: an album or a link lists
+    what it has, while an artist's page is joined from several answers.
+    """
+    tracks = _track_rows(found.tracks, alike=alike)
+    artists = _artist_rows(found.artists)
+    albums = _album_rows(found.albums)
     return {
-        "tracks": _track_rows(found.tracks)[:MAX_OPENED_TRACKS],
-        "artists": _artist_rows(found.artists)[:MAX_ARTISTS],
-        "albums": _album_rows(found.albums)[:MAX_ALBUMS],
+        "tracks": tracks[:MAX_OPENED_TRACKS],
+        "artists": artists[:MAX_LISTED],
+        "albums": albums[:MAX_LISTED],
+        "more": found.more
+        or len(tracks) > MAX_OPENED_TRACKS
+        or max(len(artists), len(albums)) > MAX_LISTED,
     }
 
 
@@ -235,12 +247,15 @@ def make_folder_rows(found: Answer) -> Json:
     for ref in found.folders:
         row = {"uri": ref.uri, "name": make_title(ref.name, ref.uri)}
         folders.setdefault(ref.uri, row)
+    tracks = _track_rows(found.tracks, alike=True)  # Parts of an audio book.
     return {
         "folders": list(folders.values()),
-        "tracks": _track_rows(found.tracks, alike=True),  # Parts of an audio book.
+        "tracks": tracks,
         "artists": _artist_rows(found.artists),
         "albums": _album_rows(found.albums),
         "more": found.more,
+        # Its songs cannot be added together.
+        "tooMany": found.more or len(tracks) > FOLDER_SONGS,
     }
 
 

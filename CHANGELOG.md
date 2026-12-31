@@ -20,6 +20,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - A song that is removed while it loads is passed over. It used to play anyway, the queue's buttons failed meanwhile, and the queue then started from the front.
+- "Undo" stays when it could not be done because Mopidy was busy or the connection was lost, and waits while a message hides it.
+- One album without a cover no longer hides the covers of others that were asked for with it.
+- Opening a folder on a slow disk holds up the controls for one song at most, not for 25.
+- An album whose songs all have the same title and length, such as an audio book, is listed and added as a whole; an artist's page lists all albums, not only 50.
+- A page that the browser kept from before an upgrade loads itself again.
 - After the last song of the queue, songs that were heard stay marked as played. A song that is added then is the one that plays, instead of the old songs from the start.
 - Videos from YouTube no longer say that they are from an album named "YouTube Playlist".
 

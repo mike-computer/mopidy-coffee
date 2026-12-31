@@ -183,8 +183,13 @@ After the user has removed, cleared, moved or shuffled, the place for messages S
 - **THEN** no offer appears
 
 #### Scenario: A step that can no longer be undone is explained
-- **WHEN** an undo fails
+- **WHEN** the server refuses an undo
 - **THEN** a message says that it did not work, and that step is not offered again
+
+#### Scenario: An undo that may still work is offered again
+- **GIVEN** the queue was cleared
+- **WHEN** an undo is not done because Mopidy is busy, or gets no answer
+- **THEN** a message says so, and after it the step is offered again
 
 ### Requirement: An entry can be moved by dragging
 Every template SHALL let the user drag a song that is still to come by its "Move" button, with a finger and with a mouse. The other entries SHALL make room while it is dragged, and the queue SHALL scroll near its edges. One command SHALL be sent, on release, and the entry SHALL stay in its new place until the server shows it. No move SHALL be lost when several songs are moved while Mopidy is busy. A finger anywhere else on an entry SHALL scroll the page.

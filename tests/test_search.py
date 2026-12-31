@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncGenerator, Iterable
 from contextlib import asynccontextmanager
+from functools import partial
 from typing import Any, cast
 
 import pytest
@@ -12,6 +13,7 @@ from mopidy.types import Uri
 
 from mopidy_coffee.results import Json, make_rows, make_search_rows
 from mopidy_coffee.search import Question, clean
+from mopidy_coffee.search_api import answer
 from mopidy_coffee.sources import Sources
 
 from .fakes import Gate, in_event_loop, running_mopidy
@@ -202,8 +204,10 @@ async def test_a_failure_while_reading_names_keeps_the_results() -> None:
             raise RuntimeError("broken")
 
     async with question(library(Broken, track(1, "mua"))) as asked:
-        rows = await search(asked, "mua")
+        with pytest.raises(RuntimeError, match="broken"):
+            await asked.search("mua")
 
+    rows = make_search_rows(asked.found, "mua")
     assert column(rows["tracks"], "title") == ["mua"]
 
 
@@ -375,7 +379,8 @@ async def test_an_album_that_no_longer_exists_is_empty(
     async with question(shelf({uri: held})) as asked:
         await asked.open_uri(uri)
 
-    assert make_rows(asked.found) == {"tracks": [], "artists": [], "albums": []}
+    rows = make_rows(asked.found)
+    assert rows == {"tracks": [], "artists": [], "albums": [], "more": False}
 
 
 @pytest.mark.parametrize(
@@ -425,3 +430,24 @@ async def test_a_youtube_artist_is_searched_and_not_browsed() -> None:
 
     assert column(make_rows(asked.found)["tracks"], "title") == ["Song"]
     assert library.calls == ["search any queen official"]
+
+
+@in_event_loop
+async def test_a_search_that_fails_halfway_keeps_its_rows_and_says_so() -> None:
+    class Locked(Listing):
+        def get_distinct(self, field: Any, query: Any = None) -> set[str]:
+            raise OSError("database is locked")
+
+    locked = library(Locked, Track(uri=Uri("lib:1"), name="mua"))
+    with running_mopidy(libraries={"lib": locked}):
+        sources = Sources()
+        sources.start()
+        [source] = [s for s in await sources.ready() if s.id == "lib"]
+        message = await answer(
+            source,
+            partial(Question.search, text="mua"),
+            partial(make_search_rows, text="mua"),
+        )
+
+    assert message["status"] == "failed"
+    assert column(message["tracks"], "title") == ["mua"]

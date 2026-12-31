@@ -227,6 +227,10 @@ test.each([
     await pass(20_000);
     act(enter.live);
 
+    // It has waited, and now has its whole time.
+    await pass(19_999);
+    expect(offered()).not.toBeNull();
+    await pass(1);
     expect(offered()).toBeNull();
     expect(said()).toBe("");
   },
@@ -297,3 +301,39 @@ test("a failure is shown before an offer to undo", async () => {
   expect(said()).toBe("Song removed");
   expect(offered()).not.toBeNull();
 });
+
+test("An offer to undo waits behind a failure", async () => {
+  showOffers();
+  await fail("play", 500);
+  answerSteps();
+  await step("Queue cleared");
+  expect(offered()).toBeNull();
+  await pass(60_000);
+
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+
+  expect(said()).toBe("Queue cleared");
+  await pass(20_000);
+  expect(offered()).toBeNull();
+});
+
+test.each([
+  ["Mopidy was busy", 504, '{"sent": false}', true],
+  ["there was no answer", 504, '{"sent": true}', true],
+  ["the server refused it", 404, null, false],
+])(
+  "An undo that may still work is offered again (%s)",
+  async (_, status, body, again) => {
+    showOffers();
+    await step("Queue cleared");
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(new Response(body, { status })),
+    );
+
+    await press();
+    await pass(60_000);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+
+    expect(offered() !== null).toBe(again);
+  },
+);

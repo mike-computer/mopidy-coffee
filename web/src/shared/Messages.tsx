@@ -1,10 +1,10 @@
 /** The only content of a template's place `notice`. */
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
 import { useCommand } from "../core/commands";
 import { dismissNotice, useNotice, useSaid } from "../core/notice";
 import { type AppStatus, useAppStatus } from "../core/store";
-import { holdOffer, undo, useOffer } from "../core/undo";
+import { hideOffer, holdOffer, undo, useOffer } from "../core/undo";
 import { focusQueueHeading } from "./QueueControls";
 
 const problems: Record<Exclude<AppStatus, "live">, string> = {
@@ -76,7 +76,9 @@ export function Messages({ heir }: { heir?: Heir }) {
   const step = useOffer();
   const said = useSaid();
   const failure = status === "live" ? notice : null;
-  const offer = status === "live" && failure === null ? step : undefined;
+  const hidden = status !== "live" || failure !== null;
+  const offer = hidden ? undefined : step;
+  useEffect(() => (hidden ? hideOffer() : undefined), [hidden]);
   const text =
     status === "live"
       ? (failure ?? said ?? offer?.text ?? null)

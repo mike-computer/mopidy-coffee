@@ -531,3 +531,21 @@ async def test_a_page_that_leaves_does_not_cancel_the_download_of_others(
 
     assert loaded
     assert loaded.data == JPEG
+
+
+def test_a_cover_that_a_source_names_as_none_does_not_hide_the_others(
+    tmp_path: Path,
+) -> None:
+    found = pictures({"pics:1": [image("https://img.example/1.jpg", 300)]})
+    # As mopidy-youtube answers for a playlist that is gone.
+    cast(dict[str, Any], found.images)["pics:gone"] = None
+    cast(dict[str, Any], found.images)["pics:odd"] = [None]
+    with (
+        running_mopidy(libraries={"pics": found}) as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        body = {"uris": ["pics:gone", "pics:1", "pics:odd"]}
+        ids = server.post(COVERS, body).json()["covers"]
+
+    assert ids["pics:1"]
+    assert ids["pics:gone"] is ids["pics:odd"] is None

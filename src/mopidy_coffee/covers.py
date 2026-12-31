@@ -5,7 +5,7 @@ A page names music, and gets the ID of its cover; it never names an image.
 
 import asyncio
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 
@@ -128,13 +128,25 @@ class Covers:
 
         try:
             images = await source.ask(("images", uris), send, background=True)
-            self._found.update({uri: choose(images.get(Uri(uri), ())) for uri in uris})
+            for uri in uris:
+                self._found[uri] = self._choose(source, uri, images)
         except Exception as error:
             logger.debug("%s could not say what covers it has: %r", source.name, error)
             self._found.update(dict.fromkeys(uris))
         finally:
             for uri in uris:
                 del self._asking[uri]
+
+    def _choose(
+        self, source: Source, uri: str, images: Mapping[Uri, Iterable[Image] | None]
+    ) -> str | None:
+        """One odd entry must not cost the others their covers."""
+        try:
+            # mopidy-youtube names a playlist that is gone, with None.
+            return choose(images.get(Uri(uri)) or ())
+        except Exception as error:
+            logger.debug("%s gave odd covers of %s: %r", source.name, uri, error)
+            return None
 
     def address(self, id: str) -> str | None:
         """The address of the image of an ID that has been given out."""

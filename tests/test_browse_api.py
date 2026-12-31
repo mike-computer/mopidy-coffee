@@ -2,6 +2,7 @@
 
 import threading
 from collections.abc import Generator, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, ClassVar, cast
@@ -469,3 +470,45 @@ def test_a_source_needs_a_root_and_a_way_to_browse_it(tmp_path: Path) -> None:
     assert start["sources"] == []
     assert [s["status"] for s in unsupported[0]["sources"]] == ["not_supported"]
     assert unsupported[1:] == [{"type": "end", "reason": "complete"}]
+
+
+def test_songs_of_a_source_without_a_lookup_for_many_are_looked_up_one_by_one(
+    tmp_path: Path,
+) -> None:
+    class OneByOne(backend.LibraryProvider):
+        """Like `file`: Mopidy's own `lookup_many` calls `lookup` for each song."""
+
+        root_directory = Ref.directory(uri=Uri("shelf:root"), name="Shelf")
+        gate = Gate()
+
+        def browse(self, uri: Uri) -> list[Ref]:
+            return songs(3)
+
+        def lookup(self, uri: Uri) -> list[Track]:
+            if uri == "shelf:song:1":
+                self.gate.pass_through()
+            order.append(uri)
+            return [Track(uri=uri, name=uri, length=DurationMs(1000))]
+
+        def search(self, query: Any, uris: Any = None, exact: bool = False) -> Any:
+            order.append("search")
+            return SearchResult()
+
+    order: list[str] = []
+    OneByOne.gate.close()
+    with (
+        serving(tmp_path, shelf=OneByOne) as (mopidy, server),
+        ThreadPoolExecutor(1) as other,
+    ):
+        body = {"session": "a", "source": "shelf", "type": "folder"}
+        opened = other.submit(server.post, "/api/open", {**body, "uri": "shelf:root"})
+        OneByOne.gate.wait_until_reached()
+        # Whoever asks the source now waits for one song, not for all of them.
+        backends = mopidy.library_backends
+        waiting = backends["shelf"].library.search(query={"any": ["x"]})
+        OneByOne.gate.open()
+        waiting.get(timeout=LIMIT)
+        assert opened.result(timeout=LIMIT).status == 200
+
+    songs_and_search = ["shelf:song:0", "shelf:song:1", "search", "shelf:song:2"]
+    assert order == songs_and_search

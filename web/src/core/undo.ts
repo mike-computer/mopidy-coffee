@@ -8,6 +8,8 @@ const OFFER = 20_000;
 
 let timer: number | undefined;
 let held = false;
+/** How many places for messages show something else instead. */
+let hiding = 0;
 
 /** Send a command and, if it made a step, offer to undo it. */
 export async function runStep(
@@ -33,8 +35,16 @@ export async function undo(): Promise<void> {
       moves: moves.filter(({ tlid }) => tlid !== moved),
     }));
   }
-  await sendCommand("undo", "queue/undo", { undo: step.undo });
-  // Also after a failure, which is explained: it would only fail again.
+  const { result } = await sendCommand("undo", "queue/undo", {
+    undo: step.undo,
+  });
+  if (result === "not-done" || result === "uncertain") {
+    // The server may still have the step: a cleared queue must not be lost to
+    // a moment without a connection. If it was undone after all, it says so.
+    count();
+    return;
+  }
+  // Also after it was refused, which is explained: it would only be again.
   store.setState(({ steps }) => ({
     steps: steps.filter((other) => other !== step),
   }));
@@ -45,6 +55,16 @@ export function holdOffer(hold: boolean): void {
   if (held === hold) return;
   held = hold;
   count();
+}
+
+/** A message stands in its place: the offer waits. Returns how to end that. */
+export function hideOffer(): () => void {
+  hiding += 1;
+  count();
+  return () => {
+    hiding -= 1;
+    count();
+  };
 }
 
 /** The step that is offered to be undone. */
@@ -63,7 +83,7 @@ function offer(step: Step): void {
 
 function count(): void {
   window.clearTimeout(timer);
-  if (held) return;
+  if (held || hiding > 0) return;
   timer = window.setTimeout(() => {
     store.setState({ steps: [] });
   }, OFFER);

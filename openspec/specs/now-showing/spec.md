@@ -142,7 +142,7 @@ Every template SHALL say in words when it is connecting, waiting for Mopidy, bus
 - **THEN** it shows the template's frame and the status, and claims neither an empty queue nor that nothing is playing
 
 ### Requirement: Failed commands are explained
-Every template SHALL show the newest failed command in words, whole also with a large default font, in every view, without covering a control or moving other parts, and announce it to screen readers. It SHALL stay until the user dismisses it or sends the command again. While the connection status is not live, the status SHALL be shown instead, and the failure afterwards. An offer to undo SHALL wait until neither is shown.
+Every template SHALL show the newest failed command in words, whole also with a large default font, in every view, without covering a control or moving other parts, and announce it to screen readers. It SHALL stay until the user dismisses it or sends the command again. While the connection status is not live, the status SHALL be shown instead, and the failure afterwards. An offer to undo SHALL wait until neither is shown, and then have its whole time.
 
 #### Scenario: A failed command is explained until it is dismissed
 - **GIVEN** the page is live
@@ -159,6 +159,11 @@ Every template SHALL show the newest failed command in words, whole also with a 
 - **GIVEN** "Song removed" is offered to be undone
 - **WHEN** another command fails and the user activates "Dismiss"
 - **THEN** the failure is shown in its place, and then the offer again
+
+#### Scenario: An offer to undo waits behind a failure
+- **GIVEN** a failed command is shown
+- **WHEN** the queue is cleared, and the failure is dismissed a minute later
+- **THEN** "Undo" is offered for 20 seconds
 
 ### Requirement: Shortened text can be read in full
 Wherever a title, artist or album may be shortened, activating it SHALL open a dialog with the full title, the stream title, all artists, the album, the length and the cover of the track. Its address SHALL be shown only when the title is no more than the last part of it. It SHALL work by touch, mouse and keyboard.

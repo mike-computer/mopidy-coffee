@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { useShowCurrent } from "../../core/page";
 import { groupQueue, useQueue } from "../../core/queue";
 import { useAppState } from "../../core/store";
-import { useWaits } from "../../core/waits";
+import { useWaits, Waits } from "../../core/waits";
 import { QueueRow } from "./QueueRow";
 
 /** Put the current entry at the top, below the heading that names it. */
@@ -37,23 +37,20 @@ export function QueueList() {
       {queue && queue.length > 0 && (
         // One list: a row that changes its group stays the same element, with
         // its focus and its drawing, and the headings move around it.
-        <ol role="list">
-          {groupQueue(queue, { current, heard }, random).flatMap(
-            ({ id, title, rows }) => [
-              <li key={id}>
-                <h3 className="pour-group">{title}</h3>
-              </li>,
-              ...rows.map(({ entry, state }) => (
-                <QueueRow
-                  key={entry.tlid}
-                  entry={entry}
-                  state={state}
-                  wait={waits.get(entry.tlid)}
-                />
-              )),
-            ],
-          )}
-        </ol>
+        <Waits value={waits}>
+          <ol role="list">
+            {groupQueue(queue, { current, heard }, random).flatMap(
+              ({ id, title, rows }) => [
+                <li key={id}>
+                  <h3 className="pour-group">{title}</h3>
+                </li>,
+                ...rows.map(({ entry, state }) => (
+                  <QueueRow key={entry.tlid} entry={entry} state={state} />
+                )),
+              ],
+            )}
+          </ol>
+        </Waits>
       )}
     </div>
   );

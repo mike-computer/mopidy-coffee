@@ -1,11 +1,14 @@
 /** How long each song to come still has to wait. */
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useEffect, useMemo, useState } from "react";
 
 import { positionAt } from "./position";
 import { splitQueue } from "./queue";
 import { type Entry, useAppState } from "./store";
 
 const TICK = 10_000;
+
+/** For the rows: with a prop, a pause would draw each of them again. */
+export const Waits = createContext<Map<number, string>>(new Map());
 
 /** A short wait in minutes, a long one in hours. */
 function waitText(ms: number): string {

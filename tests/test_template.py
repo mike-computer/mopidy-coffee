@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from mopidy.core import CoreProxy
 
-from mopidy_coffee import TEMPLATES, Extension
+from mopidy_coffee import TEMPLATES, Extension, __version__
 
 from .fakes import running_mopidy
 from .mopidy_http import Server, running_server, static_files
@@ -132,3 +132,4 @@ def test_the_page_knows_what_is_switched_off(
     assert offered in page
     assert b'data-default-template="line"' in page
     assert page.count(b"data-jumps") == 1
+    assert f'data-version="{__version__}"'.encode() in page

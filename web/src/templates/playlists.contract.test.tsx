@@ -552,7 +552,7 @@ describeTemplates("playlists", (show) => {
   test("A cut playlist says what adding takes", async () => {
     await ready();
 
-    await opened({ tracks: songs(3), more: true });
+    await opened({ tracks: songs(500), more: true });
 
     expect(said()).toContain("Only the first 500 songs are listed.");
     expect(facts()).toBe("Playlist · adds its first 500 songs");

@@ -11,6 +11,7 @@ import type { Entry } from "../../core/store";
 import { artistsText } from "../../shared/music";
 import { MusicText } from "../../shared/MusicText";
 import { PlayEntry, RowActions } from "../../shared/QueueControls";
+import { Wait } from "../../shared/Wait";
 import { Badge } from "./Badge";
 import { Cover } from "./Cover";
 import {
@@ -42,7 +43,6 @@ export const QueueRow = memo(
     before,
     after,
     headed,
-    wait,
   }: {
     entry: Entry;
     state: RowState;
@@ -51,8 +51,6 @@ export const QueueRow = memo(
     after: number | null;
     /** A heading stands above, through which the route has changed its lane. */
     headed: boolean;
-    /** How long it still waits, where that is known. */
-    wait: string | undefined;
   }) {
     const { line } = sourceOf(entry.uri);
     return (
@@ -108,7 +106,9 @@ export const QueueRow = memo(
               </button>
               {/* Not in the button: on a wide screen it stands elsewhere. Its
                   room is kept, so that a pause does not move the list. */}
-              {state === "next" && <span className="line-wait">{wait}</span>}
+              {state === "next" && (
+                <Wait tlid={entry.tlid} className="line-wait" />
+              )}
             </div>
             <RowActions
               entry={entry}
@@ -128,6 +128,5 @@ export const QueueRow = memo(
     old.before === next.before &&
     old.after === next.after &&
     old.headed === next.headed &&
-    old.wait === next.wait &&
     sameEntry(old.entry, next.entry),
 );

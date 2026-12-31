@@ -29,7 +29,7 @@ Lets everyone browse the folders of the sources, and get from a song to its arti
 - **THEN** the response is 400 with code `invalid_request`, and no source is asked
 
 ### Requirement: A folder can be opened
-`POST <path>/api/open` with the type `folder` SHALL list the folders, artists, albums, playlists and songs directly in a folder, in the order of the source. Playlists SHALL be listed as albums. If the folder has at most 100 songs of its own, their details SHALL be looked up, 25 at a time. At most 2,000 entries SHALL be listed, and the message SHALL say when there are more.
+`POST <path>/api/open` with the type `folder` SHALL list the folders, artists, albums, playlists and songs directly in a folder, in the order of the source. Playlists SHALL be listed as albums. If the folder has at most 100 songs of its own, their details SHALL be looked up, 25 at a time where the source can look up many at once, else one by one. At most 2,000 entries SHALL be listed, and the message SHALL say when there are more.
 
 #### Scenario: A folder lists its entries by kind
 - **WHEN** a folder with a subfolder, an artist, an album, a playlist and a song is opened
@@ -66,6 +66,11 @@ Lets everyone browse the folders of the sources, and get from a song to its arti
 #### Scenario: An empty folder has no entries
 - **WHEN** a source lists nothing in a folder, as for one that does not exist or that it refuses to show
 - **THEN** its status is `done` without entries
+
+#### Scenario: Songs of a source without a lookup for many are looked up one by one
+- **GIVEN** a source that looks up each song by itself, such as `file`
+- **WHEN** a folder of it is opened, and somebody else asks the source meanwhile
+- **THEN** the other waits for one song, not for all of them
 
 ### Requirement: Browsing holds up nobody
 Every read of a folder SHALL go through the queue of its source. A folder that is slow SHALL delay neither other sources, commands nor the web server, and others SHALL get their turn between the lookups of a folder.

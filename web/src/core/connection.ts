@@ -8,6 +8,9 @@ const GRACE = 2_000;
 /** Two pings and some slack. */
 const LONGEST_SILENCE = 35_000;
 
+/** The version for which this tab has loaded the page again. */
+const RELOADED = "mopidy-coffee:reloaded-for";
+
 /**
  * Keep the store up to date while the page is visible.
  *
@@ -20,7 +23,8 @@ export function startConnection({
 } = {}): () => void {
   let close: (() => void) | null = null;
   let failures = 0;
-  let version: string | null = null;
+  // The server writes it into the page; `vite dev` does not.
+  let version = document.documentElement.dataset["version"] ?? null;
   let retryTimer: number | undefined;
   let silenceTimer: number | undefined;
   let graceTimer: number | undefined;
@@ -78,7 +82,16 @@ export function startConnection({
 
   function checkVersion(current: string): boolean {
     version ??= current;
-    if (version === current) return true;
+    if (version === current) {
+      window.sessionStorage.removeItem(RELOADED);
+      return true;
+    }
+    if (window.sessionStorage.getItem(RELOADED) === current) {
+      // A cache on the way gave the old page again. Better old than a loop.
+      version = current;
+      return true;
+    }
+    window.sessionStorage.setItem(RELOADED, current);
     stop();
     reload();
     return false;

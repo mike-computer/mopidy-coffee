@@ -233,6 +233,7 @@ def test_the_playlists_of_every_source_are_listed(tmp_path: Path) -> None:
                 "trackCount": None,
             }
         ],
+        "tooMany": False,
         "more": False,
     }
     assert names(by_source["tube"]) == ["Beta", "Alpha"]  # As the source has them.
@@ -643,7 +644,7 @@ def test_an_address_that_is_there_twice_has_its_first_title(tmp_path: Path) -> N
 @pytest.mark.parametrize(
     "known",
     [
-        {"artists": frozenset([Artist(name="Ann")])},
+        {"artists": frozenset([Artist(name="Ann")]), "length": DurationMs(1000)},
         {"length": DurationMs(1000)},
     ],
 )

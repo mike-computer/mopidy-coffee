@@ -19,8 +19,8 @@ from .bookmark import Bookmark, Look, look
 from .bridge import MopidyFuture, switched, then
 from .hub import StateHub
 from .links import to_uri
-from .results import Answer, make_folder_rows, make_rows
-from .search import FOLDER_SONGS, Question, can_open_uri
+from .results import FOLDER_SONGS, Answer, make_folder_rows, make_rows
+from .search import Question, can_open_uri
 from .search_api import read_text
 from .song_memory import SongMemory
 from .sources import Source, Sources, find_owner
@@ -109,10 +109,10 @@ async def find_tracks(
 
 
 def listed_tracks(found: Answer, *, folder: bool) -> list[Track]:
-    """The songs that the opened page shows: duplicates are listed once."""
+    """The songs that the opened page shows: each address once."""
     tracks = {track.uri: track for track in found.tracks}
-    render = make_folder_rows if folder else make_rows
-    return [tracks[row["uri"]] for row in render(found)["tracks"]]
+    rows = make_folder_rows(found) if folder else make_rows(found, alike=True)
+    return [tracks[row["uri"]] for row in rows["tracks"]]
 
 
 class AddHandler(CommandHandler):

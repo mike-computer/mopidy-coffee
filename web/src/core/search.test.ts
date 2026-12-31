@@ -487,10 +487,10 @@ test.each([
 });
 
 test("A cut folder says so", async () => {
-  await opened({ folders: [folder("Sub")], more: true });
+  await opened({ folders: [folder("Sub"), folder("Other")], more: true });
 
   expect(noteOf(level())).toEqual({
-    text: "Only the first 2000 entries are listed.",
+    text: "Only the first 2 entries are listed.",
     action: null,
   });
 });
@@ -586,7 +586,7 @@ test.each([
   [playlists, {}, "There are no playlists yet."],
   [
     playlists,
-    { albums: albums(3), more: true },
+    { albums: albums(2000), more: true },
     "Only the first 2000 entries are listed.",
   ],
   [friday, songs(...Array.from("abcdefghijkl")), "12 songs"],
@@ -595,7 +595,7 @@ test.each([
   [
     friday,
     { ...songs("a", "b"), more: true },
-    "Only the first 500 songs are listed.",
+    "Only the first 2 songs are listed.",
   ],
 ])("a note about playlists (%#)", async (subject, rows, text) => {
   openSubject(subject, 0);
@@ -639,4 +639,20 @@ test("asking again drops the request that still runs", async () => {
   expect(server.requests).toHaveLength(2);
   await send(1, start(["m3u"]), answered("m3u", { albums: albums(2) }));
   expect(level().sources[0]!.albums).toHaveLength(2);
+});
+
+test("A list that a playlist was opened from is asked again on the way back", async () => {
+  openSubject(playlists, 0);
+  await send(0, start(["m3u", "tube"]), answered("m3u", { albums: albums(2) }));
+  openSubject(friday, 1);
+  // The server ends the first request for the second.
+  await send(0, { type: "end", reason: "replaced" });
+
+  const [list] = state().levels;
+  expect(noteOf(list!).text).not.toContain("did not answer");
+  refreshOutdated(list!.id);
+
+  expect(request().body).toMatchObject({ type: "playlists" });
+  expect(noteOf(state().levels[0]!).text).toBe("Searching tube…");
+  expect(state().levels[0]!.sources[0]!.albums).toHaveLength(2);
 });

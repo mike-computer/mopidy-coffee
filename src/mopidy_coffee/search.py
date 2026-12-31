@@ -15,6 +15,7 @@ from mopidy.types import DistinctField, Query, SearchField, Uri
 from .bridge import MopidyFuture, in_turn
 from .links import is_web_address
 from .results import (
+    FOLDER_SONGS,
     MAX_LISTED,
     MAX_OPENED_TRACKS,
     Answer,
@@ -49,7 +50,6 @@ NAMES_PER_FIELD: tuple[tuple[DistinctField, int], ...] = (
 SEARCH_ONLY_ARTISTS = ("youtube:", "yt:")
 # How many of the songs that browsing an artist lists are looked up.
 BROWSED_TRACKS = 25
-FOLDER_SONGS = 100  # So many are looked up, and can be added at once.
 DETAILS_LIMIT = 5.0  # For the songs of a playlist; below the limit for adding it.
 
 
@@ -61,6 +61,16 @@ def can_open_uri(source: Source, uri: str) -> bool:
 
 def can_open_artist(source: Source, uri: str | None) -> bool:
     return source.can("search") or _browses_artist(source, uri)
+
+
+def lookup_size(source: Source) -> int:
+    """How many songs to look up in one call.
+
+    Only a source with a lookup of its own for many is quicker with them. The
+    others go through the songs one by one, and a running call cannot be stopped:
+    playback on that source, and with it everybody's controls, would wait.
+    """
+    return BROWSED_TRACKS if source.can("lookup_many") else 1
 
 
 def _browses_artist(source: Source, uri: str | None) -> bool:
@@ -173,23 +183,22 @@ class Question:
     async def _look_up_details(
         self, sources: Iterable[Source], memory: SongMemory
     ) -> None:
-        """Ask their owners about the songs of which only a title is known."""
+        """Ask their owners about the songs of which not enough is known."""
         sources = list(sources)
         unknown: defaultdict[Source, list[str]] = defaultdict(list)
         for track in self.found.tracks:
             # A dead radio station takes 5 s, and has no length anyway.
-            if says_more(track) or is_web_address(track.uri):
+            # A length is missing where a source could not say all at the time.
+            known = says_more(track) and track.length
+            if known or is_web_address(track.uri):
                 continue
             if owner := find_owner(sources, track.uri):
                 unknown[owner].append(track.uri)
         found: list[Track] = []
 
         async def ask(owner: Source, uris: list[str]) -> None:
-            # Only a source with a lookup of its own for many is quicker with them,
-            # and a running call cannot be stopped: so others get their turn.
-            size = BROWSED_TRACKS if owner.can("lookup_many") else 1
             failed = False
-            for part in batched(uris, size, strict=False):
+            for part in batched(uris, lookup_size(owner), strict=False):
                 try:
                     details = await Question(owner)._lookup(part)
                     # Of a song that is gone, `file` still gives the file's
@@ -230,7 +239,7 @@ class Question:
         if len(songs) > FOLDER_SONGS:
             return
         # In parts, so that others can use the backend in between.
-        for part in batched(songs, BROWSED_TRACKS, strict=False):
+        for part in batched(songs, lookup_size(self._source), strict=False):
             self.found = with_details(self.found, await self._lookup(part))
 
     async def _list(self, uri: str) -> tuple[Ref, ...]:
@@ -252,11 +261,12 @@ class Question:
             for ref in refs
             if ref.type in (Ref.ALBUM, Ref.PLAYLIST)
         )
-        self.found = merge(self.found, Answer(albums=albums))
-        tracks = tuple(ref.uri for ref in refs if ref.type == Ref.TRACK)
-        if tracks:
-            found = await self._lookup(tracks[:BROWSED_TRACKS])
-            self.found = merge(self.found, from_tracks(found))
+        self.found = merge(
+            self.found, Answer(albums=albums, more=len(refs) > MAX_LISTED)
+        )
+        tracks = [ref.uri for ref in refs if ref.type == Ref.TRACK][:BROWSED_TRACKS]
+        for part in batched(tracks, lookup_size(self._source), strict=False):
+            self.found = merge(self.found, from_tracks(await self._lookup(part)))
 
     async def _lookup(self, uris: tuple[str, ...]) -> tuple[Track, ...]:
         library = self._source.library
@@ -284,12 +294,8 @@ class Question:
             return
         # Such a source matches only whole words and returns only tracks, so we
         # match its names ourselves and then search for those that fit.
-        try:
-            named = await self._search_names(text)
-        except Exception as error:
-            logger.debug("%s could not search its names: %r", source.name, error)
-        else:
-            yield named
+        # If this fails, the source has failed, and what was found so far is kept.
+        yield await self._search_names(text)
 
     async def _search_names(self, text: str) -> Answer:
         titles = await self._read_names("track_name")

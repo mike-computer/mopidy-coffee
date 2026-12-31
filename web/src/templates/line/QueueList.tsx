@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { useShowCurrent } from "../../core/page";
 import { groupQueue, useQueue } from "../../core/queue";
 import { useAppState } from "../../core/store";
-import { useWaits } from "../../core/waits";
+import { useWaits, Waits } from "../../core/waits";
 import { QueueRow } from "./QueueRow";
 import { Buffer, Through } from "./route";
 import { sourceOf } from "./sources";
@@ -56,44 +56,45 @@ export function QueueList() {
         <div className="line-list">
           {/* One list: a row that changes its group stays the same element,
               with its focus, and the headings move around it. */}
-          <ol role="list">
-            {groupQueue(queue, { current, heard }, random).flatMap(
-              ({ id, title, rows }) => {
-                const first = index.get(rows[0]!.entry.tlid)!;
-                // Shown where it parts what plays, or what was added after the
-                // last song, from the entries above it.
-                const shown =
-                  first > 0 && (id === "now" || (id === "next" && !current));
-                return [
-                  <li key={id} className="line-head">
-                    <h3 className={shown ? "line-group" : "sr-only"}>
-                      {shown && (
-                        <Through
-                          before={lines[first - 1]!}
-                          line={lines[first]!}
+          <Waits value={waits}>
+            <ol role="list">
+              {groupQueue(queue, { current, heard }, random).flatMap(
+                ({ id, title, rows }) => {
+                  const first = index.get(rows[0]!.entry.tlid)!;
+                  // Shown where it parts what plays, or what was added after the
+                  // last song, from the entries above it.
+                  const shown =
+                    first > 0 && (id === "now" || (id === "next" && !current));
+                  return [
+                    <li key={id} className="line-head">
+                      <h3 className={shown ? "line-group" : "sr-only"}>
+                        {shown && (
+                          <Through
+                            before={lines[first - 1]!}
+                            line={lines[first]!}
+                          />
+                        )}
+                        {title}
+                      </h3>
+                    </li>,
+                    ...rows.map(({ entry, state }) => {
+                      const at = index.get(entry.tlid)!;
+                      return (
+                        <QueueRow
+                          key={entry.tlid}
+                          entry={entry}
+                          state={state}
+                          before={lines[at - 1] ?? null}
+                          after={lines[at + 1] ?? null}
+                          headed={shown && at === first}
                         />
-                      )}
-                      {title}
-                    </h3>
-                  </li>,
-                  ...rows.map(({ entry, state }) => {
-                    const at = index.get(entry.tlid)!;
-                    return (
-                      <QueueRow
-                        key={entry.tlid}
-                        entry={entry}
-                        state={state}
-                        before={lines[at - 1] ?? null}
-                        after={lines[at + 1] ?? null}
-                        headed={shown && at === first}
-                        wait={waits.get(entry.tlid)}
-                      />
-                    );
-                  }),
-                ];
-              },
-            )}
-          </ol>
+                      );
+                    }),
+                  ];
+                },
+              )}
+            </ol>
+          </Waits>
           <div className="line-end">
             <Buffer line={lines.at(-1)!} />
             <p>End of the queue</p>

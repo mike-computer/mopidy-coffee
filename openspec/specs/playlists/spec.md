@@ -86,6 +86,15 @@ The details of every song in a saved queue, and those that a lookup for a playli
 - **THEN** both succeed, and the details come from the source
 - **AND** the same holds if the folder for the file cannot be created, and the page is served
 
+#### Scenario: A known length is not forgotten
+- **GIVEN** a song that is remembered with its length
+- **WHEN** it is saved again while its source gives no length
+- **THEN** the remembered length stays
+
+#### Scenario: A song remembered without a length is asked about again
+- **WHEN** a playlist is opened with a song that is remembered without a length
+- **THEN** its source is asked for it
+
 ### Requirement: The queue can be saved as a playlist
 `POST <path>/api/playlists/save` SHALL keep all songs of the queue, in their order and also those that are there twice, as a new playlist in Mopidy's own playlists, the source with the scheme `m3u`. `name` SHALL have 1 to 60 characters, with something other than spaces and dots; spaces around it and line breaks SHALL be cleaned. The response SHALL be 204. Core SHALL be asked only for the queue, and other programs SHALL be told about the new playlist as if core had saved it.
 
@@ -161,6 +170,11 @@ A name that a playlist of `m3u` already has SHALL be refused with 409 and code `
 #### Scenario: Songs with only a title say nothing more
 - **WHEN** an opened playlist has songs without artists and length
 - **THEN** no row says "Unknown artist", and an unfolded one says nothing about a missing length
+
+#### Scenario: A list that a playlist was opened from is asked again on the way back
+- **GIVEN** the list of playlists still waits for one source
+- **WHEN** the user opens a playlist and goes back
+- **THEN** that source is waited for again, and is not said to have failed
 
 ### Requirement: A whole playlist can be added from the popup
 An opened playlist SHALL say how many songs it has. With 2 songs or more it SHALL offer "Add all to queue" for all that are listed, and "Play next" and "Play now" behind "More". If it is longer than what is listed, the line and the names of the buttons SHALL say that only its first songs are added.

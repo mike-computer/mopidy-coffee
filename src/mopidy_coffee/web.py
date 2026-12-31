@@ -129,6 +129,8 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
         "attributes": {
             "default-template": settings["template"],
             "jumps": " ".join(jumps),
+            # So that a page from a cache knows that it is old.
+            "version": __version__,
         },
     }
     search = {"sources": sources, "requests": defaultdict(set), **checks}

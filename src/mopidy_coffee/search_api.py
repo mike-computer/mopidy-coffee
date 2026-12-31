@@ -209,7 +209,8 @@ class SearchHandler(SourceStreamHandler):
         if link:
             listed = [(owner, can_open_uri(owner, uri or ""))] if owner else []
             ask = partial(Question.open_uri, uri=uri or "")
-            await self.stream(key, Request(uri), True, listed, ask, make_rows)
+            render = partial(make_rows, alike=True)
+            await self.stream(key, Request(uri), True, listed, ask, render)
         else:
             listed = [(source, source.can("search")) for source in sources]
             ask = partial(Question.search, text=cleaned)
@@ -256,7 +257,7 @@ class OpenHandler(SourceStreamHandler):
             raise invalid("There is no such source.")
         if uri and not find_owner([source], uri):
             raise invalid("The URI belongs to another source.")
-        render = make_rows
+        render: Callable[[Answer], Json] = make_rows
         if uri and kind == "playlist":
             supported = True
             ask = partial(
@@ -270,6 +271,7 @@ class OpenHandler(SourceStreamHandler):
         elif uri and kind == "album":
             supported = can_open_uri(source, uri)
             ask = partial(Question.open_uri, uri=uri)
+            render = partial(make_rows, alike=True)
         else:
             supported = can_open_artist(source, uri)
             ask = partial(Question.open_artist, name=name, uri=uri)
