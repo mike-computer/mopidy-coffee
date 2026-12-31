@@ -41,7 +41,7 @@ Every template SHALL show the title, artists, album, position and length of the 
 - **THEN** the tags appear as text, and no element is created from them
 
 ### Requirement: The queue is shown in order
-Every template SHALL show all queue entries in their order with title, artists and known length. The current entry SHALL be marked for eyes and for screen readers, and entries before it SHALL be recognisable as played. In random mode no entry SHALL be called played or next, because the order does not tell. A changed entry SHALL be shown with its new data, whatever its id is.
+Every template SHALL show the queue entries in their order with title, artists and known length: all of them, unless a long part is shortened. The current entry SHALL be marked for eyes and for screen readers, and entries before it SHALL be recognisable as played. In random mode no entry SHALL be called played or next, because the order does not tell. A changed entry SHALL be shown with its new data, whatever its id is.
 
 #### Scenario: The queue shows what was played and what comes next
 - **GIVEN** a queue of four songs of which the second is current
@@ -211,3 +211,48 @@ After the last song has ended, everything up to the entry heard last SHALL stay 
 - **GIVEN** a queue of two songs that was heard to its end
 - **WHEN** a third song is added
 - **THEN** the two are shown as played, and only the third as next
+
+### Requirement: Long parts of the queue are shortened
+Every template SHALL show only the last played song and the next 10, with a button beside a shortened group that shows all of it, and then fewer again. In random mode it SHALL show the current song and 10 around it. A group SHALL be shortened only if that hides two songs or more. The page SHALL say how many songs are to come.
+
+#### Scenario: A long queue shows what matters now
+- **GIVEN** a queue of 40 songs of which the 15th is current
+- **WHEN** the queue is shown
+- **THEN** it shows the songs 14 to 25, and buttons "Show all 14" and "Show all 25"
+- **AND** it says that 25 songs are to come
+
+#### Scenario: A group is unfolded and folded
+- **GIVEN** a queue of 40 songs of which the 15th is current
+- **WHEN** the user presses "Show all 14"
+- **THEN** the songs 1 to 25 are shown, also after the next song has started
+- **AND** "Show fewer" hides them again
+
+#### Scenario: One hidden song is shown instead of a button
+- **GIVEN** a queue in which two songs were played and 11 are to come
+- **WHEN** the queue is shown
+- **THEN** all are shown, and there is no button to show more
+
+#### Scenario: A long queue in random mode
+- **GIVEN** random mode is on, and the 15th of 40 songs is current
+- **WHEN** the queue is shown
+- **THEN** it shows the songs 15 to 25 and one button "Show all 40"
+
+#### Scenario: A song that is moved out of the shown part stays in sight
+- **GIVEN** 25 songs are to come, of which 10 are shown
+- **WHEN** the user moves the tenth one place later without dragging
+- **THEN** all songs to come are shown, and the moved one is the eleventh
+
+#### Scenario: An unfolded group that has become short is folded again
+- **GIVEN** the user has unfolded the played songs
+- **WHEN** they are cleared, and later others have been played
+- **THEN** only the last of them is shown
+
+#### Scenario: A song is dragged before the current one in random mode
+- **GIVEN** random mode is on, and the shown part begins with the current song
+- **WHEN** the user drags the song after it before it and lets go
+- **THEN** the song stays in sight, and one move command is sent
+
+#### Scenario: Removing the last shown song hands the focus to the one that follows
+- **GIVEN** the focus is on "Remove" of the last shown song, and others are hidden after it
+- **WHEN** the song leaves the queue
+- **THEN** the focus is on "Remove" of the song that has taken its place

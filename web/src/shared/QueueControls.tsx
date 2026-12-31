@@ -6,13 +6,14 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { useCommand } from "../core/commands";
-import type { RowState } from "../core/queue";
+import { type RowState, type ShownGroup, toggleGroup } from "../core/queue";
 import {
   arrangeable,
   type Mode,
   playEntry,
   removeEntry,
   stepMove,
+  useClearPlayed,
   useMode,
   useQueueTools,
 } from "../core/queue-actions";
@@ -80,26 +81,37 @@ function useFocusHeir() {
         (other) => other === row || other.querySelector("[data-remove]"),
       );
       const at = rows.indexOf(row);
-      const heir = [...rows.slice(at + 1), ...rows.slice(0, at).reverse()].find(
-        (other) => !gone.has(other),
-      );
+      const stays = (other: Element) => !gone.has(other);
+      const later = rows.slice(at + 1).find(stays);
+      const heir = later ?? rows.slice(0, at).reverse().find(stays);
       // A row that was reached with the keys hands that on.
-      const target =
-        document.activeElement === row
-          ? (heir as HTMLElement | undefined)
-          : heir?.querySelector<HTMLElement>("[data-remove]");
+      const whole = document.activeElement === row;
+      const targetIn = (other: Element | null | undefined) => {
+        const remove = other?.querySelector<HTMLElement>("[data-remove]");
+        return whole && remove ? (other as HTMLElement) : remove;
+      };
+      const target = targetIn(heir);
       if (!target) {
         focusQueueHeading();
         return;
       }
       // Not to a place that the user has scrolled away from.
       target.focus({ preventScroll: true });
-      if (inSight(row)) {
-        // Once the row is gone, and the next one is where it will stay.
-        queueMicrotask(() => {
-          heir!.scrollIntoView({ block: "nearest", behavior: "instant" });
-        });
-      }
+      const seen = inSight(row);
+      // Once the row is gone, and the next one is where it will stay.
+      queueMicrotask(() => {
+        let last = heir!;
+        // After the last row of a shortened queue, one that was hidden follows.
+        const follower = last.nextElementSibling;
+        const next = targetIn(follower);
+        if (!later && next && document.activeElement === target) {
+          next.focus({ preventScroll: true });
+          last = follower!;
+        }
+        if (seen) {
+          last.scrollIntoView({ block: "nearest", behavior: "instant" });
+        }
+      });
     };
   }, []);
   return ref;
@@ -282,6 +294,78 @@ export function QueueToolButtons({
         <span>{clear.label}</span>
       </ControlButton>
     </>
+  );
+}
+
+/** Around a button that goes together with the songs it is for. */
+function Leaving({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const place = ref.current!;
+    // In the cleanup of a layout effect it is still in the document.
+    return () => {
+      if (place.contains(document.activeElement)) focusQueueHeading();
+    };
+  }, []);
+  return <div ref={ref}>{children}</div>;
+}
+
+const what: Record<ShownGroup["id"], string> = {
+  played: "played songs",
+  now: "songs",
+  next: "songs to come",
+  all: "songs in the queue",
+};
+
+/** Shows all of a long group, and then fewer again. */
+export function FoldButton({
+  group: { id, total, long, cut },
+  className,
+}: {
+  group: ShownGroup;
+  className: string;
+}) {
+  if (!long) return null;
+  const folded = cut.before || cut.after;
+  const text = folded ? `Show all ${String(total)}` : "Show fewer";
+  return (
+    <Leaving>
+      <ControlButton
+        label={`${text} ${what[id]}`}
+        pending={false}
+        disabled={false}
+        onPress={({ currentTarget, detail }) => {
+          const above = currentTarget.closest("li")!.previousElementSibling;
+          flushSync(() => {
+            toggleGroup(id);
+          });
+          if (!folded) {
+            currentTarget.scrollIntoView({
+              block: "nearest",
+              behavior: "instant",
+            });
+          } else if (detail === 0 && cut.after) {
+            // With the keys, go on at the first of the songs that came, which
+            // now stand between.
+            (above?.nextElementSibling as HTMLElement | null)?.focus();
+          }
+        }}
+        className={className}
+      >
+        <span>{text}</span>
+      </ControlButton>
+    </Leaving>
+  );
+}
+
+export function ClearPlayedButton({ className }: { className: string }) {
+  const clear = useClearPlayed();
+  return (
+    <Leaving>
+      <ControlButton {...clear} className={className}>
+        <span>{clear.label}</span>
+      </ControlButton>
+    </Leaving>
   );
 }
 

@@ -127,12 +127,12 @@ def remove(
 
 
 def clear(
-    core: CoreProxy, history: History, bookmark: Bookmark
+    core: CoreProxy, history: History, bookmark: Bookmark, *, only_played: bool
 ) -> MopidyFuture[StepName]:
     def follow(seen: Look) -> MopidyFuture[StepName] | None:
         removed = {
             entry.tlid: entry.track
-            for entry in seen.entries
+            for entry in seen.entries[: seen.played if only_played else None]
             if entry.tlid != seen.current
         }
         if not removed:  # An empty list would remove every second song.
@@ -378,8 +378,15 @@ class MoveHandler(StepHandler):
 
 class ClearHandler(StepHandler):
     async def post(self) -> None:
-        self.read_body()
-        await self.run_step(lambda core: clear(core, self._history, self._bookmark))
+        body = self.read_body()
+        only_played = "only" in body
+        if only_played and body["only"] != "played":
+            raise invalid('only must be "played", or be left out.')
+        await self.run_step(
+            lambda core: clear(
+                core, self._history, self._bookmark, only_played=only_played
+            )
+        )
 
 
 class ShuffleHandler(StepHandler):

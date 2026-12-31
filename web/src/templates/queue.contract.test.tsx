@@ -53,7 +53,7 @@ function groupOf(row: Element): string {
   while (node && !node.querySelector(":scope > h3")) {
     node = node.previousElementSibling;
   }
-  return node?.textContent ?? "";
+  return node?.querySelector("h3")?.textContent ?? "";
 }
 
 /** What the queue says of each entry: its group and how it is marked. */
@@ -335,11 +335,19 @@ describeTemplates("the connection status is always visible", (show) => {
  */
 const LONG = 200;
 
+/** Every song is shown, as after both buttons were pressed. */
+const unfold = () => {
+  act(() => {
+    store.setState({ unfolded: ["played", "next"] });
+  });
+};
+
 describeTemplates("long queues stay fast", (show) => {
   test("a new track updates only the entries that changed", async () => {
     const { container } = await show();
     const queue = songs(LONG);
     live(queue, queue[100]!);
+    unfold();
 
     const changed = await changedEntries(container, () => {
       live(queue, queue[101]!);
@@ -355,6 +363,7 @@ describeTemplates("long queues stay fast", (show) => {
     const { container } = await show();
     const queue = songs(LONG);
     live(queue, queue[0]!, { playing: true });
+    unfold();
 
     const changed = await changedEntries(container, () => {
       act(() => {

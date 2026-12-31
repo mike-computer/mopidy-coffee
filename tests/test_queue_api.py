@@ -642,3 +642,49 @@ def test_undo_of_shuffle_keeps_a_song_that_others_have_put_in_between(
     undo(server, name)
 
     assert queued(mopidy) == "a b x c d"
+
+
+def test_clearing_what_was_played_keeps_the_rest(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    _, _, c, _ = queue(mopidy, "a b c d")
+    start(mopidy, c)
+    mopidy.controls.position_ms = 7_000
+
+    name = step(server, "clear", {"only": "played"})
+
+    assert queued(mopidy) == "c d"
+    assert playing(mopidy) == ("playing", "c")
+    assert position(mopidy) == 7_000
+    done(server, "clear", {"only": "played"})
+    assert queued(mopidy) == "c d"
+
+    undo(server, name)
+
+    assert queued(mopidy) == "a b c d"
+    assert playing(mopidy) == ("playing", "c")
+
+
+def test_clearing_what_was_played_in_random_mode_does_nothing(
+    mopidy: FakeMopidy, server: Server
+) -> None:
+    _, _, c, _ = queue(mopidy, "a b c d")
+    start(mopidy, c)
+    mopidy.core.tracklist.set_random(True).get(timeout=LIMIT)
+
+    done(server, "clear", {"only": "played"})
+
+    assert queued(mopidy) == "a b c d"
+
+
+@pytest.mark.parametrize("only", ["next", True, None])
+def test_invalid_parts_are_rejected(
+    mopidy: FakeMopidy, server: Server, only: object
+) -> None:
+    queue(mopidy, "a b")
+
+    response = server.post("/api/queue/clear", {"only": only})
+
+    assert response.status == 400
+    assert response.json()["code"] == "invalid_request"
+    assert queued(mopidy) == "a b"

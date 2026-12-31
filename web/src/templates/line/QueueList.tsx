@@ -2,11 +2,12 @@
 import { useRef } from "react";
 
 import { useShowCurrent } from "../../core/page";
-import { groupQueue, useQueue } from "../../core/queue";
+import { useQueue, useShownGroups } from "../../core/queue";
 import { useAppState } from "../../core/store";
 import { useWaits, Waits } from "../../core/waits";
+import { ClearPlayedButton, FoldButton } from "../../shared/QueueControls";
 import { QueueRow } from "./QueueRow";
-import { Buffer, Through } from "./route";
+import { Buffer, Passing, Through } from "./route";
 import { sourceOf } from "./sources";
 
 /**
@@ -38,9 +39,10 @@ function showCurrent(list: HTMLElement, opened: boolean): void {
 
 export function QueueList() {
   const queue = useQueue();
-  const current = useAppState(({ player }) => player?.playback.current) ?? null;
-  const heard = useAppState(({ player }) => player?.playback.heard);
-  const random = useAppState(({ player }) => player?.options.random) ?? false;
+  const playing = useAppState(({ player }) =>
+    Boolean(player?.playback.current),
+  );
+  const groups = useShownGroups();
   const waits = useWaits(queue);
   const list = useRef<HTMLDivElement>(null);
   useShowCurrent((opened) => {
@@ -58,14 +60,24 @@ export function QueueList() {
               with its focus, and the headings move around it. */}
           <Waits value={waits}>
             <ol role="list">
-              {groupQueue(queue, { current, heard }, random).flatMap(
-                ({ id, title, rows }) => {
-                  const first = index.get(rows[0]!.entry.tlid)!;
-                  // Shown where it parts what plays, or what was added after the
-                  // last song, from the entries above it.
-                  const shown =
-                    first > 0 && (id === "now" || (id === "next" && !current));
-                  return [
+              {groups?.flatMap((group) => {
+                const { id, title, rows, cut, long } = group;
+                const first = index.get(rows[0]!.entry.tlid)!;
+                const last = first + rows.length - 1;
+                // Shown where it parts what plays, or what was added after the
+                // last song, from the entries above it.
+                const shown =
+                  first > 0 && (id === "now" || (id === "next" && !playing));
+                const more = id !== "played" && long;
+                return [
+                  id === "played" ? (
+                    <li key={id} className="line-played">
+                      {cut.before && <Passing line={lines[first]!} />}
+                      <h3>{title}</h3>
+                      <FoldButton group={group} className="line-tool" />
+                      <ClearPlayedButton className="line-tool" />
+                    </li>
+                  ) : (
                     <li key={id} className="line-head">
                       <h3 className={shown ? "line-group" : "sr-only"}>
                         {shown && (
@@ -76,29 +88,41 @@ export function QueueList() {
                         )}
                         {title}
                       </h3>
-                    </li>,
-                    ...rows.map(({ entry, state }) => {
-                      const at = index.get(entry.tlid)!;
-                      return (
-                        <QueueRow
-                          key={entry.tlid}
-                          entry={entry}
-                          state={state}
-                          before={lines[at - 1] ?? null}
-                          after={lines[at + 1] ?? null}
-                          headed={shown && at === first}
-                        />
-                      );
-                    }),
-                  ];
-                },
-              )}
+                    </li>
+                  ),
+                  ...rows.map(({ entry, state }) => {
+                    const at = index.get(entry.tlid)!;
+                    // Beside hidden songs, and at the button, it runs straight.
+                    const before = at === first && cut.before ? at : at - 1;
+                    const after = at === last && more ? at : at + 1;
+                    return (
+                      <QueueRow
+                        key={entry.tlid}
+                        entry={entry}
+                        state={state}
+                        before={lines[before] ?? null}
+                        after={lines[after] ?? null}
+                        headed={shown && at === first}
+                      />
+                    );
+                  }),
+                  more && (
+                    <li key={`${id}-more`} className="line-more">
+                      <Passing line={lines[last]!} />
+                      <FoldButton group={group} className="line-tool" />
+                    </li>
+                  ),
+                ];
+              })}
             </ol>
           </Waits>
-          <div className="line-end">
-            <Buffer line={lines.at(-1)!} />
-            <p>End of the queue</p>
-          </div>
+          {/* Not while songs are hidden behind the button above. */}
+          {!groups?.at(-1)?.cut.after && (
+            <div className="line-end">
+              <Buffer line={lines.at(-1)!} />
+              <p>End of the queue</p>
+            </div>
+          )}
         </div>
       )}
     </div>

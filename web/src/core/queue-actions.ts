@@ -4,7 +4,7 @@
  */
 import { runCommand, useCommand } from "./commands";
 import type { ButtonState } from "./player";
-import { applyMoves, splitQueue } from "./queue";
+import { applyMoves, reveal, splitQueue } from "./queue";
 import { type AppState, type Move, store, useAppState } from "./store";
 import { runStep } from "./undo";
 
@@ -61,6 +61,27 @@ export function clear(): void {
   void runStep("clear", "queue/clear", {}, "Queue cleared");
 }
 
+const CLEAR_PLAYED = "clear-played";
+
+function clearPlayed(): void {
+  if (isPending(CLEAR_PLAYED)) return;
+  void runStep(
+    CLEAR_PLAYED,
+    "queue/clear",
+    { only: "played" },
+    "Played songs cleared",
+  );
+}
+
+export function useClearPlayed(): ButtonState {
+  return {
+    label: "Clear played",
+    pending: useCommand(CLEAR_PLAYED)?.status === "pending",
+    disabled: false, // It stands only beside played songs.
+    onPress: clearPlayed,
+  };
+}
+
 export function toggleMode(mode: Mode): void {
   const { player } = store.getState();
   if (isPending(mode) || !player) return;
@@ -109,7 +130,10 @@ export function moveOnto(tlid: number, other: number): void {
   moveTo(tlid, arrangeable(store.getState()).indexOf(other), true);
 }
 
-/** `held` is under the finger: shown, and sent only when set again without. */
+/**
+ * `held` is under the finger: shown, and sent only when set again without. Then
+ * the song stays among those shown.
+ */
 export function setMove(
   tlid: number,
   after: number | null,
@@ -124,6 +148,7 @@ export function setMove(
   }
   moves = [...moves, { tlid, after, state: held ? "held" : "waiting" }];
   store.setState({ moves });
+  if (!held) reveal(tlid, store.getState());
   void sendMoves();
 }
 

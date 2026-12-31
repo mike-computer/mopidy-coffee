@@ -2,9 +2,9 @@
 import { useRef } from "react";
 
 import { useShowCurrent } from "../../core/page";
-import { groupQueue, useQueue } from "../../core/queue";
-import { useAppState } from "../../core/store";
+import { useQueue, useShownGroups } from "../../core/queue";
 import { useWaits, Waits } from "../../core/waits";
+import { ClearPlayedButton, FoldButton } from "../../shared/QueueControls";
 import { QueueRow } from "./QueueRow";
 
 /** Put the current entry at the top, below the heading that names it. */
@@ -23,9 +23,7 @@ function showCurrent(list: HTMLElement): void {
 
 export function QueueList() {
   const queue = useQueue();
-  const current = useAppState(({ player }) => player?.playback.current) ?? null;
-  const heard = useAppState(({ player }) => player?.playback.heard);
-  const random = useAppState(({ player }) => player?.options.random) ?? false;
+  const groups = useShownGroups();
   const waits = useWaits(queue);
   const list = useRef<HTMLDivElement>(null);
   useShowCurrent(() => {
@@ -39,16 +37,33 @@ export function QueueList() {
         // its focus and its drawing, and the headings move around it.
         <Waits value={waits}>
           <ol role="list">
-            {groupQueue(queue, { current, heard }, random).flatMap(
-              ({ id, title, rows }) => [
-                <li key={id}>
-                  <h3 className="pour-group">{title}</h3>
+            {groups?.flatMap((group) => {
+              const { id, title, rows, total, long } = group;
+              return [
+                <li key={id} className="pour-head">
+                  <h3>{title}</h3>
+                  {id === "next" && (
+                    <span className="pour-count">
+                      {total === 1 ? "1 song" : `${String(total)} songs`}
+                    </span>
+                  )}
+                  {id === "played" && (
+                    <div className="pour-folds">
+                      <FoldButton group={group} className="pour-tool" />
+                      <ClearPlayedButton className="pour-tool" />
+                    </div>
+                  )}
                 </li>,
                 ...rows.map(({ entry, state }) => (
                   <QueueRow key={entry.tlid} entry={entry} state={state} />
                 )),
-              ],
-            )}
+                id !== "played" && long && (
+                  <li key={`${id}-more`} className="pour-more">
+                    <FoldButton group={group} className="pour-tool" />
+                  </li>
+                ),
+              ];
+            })}
           </ol>
         </Waits>
       )}

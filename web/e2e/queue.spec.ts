@@ -55,6 +55,31 @@ test("The queue is changed and restored, and every device follows", async ({
   await inOrder(A, E, C);
 });
 
+test("Only the played songs are cleared, and come back", async ({
+  page,
+  another,
+  press,
+}) => {
+  await queue();
+  await startPaused();
+  await open(page);
+  const other = await another("Line");
+  await openQueue(page);
+  await press(button(page, "Play Tone C sharp"));
+  await expect(button(page, "Play Tone A")).toBeVisible();
+
+  await press(button(page, "Clear played"));
+  for (const open of [page, other]) {
+    await expect(queued(open)).toHaveText([C, E]);
+    await expect(button(open, "Clear played")).toHaveCount(0);
+  }
+
+  await press(button(page, "Undo"));
+  for (const open of [page, other]) {
+    await expect(queued(open)).toHaveText([A, C, E]);
+  }
+});
+
 /** There and back, so that the order stays as it was. */
 async function moveWithKeys(
   page: Page,

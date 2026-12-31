@@ -158,17 +158,20 @@ function lift(
   };
 
   let before: number | undefined;
+  let ended = false;
   let frame = 0;
   const tick = (time: number) => {
     const seconds = before === undefined ? 0 : (time - before) / 1000;
     before = time;
     scrollNear(scroller, pointer.y, seconds);
     follow();
-    frame = requestAnimationFrame(tick);
+    // What it moved may have taken the row out, which ends the drag in here.
+    if (!ended) frame = requestAnimationFrame(tick);
   };
   frame = requestAnimationFrame(tick);
 
   return (drop) => {
+    ended = true;
     cancelAnimationFrame(frame);
     // Where it was let go, which no frame may have seen.
     if (drop) follow();

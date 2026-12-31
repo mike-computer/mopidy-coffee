@@ -192,3 +192,17 @@ export function Buffer({ line }: { line: number }) {
     </div>
   );
 }
+
+/** Straight past the button that stands for hidden songs. */
+export function Passing({ line }: { line: number }) {
+  return (
+    <div className="line-route" aria-hidden="true" style={colours(line)}>
+      {(["down", "across"] as const).map((way) => (
+        <div key={way} className={classes[way]} style={position(way, line)}>
+          <div className="line-track line-in" />
+          <div className="line-track line-out" />
+        </div>
+      ))}
+    </div>
+  );
+}

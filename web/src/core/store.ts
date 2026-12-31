@@ -39,6 +39,9 @@ export type Move = {
   state: "held" | "waiting" | "sent";
 };
 
+/** The parts of the queue that are shortened, each on its own. */
+export type GroupId = "played" | "now" | "next" | "all";
+
 export type AppState = {
   /** `open` from the first snapshot on: a frozen server still accepts connections. */
   connection: "connecting" | "open" | "reconnecting";
@@ -52,6 +55,8 @@ export type AppState = {
   steps: Step[];
   /** In the order in which they were made. */
   moves: Move[];
+  /** The parts of a long queue that the user wants to see whole. */
+  unfolded: GroupId[];
 };
 
 export type AppStatus =
@@ -65,6 +70,7 @@ export const store = createStore<AppState>(() => ({
   wishes: { volume: null, position: null },
   steps: [],
   moves: [],
+  unfolded: [],
 }));
 
 export function applyMessage(message: Message): void {
