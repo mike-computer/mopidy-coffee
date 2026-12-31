@@ -281,7 +281,6 @@ for (const look of Object.keys(looks) as TemplateId[]) {
       ] as const) {
         await send(page, playing(long[60]!, long, { options }));
         expect.soft(await failures(page), `${order} ${view}`).toEqual([]);
-        await showAll(page); // From here on, every track is drawn.
       }
       for (const [name, queue] of Object.entries(oddQueues)) {
         const random = { repeat: false, random: true, single: false };
@@ -294,6 +293,7 @@ for (const look of Object.keys(looks) as TemplateId[]) {
         };
         for (const [order, message] of Object.entries(states)) {
           await send(page, message);
+          await showAll(page); // So that every track is drawn.
           expect
             .soft(await failures(page), `${name} ${order} ${view}`)
             .toEqual([]);

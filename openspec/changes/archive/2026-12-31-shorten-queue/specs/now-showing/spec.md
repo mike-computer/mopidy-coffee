@@ -30,6 +30,21 @@ Every template SHALL show only the last played song and the next 10, with a butt
 - **WHEN** the user moves the tenth one place later without dragging
 - **THEN** all songs to come are shown, and the moved one is the eleventh
 
+#### Scenario: An unfolded group that has become short is folded again
+- **GIVEN** the user has unfolded the played songs
+- **WHEN** they are cleared, and later others have been played
+- **THEN** only the last of them is shown
+
+#### Scenario: A song is dragged before the current one in random mode
+- **GIVEN** random mode is on, and the shown part begins with the current song
+- **WHEN** the user drags the song after it before it and lets go
+- **THEN** the song stays in sight, and one move command is sent
+
+#### Scenario: Removing the last shown song hands the focus to the one that follows
+- **GIVEN** the focus is on "Remove" of the last shown song, and others are hidden after it
+- **WHEN** the song leaves the queue
+- **THEN** the focus is on "Remove" of the song that has taken its place
+
 ## MODIFIED Requirements
 
 ### Requirement: The queue is shown in order

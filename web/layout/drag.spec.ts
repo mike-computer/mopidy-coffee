@@ -196,6 +196,45 @@ for (const look of looks) {
     expect(await shown(page)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
+  test(`${look}: a song is dragged before the current one in random mode`, async ({
+    page,
+  }) => {
+    const queue = songs(40);
+    const commands = await open(page, look, queue);
+    const message = playing(queue, queue[14]);
+    message.state!.options.random = true;
+    await push(page, message);
+    // The shown part begins with the current song.
+    await expect(row(page, 14)).toHaveCount(0);
+    await row(page, 15).scrollIntoViewIfNeeded();
+    const from = await centre(grip(page, 16));
+    const to = await over(page, 15, 0.3);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 8 });
+
+    await expect.poll(async () => (await shown(page))[0]).toBe(16);
+    await page.mouse.up();
+
+    await expect.poll(() => commands.length).toBe(1);
+    expect(commands[0]!.body).toEqual({ tlid: 16, after: 14 });
+    await expect(row(page, 16)).toBeAttached();
+    // Nothing runs on once the song was let go.
+    const looks = await page.evaluate(async () => {
+      let count = 0;
+      const original = document.elementsFromPoint.bind(document);
+      document.elementsFromPoint = (x, y) => {
+        count += 1;
+        return original(x, y);
+      };
+      for (let frame = 0; frame < 5; frame++) {
+        await new Promise(requestAnimationFrame);
+      }
+      return count;
+    });
+    expect(looks).toBe(0);
+  });
+
   test(`${look}: a drag near the edge scrolls the queue`, async ({ page }, {
     project,
   }) => {

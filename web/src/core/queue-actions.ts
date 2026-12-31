@@ -119,11 +119,10 @@ function moveTo(tlid: number, target: number, held: boolean): void {
   setMove(tlid, target === 0 ? start : others[target - 1]!, held);
 }
 
-/** One place up or down, or to the front. The song stays among those shown. */
+/** One place up or down, or to the front. */
 export function stepMove(tlid: number, to: "first" | -1 | 1): void {
   const at = arrangeable(store.getState()).indexOf(tlid);
   moveTo(tlid, to === "first" ? 0 : at + to, false);
-  reveal(tlid, store.getState());
 }
 
 /** Into the place of another entry, while the finger is still on it. */
@@ -131,7 +130,10 @@ export function moveOnto(tlid: number, other: number): void {
   moveTo(tlid, arrangeable(store.getState()).indexOf(other), true);
 }
 
-/** `held` is under the finger: shown, and sent only when set again without. */
+/**
+ * `held` is under the finger: shown, and sent only when set again without. Then
+ * the song stays among those shown.
+ */
 export function setMove(
   tlid: number,
   after: number | null,
@@ -146,6 +148,7 @@ export function setMove(
   }
   moves = [...moves, { tlid, after, state: held ? "held" : "waiting" }];
   store.setState({ moves });
+  if (!held) reveal(tlid, store.getState());
   void sendMoves();
 }
 

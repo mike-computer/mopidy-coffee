@@ -99,7 +99,10 @@ export type ShownGroup = QueueGroup & {
 };
 
 /** The part of a group that is shown while it is folded, as for `slice`. */
-function foldedPart({ id, rows }: QueueGroup): [start: number, end: number] {
+function foldedPart(
+  { id, rows }: QueueGroup,
+  held?: number,
+): [start: number, end: number] {
   const { length } = rows;
   switch (id) {
     case "played":
@@ -109,8 +112,11 @@ function foldedPart({ id, rows }: QueueGroup): [start: number, end: number] {
     case "next":
       return [0, Math.min(NEXT, length)];
     case "all": {
-      // The current song first, and as many as fit around it.
-      const at = rows.findIndex(({ state }) => state === "current");
+      // The current song first, and as many as fit around it. A song that is
+      // being dragged before it stays, or its drag would end.
+      const current = rows.findIndex(({ state }) => state === "current");
+      const dragged = rows.findIndex(({ entry }) => entry.tlid === held);
+      const at = dragged === -1 ? current : Math.min(current, dragged);
       const size = NEXT + 1;
       const start = Math.max(0, Math.min(at, length - size));
       return [start, Math.min(start + size, length)];
@@ -122,10 +128,14 @@ function foldedPart({ id, rows }: QueueGroup): [start: number, end: number] {
  * The groups with only the songs that matter now, unless the user wants all of
  * one. Songs are hidden only at the start and at the end of the queue.
  */
-function foldGroups(groups: QueueGroup[], unfolded: GroupId[]): ShownGroup[] {
+function foldGroups(
+  groups: QueueGroup[],
+  unfolded: GroupId[],
+  held?: number,
+): ShownGroup[] {
   return groups.map((group) => {
     const total = group.rows.length;
-    const [start, end] = foldedPart(group);
+    const [start, end] = foldedPart(group, held);
     // The button takes the room of a song, so it must stand for more than one.
     const long = total - (end - start) > 1;
     const folded = long && !unfolded.includes(group.id);
@@ -162,6 +172,25 @@ export function reveal(tlid: number, { player, moves }: AppState): void {
   const group = groups.find(isIn);
   if (group && !foldGroups([group], []).some(isIn)) setUnfolded(group.id, true);
 }
+
+/*
+ * A group that has become short is folded when it is long again, or what was
+ * unfolded in the morning would fill the page by the evening.
+ */
+store.subscribe(({ player, unfolded }, { player: before }) => {
+  if (!player || player === before || unfolded.length === 0) return;
+  const { queue, playback, options } = player;
+  const groups = foldGroups(groupQueue(queue, playback, options.random), []);
+  const isLong = (id: GroupId) =>
+    groups.some((group) => group.id === id && group.long);
+  // Without order there is no telling: the queue and the current song may come
+  // one after the other.
+  const unordered = groups.some(({ id }) => id === "all");
+  const kept = unfolded.filter(
+    (id) => isLong(id) || (unordered && id !== "all"),
+  );
+  if (kept.length < unfolded.length) store.setState({ unfolded: kept });
+});
 
 /**
  * Whether two entries show the same. Every message brings new objects, and
@@ -200,10 +229,13 @@ export function useShownGroups(): ShownGroup[] | undefined {
   const heard = useAppState(({ player }) => player?.playback.heard);
   const random = useAppState(({ player }) => player?.options.random) ?? false;
   const unfolded = useAppState((app) => app.unfolded);
+  const held = useAppState(
+    ({ moves }) => moves.find(({ state }) => state === "held")?.tlid,
+  );
   return useMemo(
     () =>
       queue &&
-      foldGroups(groupQueue(queue, { current, heard }, random), unfolded),
-    [queue, current, heard, random, unfolded],
+      foldGroups(groupQueue(queue, { current, heard }, random), unfolded, held),
+    [queue, current, heard, random, unfolded, held],
   );
 }

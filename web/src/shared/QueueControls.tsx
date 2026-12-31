@@ -81,26 +81,37 @@ function useFocusHeir() {
         (other) => other === row || other.querySelector("[data-remove]"),
       );
       const at = rows.indexOf(row);
-      const heir = [...rows.slice(at + 1), ...rows.slice(0, at).reverse()].find(
-        (other) => !gone.has(other),
-      );
+      const stays = (other: Element) => !gone.has(other);
+      const later = rows.slice(at + 1).find(stays);
+      const heir = later ?? rows.slice(0, at).reverse().find(stays);
       // A row that was reached with the keys hands that on.
-      const target =
-        document.activeElement === row
-          ? (heir as HTMLElement | undefined)
-          : heir?.querySelector<HTMLElement>("[data-remove]");
+      const whole = document.activeElement === row;
+      const targetIn = (other: Element | null | undefined) => {
+        const remove = other?.querySelector<HTMLElement>("[data-remove]");
+        return whole && remove ? (other as HTMLElement) : remove;
+      };
+      const target = targetIn(heir);
       if (!target) {
         focusQueueHeading();
         return;
       }
       // Not to a place that the user has scrolled away from.
       target.focus({ preventScroll: true });
-      if (inSight(row)) {
-        // Once the row is gone, and the next one is where it will stay.
-        queueMicrotask(() => {
-          heir!.scrollIntoView({ block: "nearest", behavior: "instant" });
-        });
-      }
+      const seen = inSight(row);
+      // Once the row is gone, and the next one is where it will stay.
+      queueMicrotask(() => {
+        let last = heir!;
+        // After the last row of a shortened queue, one that was hidden follows.
+        const follower = last.nextElementSibling;
+        const next = targetIn(follower);
+        if (!later && next && document.activeElement === target) {
+          next.focus({ preventScroll: true });
+          last = follower!;
+        }
+        if (seen) {
+          last.scrollIntoView({ block: "nearest", behavior: "instant" });
+        }
+      });
     };
   }, []);
   return ref;

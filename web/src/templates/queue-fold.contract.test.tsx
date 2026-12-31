@@ -2,7 +2,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { applyMessage } from "../core/store";
+import { applyMessage, store } from "../core/store";
 import { findAxeViolations } from "../test/axe";
 import { describeTemplates } from "../test/contract";
 import { entry, snapshot, state } from "../test/messages";
@@ -95,6 +95,49 @@ describeTemplates("a long queue is shortened", (show) => {
 
     await press("Show fewer played songs");
     expect(shown(container)).toEqual(range(15, 26));
+  });
+
+  test("an unfolded group that has become short is folded again", async () => {
+    const { container } = await show();
+    serve([1, 40], 15);
+    await press("Show all 14 played songs");
+    await press("Show all 25 songs to come");
+
+    // The played songs are cleared, and later others have been played.
+    serve([15, 40], 15);
+    serve([15, 60], 30);
+
+    expect(shown(container)).toEqual(range(29, 60));
+  });
+
+  test("consume mode does not fold what was unfolded", async () => {
+    const { container } = await show();
+    serve([1, 40], 1);
+    await press("Show all 39 songs to come");
+
+    // The queue comes first, without the song that still plays.
+    serve([2, 40], 1);
+    serve([2, 40], 2);
+
+    expect(shown(container)).toEqual(range(2, 40));
+  });
+
+  test("removing the last shown song hands the focus to the one that follows", async () => {
+    await show();
+    serve([1, 40], 15);
+    button("Remove Song 25").focus();
+
+    act(() => {
+      store.setState(({ player }) => ({
+        player: player && {
+          ...player,
+          queue: player.queue.filter(({ tlid }) => tlid !== 25),
+        },
+      }));
+    });
+    await act(() => Promise.resolve());
+
+    expect(document.activeElement).toBe(button("Remove Song 26"));
   });
 
   test("the focus goes on at the first song that was hidden", async () => {

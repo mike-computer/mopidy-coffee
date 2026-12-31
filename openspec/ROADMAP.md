@@ -119,6 +119,8 @@ The user wants only Pour and Line for now. Do not start any of these, not even a
 
 Rare cases left out on purpose. They end in the generic message or in Mopidy's own behaviour.
 
+- Queue: two people clear the played songs, and the older step is undone first: the songs come back in another order.
+- Queue: somebody's "Play next" pushes the song that is being dragged out of the ten shown, which ends the drag.
 - Player: seeking on a backend that cannot seek, or at the moment a song ends.
 - Player: a mixer that is slow or refuses a change.
 - Player: "previous" restarting a song after some seconds, or going back past a song that cannot be played.
