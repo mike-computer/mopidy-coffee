@@ -4,8 +4,9 @@
 - **Not the position.** An earlier design left a song whose position stayed 0. While a song loads, Mopidy still names the one before it, with position 0, so slow songs looked broken.
 - **Nobody says which song it was.** It is the current one, or one that Mopidy has chosen and never made current. `next()` starts from the chosen one, so it is right for both.
 - **Random mode** strikes a song off its list only when it is heard, so `next()` names the broken one again. What broke after we went to it is remembered, and another song is chosen by chance. That may be one that was heard before: Mopidy's list is private.
-- **A missing file** is refused at once, and Mopidy goes on by itself, but the error is logged all the same. So the server waits 0.3 seconds and does nothing if music is heard.
-- **Paused** songs are left alone: resuming starts one anew whose connection was lost.
+- **A missing file** is refused at once, and Mopidy goes on by itself, but the error is logged all the same. The audio then also logs that its state could not be set, before or after the error. One such line explains one error, if they come within 0.3 seconds. Whether music is heard says nothing: the next song may load slowly.
+- **Paused** songs are left alone: resuming starts one anew whose connection was lost. But core also says "paused" while a song loads that was chosen in a pause. `switched` knows that our last change has not arrived yet.
+- **From a stopped or paused player**, `next()` keeps the state. In a stopped one it makes the next song current without a sound, and to play that counts as hearing it twice, so consume mode removes it. So the state is set to "playing" first, with core's `set_state`. Mopidy calls that internal, but the state is only corrected to what play has asked for, and no public call does it.
 
 ## Failure modes
 

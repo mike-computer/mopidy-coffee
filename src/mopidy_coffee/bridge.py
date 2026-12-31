@@ -6,6 +6,7 @@ happens in worker threads and never on the web server's event loop.
 
 import asyncio
 import logging
+import threading
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -183,6 +184,19 @@ def let_others_finish(backend: BackendProxy) -> MopidyFuture[bool]:
     return backend.ping().map(pause)
 
 
+# The entry that the lane's last `switched` led away from, if the new song was not
+# there in time. Until it is, core names the old one, also as paused.
+_unfinished = threading.local()
+
+
+def is_leaving(current: TracklistId | None) -> bool:
+    """Whether our last change of songs still waits for the new one.
+
+    Only for a `follow` of `then`: each lane's thread knows its own changes.
+    """
+    return current is not None and getattr(_unfinished, "left", None) == current
+
+
 def switched(
     core: CoreProxy, change: MopidyFuture[None], left: TracklistId | None
 ) -> MopidyFuture[None]:
@@ -193,12 +207,14 @@ def switched(
     """
 
     def wait(_: None) -> None:  # Runs in the lane's thread.
+        _unfinished.left = left
         deadline = time.monotonic() + SWITCH_LIMIT
         # None until the new song is there, if `left` has been removed.
         while core.playback.get_current_tlid().get() in (None, left):
             if time.monotonic() > deadline:
                 return
             time.sleep(SWITCH_POLL)
+        _unfinished.left = None
 
     return change.map(wait)
 

@@ -14,8 +14,7 @@ from typing import Any
 from mopidy.core import CoreProxy
 from mopidy.types import PlaybackState, TracklistId
 
-from .bridge import ActorLane, MopidyFuture, MopidyTimeout, find_audio, switched, then
-from .player_api import make_play
+from .bridge import ActorLane, MopidyFuture, MopidyTimeout, is_leaving, switched, then
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +26,7 @@ IN_A_ROW = 60.0
 
 CALL_LIMIT = 5.0
 
-# A file that is missing is refused at once, and Mopidy goes on by itself. The next
-# song is then heard within this time.
+# An error and the refusal that belongs to it come within this time, in any order.
 SETTLE = 0.3
 
 
@@ -41,25 +39,30 @@ class BrokenSongs:
     ) -> None:
         self._core = core
         self._core_lane = core_lane
-        self._audio_lane = ActorLane("audio-errors")
         self._clock = clock
         self._tasks: set[asyncio.Task[None]] = set()
+        self._refusals: list[float] = []
         # From here on, only the core lane's thread uses it.
         self._row = 0
         self._last = 0.0
         self._tried: TracklistId | None = None  # What the last error led to.
         self._known: set[TracklistId] = set()
 
-    def on_error(self) -> None:
+    def on_sign(self, is_refusal: bool) -> None:
         """Runs on the web server's event loop."""
-        task = asyncio.create_task(self._go_on())
+        if is_refusal:
+            self._refusals.append(self._clock())
+            return
+        task = asyncio.create_task(self._go_on(self._clock()))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def _go_on(self) -> None:
+    async def _go_on(self, since: float) -> None:
         await asyncio.sleep(SETTLE)
-        if await self._is_heard():
-            return
+        # One refusal explains one error: the song after it may be broken as well.
+        while self._refusals:
+            if self._refusals.pop(0) >= since - SETTLE:
+                return
         while True:
             try:
                 await self._core_lane.call(self._leave, CALL_LIMIT)
@@ -69,15 +72,6 @@ class BrokenSongs:
             except Exception:
                 logger.exception("Mopidy Coffee could not leave a broken song")
             return
-
-    async def _is_heard(self) -> bool:
-        audio = find_audio()
-        if audio is None:
-            return False
-        try:
-            return await self._audio_lane.call(audio.get_position, CALL_LIMIT) > 0
-        except Exception:
-            return False  # Then core is asked, which knows whether it plays.
 
     def _leave(self) -> MopidyFuture[None]:
         tracklist = self._core.tracklist
@@ -94,41 +88,41 @@ class BrokenSongs:
     def _choose(self, answers: Iterable[Any]) -> MopidyFuture[None] | None:
         state, current, target, entries, shuffled, single = answers
         playback = self._core.playback
-        # Resuming starts a song anew whose connection was lost during a pause.
-        # A song that breaks at its very start leaves the player stopped.
-        if state == PlaybackState.PAUSED:
+        # Resuming starts a song anew whose connection was lost during a pause. But
+        # core also says "paused" while a song loads that was chosen in a pause.
+        if state == PlaybackState.PAUSED and not is_leaving(current):
             return None
         now = self._clock()
-        self._row = self._row + 1 if now - self._last < IN_A_ROW else 1
+        in_a_row = now - self._last < IN_A_ROW
+        self._row = self._row + 1 if in_a_row else 1
         self._last = now
+        if in_a_row and self._tried is not None:
+            self._known.add(self._tried)
         if single or self._row >= GIVE_UP_AFTER:
             self._row = 0
             return playback.stop()
-        if shuffled and target is not None:
-            # Mopidy strikes a song off its shuffled list only when it is heard, so
-            # `next` would choose the broken one for ever.
-            if target == self._tried:
-                self._known.add(target)
-            ids = {entry.tlid for entry in entries}
-            self._known &= ids
-            if target in self._known:
-                others = sorted(ids - self._known - {current})
-                if not others:
-                    return playback.stop()
-                self._tried = random.choice(others)
-                change = playback.play(tlid=self._tried)
-                return switched(self._core, change, current)
-        self._tried = target
-        # From the song that was chosen to follow, if there is one.
-        change = playback.next()
-        if target is None:
-            return change
-        return then(
-            switched(self._core, change, current),
-            # `next` leaves a stopped player stopped. Without a current song,
-            # `play` would begin the queue anew.
-            lambda _: then(
-                playback.get_current_tlid(),
-                lambda now: None if now is None else make_play(self._core),
-            ),
-        )
+        # Mopidy strikes a song off its shuffled list only when it is heard, so `next`
+        # would choose the broken one for ever.
+        if shuffled and target in self._known:
+            others = [
+                entry.tlid
+                for entry in entries
+                if entry.tlid not in self._known and entry.tlid != current
+            ]
+            if not others:
+                return playback.stop()
+            self._tried = random.choice(others)
+            return switched(self._core, playback.play(tlid=self._tried), current)
+        self._tried = target if shuffled else None
+
+        def go(_: None) -> MopidyFuture[None]:
+            # From the song that was chosen to follow, if there is one.
+            change = playback.next()
+            return change if target is None else switched(self._core, change, current)
+
+        if state == PlaybackState.PLAYING:
+            return go(None)
+        # `next` keeps the state. In a stopped player, it would make the next song
+        # current without a sound, and to play that counts as hearing it twice:
+        # consume mode then removes it.
+        return then(playback.set_state(PlaybackState.PLAYING), go)

@@ -12,20 +12,28 @@ logger = logging.getLogger(__name__)
 # slowly causes none.
 STREAM_LOGGER = "mopidy.audio.gst"
 
+# A missing file causes the same error, but is refused at once. Core learns that and
+# goes on by itself. This is how the audio reports it, in addition.
+REFUSAL_LOGGER = "mopidy.audio"
+REFUSAL = "Setting GStreamer state to"
+
 
 class StreamErrors(logging.Handler):
     """Tells the web server that a song could not be played, or not to its end."""
 
-    def __init__(self) -> None:
-        super().__init__(logging.ERROR)
+    def __init__(self, *, refusals: bool = False) -> None:
+        super().__init__(logging.WARNING if refusals else logging.ERROR)
+        self._refusals = refusals
 
     def emit(self, record: logging.LogRecord) -> None:
+        if self._refusals and not record.msg.startswith(REFUSAL):
+            return
         # Read once: the web server's thread may replace it.
         notify = CoffeeFrontend.notify_broken
         if notify is None:
             return
         try:
-            notify()
+            notify(self._refusals)
         except Exception:
             self.handleError(record)
 
@@ -39,19 +47,25 @@ class CoffeeFrontend(pykka.ThreadingActor, CoreListener):
     None instead of an event means that anything may have changed.
     """
 
-    notify_broken: ClassVar[Callable[[], None] | None] = None
-    """Set by the web app too; called in GStreamer's thread."""
+    notify_broken: ClassVar[Callable[[bool], None] | None] = None
+    """Set by the web app too; called in the audio's threads, with whether it is a
+    refusal."""
 
     def __init__(self, config: Any, core: Any) -> None:
         super().__init__()
-        self._stream_errors = StreamErrors()
+        self._handlers = {
+            STREAM_LOGGER: StreamErrors(),
+            REFUSAL_LOGGER: StreamErrors(refusals=True),
+        }
 
     def on_start(self) -> None:
-        logging.getLogger(STREAM_LOGGER).addHandler(self._stream_errors)
+        for name, handler in self._handlers.items():
+            logging.getLogger(name).addHandler(handler)
         self._forward(None)
 
     def on_stop(self) -> None:
-        logging.getLogger(STREAM_LOGGER).removeHandler(self._stream_errors)
+        for name, handler in self._handlers.items():
+            logging.getLogger(name).removeHandler(handler)
 
     def on_event(self, event: CoreEvent, **_data: Any) -> None:
         self._forward(event)

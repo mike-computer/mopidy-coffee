@@ -30,6 +30,7 @@ def playing(data_dir: Path, *uris: str, **modes: bool) -> Generator[FakeMopidy]:
         CoffeeFrontend.start(config={}, core=mopidy.core)
         tracklist = mopidy.core.tracklist
         mopidy.controls.broken = {uri for uri in uris if "broken" in uri}
+        mopidy.controls.missing = {uri for uri in uris if "missing" in uri}
         ids = mopidy.add(*uris)
         for mode, value in modes.items():
             getattr(tracklist, f"set_{mode}")(value).get(timeout=LIMIT)
@@ -78,8 +79,44 @@ def test_songs_that_cannot_be_heard_are_passed_over(tmp_path: Path, mode: str) -
         assert becomes(mopidy, "playing", "fake:2")
 
 
-def test_a_broken_song_at_the_very_start_is_passed_over(tmp_path: Path) -> None:
-    with playing(tmp_path, "fake:broken", "fake:2") as mopidy:
+@pytest.mark.parametrize("mode", ["none", "consume", "repeat", "random"])
+def test_a_broken_song_at_the_very_start_is_passed_over(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    monkeypatch.setattr(random, "shuffle", lambda _: None)
+    monkeypatch.setattr(random, "choice", lambda songs: songs[0])
+    modes = {} if mode == "none" else {mode: True}
+    with playing(tmp_path, "fake:broken", "fake:2", "fake:3", **modes) as mopidy:
+        assert becomes(mopidy, "playing", "fake:2")
+        time.sleep(0.2)  # It stays, and is not taken for a removed one.
+        assert now(mopidy) == ("playing", "fake:2")
+        tracks = mopidy.core.tracklist.get_tracks().get(timeout=LIMIT)
+        assert "fake:3" in [track.uri for track in tracks]
+
+
+@pytest.mark.parametrize("command", ["next", "play"])
+@pytest.mark.parametrize("mode", ["none", "consume", "repeat", "random"])
+def test_a_broken_song_that_is_chosen_during_a_pause_is_passed_over(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str, mode: str
+) -> None:
+    monkeypatch.setattr(random, "shuffle", lambda _: None)
+    modes = {} if mode == "none" else {mode: True}
+    uris = ("fake:1", "fake:broken", "fake:2")
+    with (
+        playing(tmp_path, *uris, **modes) as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        [first, broken, _] = [
+            entry.tlid
+            for entry in mopidy.core.tracklist.get_tl_tracks().get(timeout=LIMIT)
+        ]
+        mopidy.core.playback.pause().get(timeout=LIMIT)
+
+        if command == "next":
+            server.post("/api/playback/next", {"tlid": first})
+        else:
+            server.post("/api/queue/play", {"tlid": broken})
+
         assert becomes(mopidy, "playing", "fake:2")
 
 
@@ -120,24 +157,71 @@ def test_single_mode_stops_at_a_broken_song(tmp_path: Path) -> None:
         assert becomes(mopidy, "stopped", "fake:1")
 
 
-@pytest.mark.parametrize("why", ["it loads slowly", "it is paused", "it is heard"])
-def test_a_song_is_not_left_without_a_reason(tmp_path: Path, why: str) -> None:
-    with playing(tmp_path, "fake:1", "fake:2", "fake:3") as mopidy:
-        if why == "it is paused":
-            mopidy.core.playback.pause().get(timeout=LIMIT)
-            report_broken_stream()  # The connection was closed meanwhile.
-            time.sleep(0.2)
-            assert now(mopidy) == ("paused", "fake:1")
-        elif why == "it is heard":
-            # Mopidy itself has gone on from a file that is missing.
-            mopidy.controls.position_ms = 200
-            report_broken_stream()
-            time.sleep(0.2)
-            assert now(mopidy) == ("playing", "fake:1")
-        else:
-            with mopidy.loading_slowly(0.5):
-                mopidy.core.playback.next().get(timeout=LIMIT)
-            assert becomes(mopidy, "playing", "fake:2")
+def test_a_song_is_not_left_because_of_a_pause(tmp_path: Path) -> None:
+    with playing(tmp_path, "fake:1", "fake:2") as mopidy:
+        mopidy.core.playback.pause().get(timeout=LIMIT)
+        report_broken_stream()  # The connection was closed meanwhile.
+        time.sleep(0.2)
+
+        assert now(mopidy) == ("paused", "fake:1")
+
+
+def test_a_song_that_was_left_once_is_not_left_because_of_a_pause(
+    tmp_path: Path,
+) -> None:
+    with (
+        playing(tmp_path, "fake:1", "fake:2") as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        playback = mopidy.core.playback
+        first = playback.get_current_tlid().get(timeout=LIMIT)
+        server.post("/api/playback/next", {"tlid": first})
+        assert becomes(mopidy, "playing", "fake:2")
+        playback.previous().get(timeout=LIMIT)  # By another client.
+        assert becomes(mopidy, "playing", "fake:1")
+        playback.pause().get(timeout=LIMIT)
+
+        report_broken_stream()
+        time.sleep(0.2)
+
+        assert now(mopidy) == ("paused", "fake:1")
+
+
+def test_a_slow_song_behind_a_missing_one_is_not_left(tmp_path: Path) -> None:
+    with playing(tmp_path, "fake:1", "fake:missing", "fake:2", "fake:3") as mopidy:
+        with mopidy.loading_slowly(0.3):  # Much longer than an error takes.
+            mopidy.core.playback.next().get(timeout=LIMIT)
+
+        assert becomes(mopidy, "playing", "fake:2")
+        time.sleep(0.2)
+        assert now(mopidy) == ("playing", "fake:2")
+
+
+def test_a_broken_song_behind_a_missing_one_is_left(tmp_path: Path) -> None:
+    uris = ("fake:1", "fake:missing", "fake:broken", "fake:2", "fake:3")
+    with playing(tmp_path, *uris) as mopidy:
+        mopidy.core.playback.next().get(timeout=LIMIT)
+
+        assert becomes(mopidy, "playing", "fake:2")
+
+
+def test_random_mode_stops_when_no_other_song_can_be_played(tmp_path: Path) -> None:
+    with playing(tmp_path, "fake:1", "fake:broken", random=True) as mopidy:
+        mopidy.core.playback.next().get(timeout=LIMIT)
+
+        assert becomes(mopidy, "stopped", "fake:1")
+
+
+def test_random_mode_remembers_the_broken_songs_that_it_chose(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(random, "shuffle", lambda _: None)
+    monkeypatch.setattr(random, "choice", lambda songs: songs[0])
+    uris = ("fake:1", "fake:broken:1", "fake:broken:2", "fake:2")
+    with playing(tmp_path, *uris, random=True) as mopidy:
+        mopidy.core.playback.next().get(timeout=LIMIT)
+
+        assert becomes(mopidy, "playing", "fake:2")
 
 
 @pytest.mark.parametrize("modes", [{}, {"repeat": True}, {"random": True}])

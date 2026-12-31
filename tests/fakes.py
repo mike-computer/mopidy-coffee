@@ -141,6 +141,7 @@ class Controls:
     held: threading.Event = field(default_factory=threading.Event)
     # Songs whose stream breaks before anything is heard.
     broken: set[str] = field(default_factory=set)
+    missing: set[str] = field(default_factory=set)  # Files that are not there.
     position_ms: int = 0
     volume: int | None = 50
     mute: bool = False
@@ -249,6 +250,14 @@ class FakeAudio(pykka.ThreadingActor, Audio):
         self._pending_uri = uri
 
     def start_playback(self) -> bool:
+        if self._pending_uri in self._controls.missing:
+            # GStreamer refuses it at once, and core goes on by itself.
+            self._pending_uri = None
+            report_broken_stream()
+            logging.getLogger("mopidy.audio._gst").warning(
+                "Setting GStreamer state to %s failed", "GST_STATE_PLAYING"
+            )
+            return False
         if self._pending_uri in self._controls.broken:
             self._pending_uri = None
             self._has_stopped = True
