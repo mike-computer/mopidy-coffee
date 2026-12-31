@@ -133,7 +133,8 @@ def look(
 
 
 def note_due(bookmark: Bookmark, seen: Look, added: TracklistId) -> None:
-    if seen.is_current_queued and seen.follower is None and not seen.random:
+    is_last = seen.is_current_queued and seen.follower is None and not seen.random
+    if is_last and seen.state == PlaybackState.PLAYING:
         bookmark.due = added
 
 
@@ -145,6 +146,9 @@ def start_due(core: CoreProxy, bookmark: Bookmark) -> MopidyFuture[None]:
         if due is None or seen.current is not None:
             return None
         bookmark.due = None
+        # Only after an end by itself: a song that was removed leaves the state.
+        if seen.state != PlaybackState.STOPPED:
+            return None
         if single or seen.random or seen.follower != due:
             return None
         return switched(core, core.playback.play(tlid=due), None)

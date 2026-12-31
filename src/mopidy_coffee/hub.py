@@ -311,6 +311,8 @@ class StateHub:
         state, tl_track, stream_title, heard = reads
         if tl_track and state == PlaybackState.PLAYING and heard != tl_track.tlid:
             await self._pass_over(tl_track.tlid)
+        if tl_track and state != PlaybackState.PLAYING:
+            self._bookmark.due = None  # Somebody wants silence.
         if tl_track is None and self._bookmark.due is not None:
             # What it starts is reported like any other song.
             await self._core_lane.call(
