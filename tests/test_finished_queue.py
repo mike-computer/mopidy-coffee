@@ -357,3 +357,19 @@ def test_clearing_a_finished_queue_keeps_what_was_added_since(tmp_path: Path) ->
         post(server, "playback/play", {})
 
         assert current(mopidy) == "fake:9"
+
+
+def test_only_the_song_added_again_plays_after_a_finished_queue(
+    tmp_path: Path,
+) -> None:
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2", "fake:3") as parts:
+        mopidy, server, ids = parts
+        post(server, "queue/again", {"tlid": ids[0]})
+        assert current(mopidy) is None
+
+        post(server, "playback/play", {})
+
+        entry = mopidy.core.playback.get_current_tl_track().get(timeout=LIMIT)
+        entries = mopidy.core.tracklist.get_tl_tracks().get(timeout=LIMIT)
+        assert entry == entries[-1]
+        assert entry.track.uri == "fake:1"

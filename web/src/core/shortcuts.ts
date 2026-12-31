@@ -6,7 +6,7 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
-import { type Jump, offeredJumps } from "./jumps";
+import { addsPlayedAgain, type Jump, offeredJumps } from "./jumps";
 
 export type Group = "everywhere" | "search" | "queue";
 
@@ -93,7 +93,11 @@ const list = {
   },
   playSong: {
     group: "queue",
-    does: "Play the song",
+    get does() {
+      return addsPlayedAgain()
+        ? "Play the song, or add a played one again"
+        : "Play the song";
+    },
     keys: ["Enter"],
     picked: true,
   },

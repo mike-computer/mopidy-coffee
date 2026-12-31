@@ -103,7 +103,8 @@ These pages use one shared layout that takes each template's colours and type.
 | `fix-finished-queue` | After the last song, the queue goes on behind what was heard instead of from the start | merged |
 | `keep-place-in-queue` | One place in the queue for the page and all commands; removed songs are passed over | merged |
 | `fix-review-findings` | What a review of the core found: undo, covers, albums, slow folders, old pages | merged |
-| `shorten-queue` | A long queue shows only what matters now; what was played can be cleared on its own | review |
+| `shorten-queue` | A long queue shows only what matters now; what was played can be cleared on its own | merged |
+| `add-played-again` | A played song is added to the end of the queue alone; a setting brings back the old way | review |
 
 ## On hold: more templates
 

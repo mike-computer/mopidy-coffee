@@ -10,6 +10,9 @@ __version__ = version("mopidy-coffee")
 # The folder names in web/src/templates/.
 TEMPLATES = ("pour", "line")
 
+# What a played song does: add itself to the end, or go back to its place.
+PLAY_AGAIN = ("add", "jump")
+
 
 class Extension(ext.Extension):
     dist_name = "mopidy-coffee"
@@ -25,6 +28,7 @@ class Extension(ext.Extension):
         schema["template"] = config.String(choices=TEMPLATES)
         schema["play_now"] = config.Boolean()
         schema["play_next"] = config.Boolean()
+        schema["play_again"] = config.String(choices=PLAY_AGAIN)
         return schema
 
     def setup(self, registry: ext.Registry) -> None:

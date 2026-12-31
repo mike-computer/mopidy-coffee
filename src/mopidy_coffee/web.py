@@ -38,6 +38,7 @@ from .player_api import (
 )
 from .playlist_api import SaveHandler
 from .queue_api import (
+    AgainHandler,
     ClearHandler,
     History,
     MoveHandler,
@@ -129,6 +130,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
         "attributes": {
             "default-template": settings["template"],
             "jumps": " ".join(jumps),
+            "again": settings["play_again"],
             # So that a page from a cache knows that it is old.
             "version": __version__,
         },
@@ -203,6 +205,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
         (absolute_rule(base + "/api/mixer/volume"), VolumeHandler, commands),
         (absolute_rule(base + "/api/mixer/mute"), MuteHandler, commands),
         (absolute_rule(queue + "play"), QueuePlayHandler, place),
+        (absolute_rule(queue + "again"), AgainHandler, steps),
         (absolute_rule(queue + "remove"), RemoveHandler, steps),
         (absolute_rule(queue + "move"), MoveHandler, steps),
         (absolute_rule(queue + "clear"), ClearHandler, steps),

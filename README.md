@@ -83,7 +83,7 @@ At a computer, the keyboard works too:
 
 - Space plays or pauses, Left and Right seek 5 seconds, `-` and `+` change the volume
 - `/` opens the search, Down and Up move through the results, Enter adds a song or opens an artist, album, folder or playlist, Shift+Enter plays next, Ctrl or Cmd+Enter plays now
-- in the queue, Down and Up move, Enter plays, Delete removes, and Alt or Option with Up and Down moves a song
+- in the queue, Down and Up move, Enter plays a song or adds a played one again, Delete removes, and Alt or Option with Up and Down moves a song
 
 Press `?`, or choose "Keyboard shortcuts" under "Change look", for the whole list. The same sheet turns the signs and digits off on a device, for speech input or a screen reader.
 
@@ -98,11 +98,14 @@ path = /
 template = pour
 play_now = true
 play_next = true
+play_again = add
 ```
 
 `template` is the look of the page on devices where nobody has chosen one: `pour` or `line`. Each user can choose another look on their own device. Any other value disables the extension, and Mopidy logs the valid names.
 
 `play_now` and `play_next` offer "Play now" and "Play next" for songs in the search. Set one to `false` to switch it off for everyone. With both off, songs from the search can only be added to the end of the queue.
+
+`play_again` is what the button of a song in "Played" does. With `add`, it puts this song alone at the end of the queue. With `jump`, it goes back to the song at once: what is playing is cut off, and the songs after it are played again.
 
 `path` moves the page. Each part of it may contain letters, digits and `. _ ~ -`, and it must not be `/mopidy` or below it:
 

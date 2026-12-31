@@ -13,6 +13,7 @@ def read_path(value: str) -> tuple[str | None, dict[str, str]]:
         "template": "pour",
         "play_now": "true",
         "play_next": "true",
+        "play_again": "add",
     }
     values, errors = schema.deserialize(given)
     return values.get("path"), errors

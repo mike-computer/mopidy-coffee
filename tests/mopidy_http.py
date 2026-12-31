@@ -201,6 +201,7 @@ def running_server(
     template: str = "pour",
     play_now: bool = True,
     play_next: bool = True,
+    play_again: str = "add",
     default_app: str = "mopidy",
     allowed_origins: Iterable[str] = (),
     csrf_protection: bool = True,
@@ -213,6 +214,7 @@ def running_server(
         "template": template,
         "play_now": str(play_now),
         "play_next": str(play_next),
+        "play_again": play_again,
     }
     coffee, errors = Extension().get_config_schema().deserialize(values)
     assert errors == {}

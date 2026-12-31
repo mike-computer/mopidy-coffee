@@ -9,3 +9,7 @@ export function offeredJumps(): Jump[] {
   const offered = (document.documentElement.dataset["jumps"] ?? "").split(" ");
   return all.filter((jump) => offered.includes(jump));
 }
+
+/** Whether a played song is added again, or gone back to; see `play_again`. */
+export const addsPlayedAgain = () =>
+  document.documentElement.dataset["again"] !== "jump";

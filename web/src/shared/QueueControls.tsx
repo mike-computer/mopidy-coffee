@@ -8,9 +8,10 @@ import { flushSync } from "react-dom";
 import { useCommand } from "../core/commands";
 import { type RowState, type ShownGroup, toggleGroup } from "../core/queue";
 import {
+  addsAgain,
   arrangeable,
   type Mode,
-  playEntry,
+  pressEntry,
   removeEntry,
   stepMove,
   useClearPlayed,
@@ -28,26 +29,34 @@ export function focusQueueHeading(): void {
     ?.focus({ preventScroll: true });
 }
 
-/** Around the drawing of every entry but the current one. */
+/**
+ * Around the drawing of every entry but the current one. A played song is added
+ * again, unless the setting says to go back to it.
+ */
 export function PlayEntry({
   entry,
+  state,
   className,
   children,
 }: {
   entry: Entry;
+  state: RowState;
   className: string;
   children: ReactNode;
 }) {
   const tooltip = useTooltip();
   const command = useCommand(`play-${String(entry.tlid)}`);
+  const again = addsAgain(state);
   return (
     <ControlButton
-      label={`Play ${entry.title}`}
-      title={tooltip("playSong", "Play")}
+      label={
+        again ? `Add to queue again: ${entry.title}` : `Play ${entry.title}`
+      }
+      title={tooltip("playSong", again ? "Add to queue again" : "Play")}
       pending={command?.status === "pending"}
       disabled={false}
       onPress={() => {
-        playEntry(entry.tlid);
+        pressEntry(entry.tlid, state);
       }}
       className={className}
     >

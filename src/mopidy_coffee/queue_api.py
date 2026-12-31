@@ -35,7 +35,7 @@ class Step:
     """What was, not what to do, so that it fits whatever the queue is by then.
 
     With `removed` it comes from remove or clear, with `moved` from a move, with
-    neither from a shuffle.
+    `added` from adding a song again, with none of them from a shuffle.
     """
 
     before: list[TracklistId]
@@ -43,6 +43,7 @@ class Step:
     removed: dict[TracklistId, Track] = field(default_factory=dict)
     stopped: TracklistId | None = None  # Was playing, and nothing came after it.
     moved: TracklistId | None = None
+    added: TracklistId | None = None
     heard: TracklistId | None = None  # With `removed`: how far the queue was heard.
 
 
@@ -74,6 +75,8 @@ class History:
             step.before = [new_ids.get(tlid, tlid) for tlid in step.before]
             if step.moved is not None:
                 step.moved = new_ids.get(step.moved, step.moved)
+            if step.added is not None:
+                step.added = new_ids.get(step.added, step.added)
             if step.heard is not None:
                 step.heard = new_ids.get(step.heard, step.heard)
 
@@ -86,6 +89,23 @@ def play(core: CoreProxy, bookmark: Bookmark, tlid: TracklistId) -> MopidyFuture
         if tlid == seen.current:
             return make_play(core)
         return switched(core, core.playback.play(tlid=tlid), seen.current)
+
+    return then(look(core, bookmark), follow)
+
+
+def add_again(
+    core: CoreProxy, history: History, bookmark: Bookmark, tlid: TracklistId
+) -> MopidyFuture[StepName]:
+    """Put a copy of an entry at the end."""
+
+    def follow(seen: Look) -> MopidyFuture[StepName] | None:
+        if tlid not in seen.ids:
+            return None
+        track = seen.entries[seen.ids.index(tlid)].track
+        # `tracks` is deprecated, but `uris` would ask the source, inside core.
+        return core.tracklist.add(tracks=[track]).map(
+            lambda added: history.keep(Step(seen.ids, added=added[0].tlid))
+        )
 
     return then(look(core, bookmark), follow)
 
@@ -305,6 +325,12 @@ def undo(
         if step.moved is not None:
             moving = move_back(core, seen, step, step.moved)
             return finish() if moving is None else moving.map(lambda _: finish())
+        if step.added is not None:
+            # One that plays already stays: nobody wants the music cut off.
+            if step.added not in seen.ids or step.added == seen.current:
+                return finish()
+            taking = core.tracklist.remove({"tlid": [step.added]})
+            return taking.map(lambda _: finish())
         adding = unshuffle(core, seen, step)
         return finish() if adding is None else adding.map(finish)
 
@@ -350,6 +376,14 @@ class StepHandler(PlaceHandler):
             self.set_status(204)
         else:
             self.write({"undo": name})
+
+
+class AgainHandler(StepHandler):
+    async def post(self) -> None:
+        tlid = read_tlid(self.read_body())
+        await self.run_step(
+            lambda core: add_again(core, self._history, self._bookmark, tlid)
+        )
 
 
 class RemoveHandler(StepHandler):

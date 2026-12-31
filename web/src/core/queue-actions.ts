@@ -2,9 +2,11 @@
  * What a user can do with the queue, and what the controls show. The only place
  * that sends these commands.
  */
+import { isTwice, noteSuccess } from "./add";
 import { runCommand, useCommand } from "./commands";
 import type { ButtonState } from "./player";
-import { applyMoves, reveal, splitQueue } from "./queue";
+import { addsPlayedAgain } from "./jumps";
+import { applyMoves, reveal, type RowState, splitQueue } from "./queue";
 import { type AppState, type Move, store, useAppState } from "./store";
 import { runStep } from "./undo";
 
@@ -31,6 +33,29 @@ export function playEntry(tlid: number): void {
   const current = store.getState().player?.playback.current?.tlid;
   if (isPending(name) || !isQueued(tlid) || tlid === current) return;
   void runCommand(name, "queue/play", { tlid });
+}
+
+/** Whether the button of an entry adds it once more instead of playing it. */
+export const addsAgain = (state: RowState) =>
+  state === "played" && addsPlayedAgain();
+
+/** Put a copy of a played song at the end of the queue. */
+async function addAgain(tlid: number): Promise<void> {
+  const name = `play-${String(tlid)}`;
+  if (isPending(name) || isTwice(name) || !isQueued(tlid)) return;
+  const { undo } = await runStep(
+    name,
+    "queue/again",
+    { tlid },
+    "Song added again",
+  );
+  if (undo !== null) noteSuccess(name);
+}
+
+/** What the button of an entry does, and the key for it. */
+export function pressEntry(tlid: number, state: RowState): void {
+  if (addsAgain(state)) void addAgain(tlid);
+  else playEntry(tlid);
 }
 
 export function removeEntry(tlid: number): void {
