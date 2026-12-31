@@ -108,7 +108,7 @@ These pages use one shared layout that takes each template's colours and type.
 | `start-added-songs` | An added song plays when the music has ended; a chosen song leaves the others waiting; no "Random" button | merged |
 | `remember-heard` | What was heard survives a restart of Mopidy | merged |
 | `fix-queue-review` | The smaller findings of the review of the queue: a page that jumps in consume mode, drags when the song changes, undo out of order, focus, words | merged |
-| `leave-broken-songs` | The music goes on when the stream of a song breaks, in every mode, but never past a song that only loads slowly | review |
+| `leave-broken-songs` | The music goes on when the stream of a song breaks, in every mode, but never past a song that only loads slowly | merged |
 
 ## On hold: more templates
 
