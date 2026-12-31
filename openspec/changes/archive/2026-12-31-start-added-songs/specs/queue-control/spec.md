@@ -64,6 +64,11 @@ The server SHALL accept `POST <path>/api/queue/play`, `remove`, `move`, `clear` 
 ### Requirement: Every template lets the user change the queue
 Every template SHALL offer, for each entry except the current one, a button that plays it or adds it again (unless `coffee/play_now` takes it away), and for every entry one that removes it; and once for the queue Shuffle, Clear and mode buttons that show whether they are on. No command SHALL ask for confirmation. A button SHALL show that its command is pending and ignore further presses until the answer. It SHALL be marked as disabled when it can do nothing.
 
+#### Scenario: A control that goes gives the focus to its song
+- **GIVEN** the focus is on "Play" or on a move button of a song
+- **WHEN** the button goes, because this song starts or songs to come may not be played now
+- **THEN** the focus is on the song's row
+
 #### Scenario: Each entry can be played and removed
 - **GIVEN** a queue of four songs of which the second is current
 - **WHEN** the user presses "Play" and then "Remove" of the fourth
@@ -212,3 +217,8 @@ Before a song to come is played, it SHALL be moved behind the current one, or be
 - **GIVEN** a queue of songs a, b, c, d, and c is playing
 - **WHEN** play is sent for a
 - **THEN** a plays, and the queue is unchanged
+
+#### Scenario: Undo after another song was chosen puts nobody first
+- **GIVEN** a queue of songs a, b, c, d, e, a is playing, and e was removed or moved
+- **WHEN** play is sent for d, and the step is undone
+- **THEN** the queue is a, d, b, c, e

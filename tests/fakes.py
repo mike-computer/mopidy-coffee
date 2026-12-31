@@ -28,6 +28,7 @@ from mopidy.types import (
     Uri,
     UriScheme,
 )
+from pykka.messages import ProxyCall
 
 # Longer than anything may take, and shorter than pytest's own limit.
 LIMIT = 10
@@ -340,6 +341,17 @@ class FakeMopidy:
             loaded = source.submit(load)
             yield
             loaded.result()
+
+    def choose_next(self) -> None:
+        """What Mopidy does some seconds before the current song ends."""
+        call = ProxyCall(
+            attr_path=("playback", "_on_about_to_finish"), args=(), kwargs={}
+        )
+        self.core.actor_ref.ask(call, timeout=LIMIT)
+
+    def end_of_queue(self) -> None:
+        """The current song has ended, and nothing was chosen to follow it."""
+        AudioListener.send("reached_end_of_stream")
 
     def play(self) -> None:
         """Play the first track, and wait until core has reported it."""

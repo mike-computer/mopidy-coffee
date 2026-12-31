@@ -15,7 +15,7 @@ from mopidy.core import CoreProxy
 from mopidy.models import TlTrack, Track
 
 from .api import ApiError, CommandHandler, invalid, not_done
-from .bookmark import Bookmark, Look, look
+from .bookmark import Bookmark, Look, look, note_due
 from .bridge import MopidyFuture, switched, then
 from .hub import StateHub
 from .links import to_uri
@@ -50,7 +50,7 @@ def add(
             position += 1  # Mopidy has already chosen the song after this one.
         added = tracklist.add(tracks, at_position=None if place == "end" else position)
         if place != "now" and not seen.is_finished:
-            return added
+            return added.map(lambda new: note_due(bookmark, seen, new[0].tlid))
 
         def start(new: list[TlTrack]) -> MopidyFuture[None]:
             # Or the next command would still act on the song that was left.

@@ -29,6 +29,9 @@ class Bookmark:
         self._order: list[TracklistId] = []
         self.looks = 0  # How often a command has looked where the queue stands.
         self.queued: TracklistId | None = None  # The last current one in the queue.
+        # Added behind the last song while that was playing. If Mopidy had looked
+        # for a song to follow before that, it stops there.
+        self.due: TracklistId | None = None
         self._shuffled = False  # `_at` was played by chance, wherever it stands.
 
     def see(
@@ -127,6 +130,31 @@ def look(
         return Look(entries, current, random, state, heard)
 
     return reads.map(conclude)
+
+
+def note_due(bookmark: Bookmark, seen: Look, added: TracklistId) -> None:
+    if seen.is_current_queued and seen.follower is None and not seen.random:
+        bookmark.due = added
+
+
+def start_due(core: CoreProxy, bookmark: Bookmark) -> MopidyFuture[None]:
+    """Go on with a song that was added too late for Mopidy, once."""
+
+    def start(seen: Look, *, single: bool) -> MopidyFuture[None] | None:
+        due = bookmark.due
+        if due is None or seen.current is not None:
+            return None
+        bookmark.due = None
+        if single or seen.random or seen.follower != due:
+            return None
+        return switched(core, core.playback.play(tlid=due), None)
+
+    return then(
+        look(core, bookmark, acts=False),
+        lambda seen: then(
+            core.tracklist.get_single(), lambda single: start(seen, single=single)
+        ),
+    )
 
 
 def pass_over(

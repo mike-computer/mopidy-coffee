@@ -400,3 +400,43 @@ def test_only_the_song_added_again_plays_after_a_finished_queue(
         entries = mopidy.core.tracklist.get_tl_tracks().get(timeout=LIMIT)
         assert entry == entries[-1]
         assert entry.track.uri == "fake:1"
+
+
+@pytest.mark.parametrize("command", ["end", "next", "again"])
+@pytest.mark.parametrize("single", [False, True])
+def test_a_song_added_in_the_last_seconds_of_the_music_plays(
+    tmp_path: Path, command: str, single: bool
+) -> None:
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+        server.events() as events,
+    ):
+        CoffeeFrontend.start(config={}, core=mopidy.core)
+        events.state()
+        post(server, "options", {"single": single})
+        [song] = mopidy.add("fake:9")
+        mopidy.play()
+        until_current(events, song)
+        mopidy.choose_next()  # There is none.
+        if command == "again":
+            post(server, "queue/again", {"tlid": song})
+        else:
+            post(server, "queue/add", {"uri": "fake:9", "at": command})
+        post(server, "queue/add", {"uri": "fake:8", "at": "end"})
+
+        mopidy.end_of_queue()
+
+        if single:  # Which stops after each song.
+            until_current(events, None)
+            time.sleep(0.2)
+            assert current(mopidy) is None
+        else:
+            assert comes_true(
+                lambda: (
+                    mopidy.core.playback.get_current_tlid().get(timeout=LIMIT)
+                    not in (None, song)
+                )
+            )
+            assert current(mopidy) == "fake:9"
+        assert queued(mopidy) == ["fake:9", "fake:9", "fake:8"]
