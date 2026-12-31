@@ -10,13 +10,18 @@ import { entry, snapshot, state } from "../test/messages";
 function live(
   queue: Entry[],
   current: Entry | null,
-  { random = false, playing = false } = {},
+  {
+    random = false,
+    playing = false,
+    heard,
+  }: { random?: boolean; playing?: boolean; heard?: number } = {},
 ): void {
   const message = snapshot({
     state: state({
       playback: {
-        state: playing ? "playing" : "paused",
+        state: playing ? "playing" : current ? "paused" : "stopped",
         current,
+        ...(heard !== undefined && { heard }),
         positionMs: 0,
         streamTitle: null,
       },
@@ -110,6 +115,23 @@ afterEach(() => {
 });
 
 describeTemplates("the queue is shown in order", (show) => {
+  test("A song added to a finished queue is the only one to come", async () => {
+    const { container } = await show();
+    live(songs(2), null, { heard: 2 });
+    expect(listed(container).map(({ group }) => group)).toEqual([
+      "Played",
+      "Played",
+    ]);
+
+    live(songs(3), null, { heard: 2 });
+
+    expect(listed(container)).toEqual([
+      { tlid: 1, group: "Played", current: false, played: true },
+      { tlid: 2, group: "Played", current: false, played: true },
+      { tlid: 3, group: "Next", current: false, played: false },
+    ]);
+  });
+
   test("the queue shows what was played and what comes next", async () => {
     const { container } = await show();
     const queue = songs(4);

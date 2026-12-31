@@ -145,7 +145,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
     up = "../" * (path.rstrip("/").count("/") + 2)
     commands = {"core": core, "core_lane": core_lane, **checks}
     leave = {"last": LastLeft(), **commands}
-    steps = {"history": History(), **commands}
+    steps = {"history": History(), "hub": hub, **commands}
     player = base + "/api/playback/"
     queue = base + "/api/queue/"
     # Never a catch-all: at "/" it would hide Mopidy and every other web client.
@@ -190,7 +190,7 @@ def make_routes(config: Config, core: CoreProxy) -> list[Route]:
             SaveHandler,
             {"sources": sources, "memory": memory, **commands},
         ),
-        (absolute_rule(player + "play"), PlayHandler, commands),
+        (absolute_rule(player + "play"), PlayHandler, {"hub": hub, **commands}),
         (absolute_rule(player + "pause"), PauseHandler, commands),
         (absolute_rule(player + "next"), LeaveHandler, {"go": go_next, **leave}),
         (absolute_rule(player + "previous"), LeaveHandler, {"go": go_back, **leave}),

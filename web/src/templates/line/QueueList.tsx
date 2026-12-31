@@ -16,7 +16,10 @@ import { sourceOf } from "./sources";
  * queue when nothing stands above it.
  */
 function showCurrent(list: HTMLElement, opened: boolean): void {
-  const row = list.querySelector('[aria-current="true"]');
+  const row =
+    list.querySelector('[aria-current="true"]') ??
+    // After the last song, what was added since.
+    list.querySelector('[data-state="played"] ~ [data-state="next"]');
   if (row) {
     list.scrollTop +=
       row.getBoundingClientRect().top - list.getBoundingClientRect().top;
@@ -36,6 +39,7 @@ function showCurrent(list: HTMLElement, opened: boolean): void {
 export function QueueList() {
   const queue = useQueue();
   const current = useAppState(({ player }) => player?.playback.current) ?? null;
+  const heard = useAppState(({ player }) => player?.playback.heard);
   const random = useAppState(({ player }) => player?.options.random) ?? false;
   const waits = useWaits(queue);
   const list = useRef<HTMLDivElement>(null);
@@ -53,11 +57,13 @@ export function QueueList() {
           {/* One list: a row that changes its group stays the same element,
               with its focus, and the headings move around it. */}
           <ol role="list">
-            {groupQueue(queue, current, random).flatMap(
+            {groupQueue(queue, { current, heard }, random).flatMap(
               ({ id, title, rows }) => {
                 const first = index.get(rows[0]!.entry.tlid)!;
-                // Shown where it parts the current entry from those above it.
-                const shown = id === "now" && first > 0;
+                // Shown where it parts what plays, or what was added after the
+                // last song, from the entries above it.
+                const shown =
+                  first > 0 && (id === "now" || (id === "next" && !current));
                 return [
                   <li key={id} className="line-head">
                     <h3 className={shown ? "line-group" : "sr-only"}>

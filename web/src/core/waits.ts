@@ -54,7 +54,7 @@ export function useWaits(queue: Entry[] | undefined): Map<number, string> {
     if (!known || !queue || !playback?.current || receivedAt === undefined) {
       return waits;
     }
-    const split = splitQueue(queue, playback.current, false);
+    const split = splitQueue(queue, playback, false);
     if (!split.ordered) return waits;
     let wait =
       playback.current.lengthMs! - positionAt(playback, receivedAt, now);

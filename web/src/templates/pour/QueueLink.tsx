@@ -17,7 +17,7 @@ export function QueueLink({
     if (!player) return "";
     const split = splitQueue(
       player.queue,
-      player.playback.current,
+      player.playback,
       player.options.random,
     );
     if (!split.ordered) return songs(split.entries.length);

@@ -13,6 +13,7 @@ from typing import Any, Literal
 
 from mopidy.core import CoreProxy
 from mopidy.models import TlTrack, Track
+from mopidy.types import TracklistId
 
 from .api import ApiError, CommandHandler, invalid, not_done
 from .bridge import MopidyFuture, switched, then
@@ -33,16 +34,24 @@ type Place = Literal["now", "next", "end"]
 
 
 def add(
-    core: CoreProxy, tracks: Sequence[Track], place: Place, *, ending: bool
+    core: CoreProxy,
+    tracks: Sequence[Track],
+    place: Place,
+    *,
+    ending: bool,
+    heard: TracklistId | None,
 ) -> MopidyFuture[Any]:
     tracklist = core.tracklist
     if place == "end":
         return tracklist.add(tracks)
 
     def insert(seen: Iterable[Any]) -> MopidyFuture[Any]:
-        current, playing = seen  # The current song's index, and its ID.
-        # Without a current song, the first of the queue is the next one.
-        position = 0 if current is None else current + 1
+        # The current song's index and its ID, and the index of what was heard.
+        current, playing, last = seen
+        if current is not None:
+            last = current
+        # Where nothing was heard, the first of the queue is the next one.
+        position = 0 if last is None else last + 1
         if place == "next" and current is not None and ending:
             position += 1  # Mopidy has already chosen the song after this one.
         added = tracklist.add(tracks, at_position=position)
@@ -56,7 +65,12 @@ def add(
         return then(added, start)
 
     # Without arguments, `index` is that of the current song.
-    return then(tracklist.index().join(core.playback.get_current_tlid()), insert)
+    return then(
+        tracklist.index().join(
+            core.playback.get_current_tlid(), tracklist.index(tlid=heard)
+        ),
+        insert,
+    )
 
 
 async def find_tracks(
@@ -159,9 +173,10 @@ class AddHandler(CommandHandler):
         )
         if not tracks:
             raise ApiError(HTTPStatus.NOT_FOUND, "not_found", "There is no such song.")
-        ending = self._hub.is_ending()
+        ending, heard = self._hub.is_ending(), self._hub.heard
         left = COMMAND_LIMIT - (loop.time() - started)
         await self.run_command(
-            lambda core: add(core, tracks, place, ending=ending), left
+            lambda core: add(core, tracks, place, ending=ending, heard=heard),
+            left,
         )
         self.set_status(204)

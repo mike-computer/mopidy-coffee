@@ -5,7 +5,7 @@ A function here sends what a command needs, as one lane call.
 
 import random
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -14,6 +14,7 @@ from mopidy.types import DurationMs, Percentage, PlaybackState, TracklistId
 
 from .api import CommandHandler, invalid, not_done
 from .bridge import MopidyFuture, in_turn, switched, then
+from .hub import StateHub
 
 # So long after the answer, the next song has started or never will.
 STUCK_AFTER = 5.0
@@ -44,7 +45,27 @@ def other_than(ids: Sequence[TracklistId], tlid: TracklistId) -> TracklistId | N
     return random.choice(others) if others else None
 
 
-def go_play(core: CoreProxy) -> MopidyFuture[None]:
+def first_to_come(
+    core: CoreProxy, heard: TracklistId | None
+) -> MopidyFuture[TracklistId | None]:
+    """What to play without a current song: what follows `heard`, else the first."""
+    tracklist = core.tracklist
+
+    def choose(answers: Iterable[Any]) -> TracklistId | None:
+        first, random_mode, entries = answers
+        ids = [entry.tlid for entry in entries]
+        if random_mode or heard not in ids:
+            return first
+        return next(iter(ids[ids.index(heard) + 1 :]), first)
+
+    return (
+        tracklist.get_next_tlid()
+        .join(tracklist.get_random(), tracklist.get_tl_tracks())
+        .map(choose)
+    )
+
+
+def go_play(core: CoreProxy, heard: TracklistId | None = None) -> MopidyFuture[None]:
     playback = core.playback
 
     def follow(answers: list[TracklistId | None]) -> MopidyFuture[None] | None:
@@ -55,7 +76,7 @@ def go_play(core: CoreProxy) -> MopidyFuture[None]:
             return change if first is None else switched(core, change, None)
         return make_play(core)
 
-    reads = [core.tracklist.get_next_tlid, playback.get_current_tlid]
+    reads = [lambda: first_to_come(core, heard), playback.get_current_tlid]
     return then(in_turn(reads), follow)
 
 
@@ -153,9 +174,14 @@ def read_int(
 
 
 class PlayHandler(CommandHandler):
+    def initialize(self, *, hub: StateHub, **options: Any) -> None:  # ty: ignore[incompatible-method-override]
+        super().initialize(**options)
+        self._hub = hub
+
     async def post(self) -> None:
         self.read_body()
-        await self.run_command(go_play)
+        heard = self._hub.heard
+        await self.run_command(lambda core: go_play(core, heard))
         self.set_status(204)
 
 

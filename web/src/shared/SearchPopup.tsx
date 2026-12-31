@@ -155,11 +155,12 @@ function Popup({ look, depth }: { look: Look; depth: number }) {
 /** Built once for all rows, which would each search the whole queue. */
 function useQueued(): Set<string> {
   const queue = useAppState(({ player }) => player?.queue);
-  const current = useAppState(({ player }) => player?.playback.current);
+  const current = useAppState(({ player }) => player?.playback.current) ?? null;
+  const heard = useAppState(({ player }) => player?.playback.heard);
   const random = useAppState(({ player }) => player?.options.random);
   return useMemo(
-    () => queuedUris(queue ?? [], current ?? null, random ?? false),
-    [queue, current, random],
+    () => queuedUris(queue ?? [], { current, heard }, random ?? false),
+    [queue, current, heard, random],
   );
 }
 

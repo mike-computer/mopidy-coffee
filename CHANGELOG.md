@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- After the last song of the queue, songs that were heard stay marked as played. A song that is added then is the one that plays, instead of the old songs from the start.
 - Videos from YouTube no longer say that they are from an album named "YouTube Playlist".
 
 ## [0.1.0] - 2026-12-30

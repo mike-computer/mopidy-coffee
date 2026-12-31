@@ -19,6 +19,8 @@ const sections = {
   playback: v.object({
     state: v.picklist(["playing", "paused", "stopped"]),
     current: v.nullable(entrySchema),
+    /** Without a current song: the `tlid` up to which the queue was heard. */
+    heard: v.optional(v.number()),
     /** As of the moment the message was sent. */
     positionMs: v.number(),
     streamTitle: v.nullable(v.string()),

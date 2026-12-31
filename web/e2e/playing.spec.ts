@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 
-import { mopidy } from "./mopidy.ts";
+import { mopidy, queue, TONES } from "./mopidy.ts";
 import {
   along,
   button,
@@ -68,4 +68,39 @@ test("A song is found and played, and every device follows", async ({
   await press(pause(other));
   await expect(play(page)).toBeVisible();
   await expect.poll(() => mopidy("core.playback.get_state")).toBe("paused");
+});
+
+test("A song added to a finished queue is the one that plays", async ({
+  page,
+  another,
+  press,
+}) => {
+  await queue(TONES.slice(0, 2));
+  await open(page);
+  const other = await another("Line");
+  await press(play(page));
+  await expect(playing(page, "Tone A")).toBeVisible();
+  await press(button(page, "Next song"));
+  await expect(playing(page, "Tone C sharp")).toBeVisible();
+  // To its end, as when nobody touches the page.
+  await press(position(page), await along(position(page), 0.8));
+  for (const open of [page, other]) {
+    await expect(open.getByText("Nothing is playing")).toBeVisible({
+      timeout: 15_000,
+    });
+  }
+
+  await search(page, "tone");
+  await press(button(popup(page), "Add to queue: Tone E"));
+  await expect(popup(page).getByText("In queue")).toHaveCount(1);
+  await closeSearch(page);
+  // The other device was opened later, or by somebody else.
+  await other.reload();
+  await expect(other.getByText("1 to come")).toBeVisible();
+
+  await press(play(page));
+
+  for (const open of [page, other]) {
+    await expect(playing(open, "Tone E")).toBeVisible();
+  }
 });

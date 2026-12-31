@@ -181,13 +181,13 @@ test("Play next is not offered in random mode", async () => {
 test("songs that are playing or still to come are in the queue", () => {
   const queue = [entry(1), entry(2), entry(3)];
 
-  expect(queuedUris(queue, entry(2), false)).toEqual(
+  expect(queuedUris(queue, { current: entry(2) }, false)).toEqual(
     new Set(["fake:2", "fake:3"]),
   );
   // In random mode and without a current entry, the order says nothing.
   const all = new Set(["fake:1", "fake:2", "fake:3"]);
-  expect(queuedUris(queue, entry(2), true)).toEqual(all);
-  expect(queuedUris(queue, null, false)).toEqual(all);
+  expect(queuedUris(queue, { current: entry(2) }, true)).toEqual(all);
+  expect(queuedUris(queue, { current: null }, false)).toEqual(all);
 });
 
 test("A slow double press adds the song once", async () => {

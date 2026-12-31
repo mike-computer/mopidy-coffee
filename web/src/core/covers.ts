@@ -130,7 +130,7 @@ export function startCovers(): () => void {
     const { player } = store.getState();
     if (!player) return;
     const { playback, queue, options } = player;
-    const split = splitQueue(queue, playback.current, options.random);
+    const split = splitQueue(queue, playback, options.random);
     const songs = [playback.current, split.ordered ? split.next[0] : undefined];
     first = songs.flatMap((song) =>
       song && isAddress(song.uri) ? [song.uri] : [],

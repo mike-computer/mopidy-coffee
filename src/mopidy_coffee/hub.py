@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable
 from typing import Literal
 
 from mopidy.core import CoreEvent, CoreProxy
-from mopidy.types import PlaybackState
+from mopidy.types import PlaybackState, TracklistId
 
 from . import __version__
 from .bridge import ActorLane, MopidyTimeout, find_audio
@@ -113,6 +113,8 @@ class StateHub:
         # As JSON text, because it can be long and every client gets the same.
         self._queue: str | None = None
         self._queue_version: int | None = None
+        self._ids: list[TracklistId] = []
+        self._heard: TracklistId | None = None
 
         self._subscriptions: set[Subscription] = set()
         self._timer: asyncio.TimerHandle | None = None
@@ -178,6 +180,15 @@ class StateHub:
         if not length:
             return False
         return length - playback.position_at(self._clock()) < ENDING
+
+    @property
+    def heard(self) -> TracklistId | None:
+        """The entry that is current or was the last one, if it is in the queue.
+
+        Mopidy forgets it when the last song ends. Without it, everything that
+        was heard would look like new, and be played again.
+        """
+        return self._heard
 
     def make_snapshot(self) -> str:
         state = self._encode_sections(SECTIONS) if self._is_complete() else "null"
@@ -299,6 +310,8 @@ class StateHub:
         # one was removed and the next could not be started.
         if tl_track is None:
             state = PlaybackState.STOPPED
+        else:
+            self._heard = tl_track.tlid
         position = (
             None if state == PlaybackState.STOPPED else await self._read_position()
         )
@@ -308,6 +321,7 @@ class StateHub:
             stream_title=stream_title,
             position_ms=position or 0,
             sampled_at=self._clock(),
+            heard=self._heard if tl_track is None else None,
         )
         last = self._playback
         self._playback = follow_up(
@@ -359,4 +373,15 @@ class StateHub:
         last = self._queue
         self._queue = await asyncio.to_thread(encode_queue, tl_tracks)
         self._queue_version = version
+        self._follow_heard([tl_track.tlid for tl_track in tl_tracks])
         return last != self._queue
+
+    def _follow_heard(self, ids: list[TracklistId]) -> None:
+        """If the entry heard last is gone, the nearest one before it takes over."""
+        before, self._ids = self._ids, ids
+        if self._heard is None or self._heard in ids:
+            return
+        left = set(ids)
+        earlier = before[: before.index(self._heard)] if self._heard in before else []
+        self._heard = next((tlid for tlid in reversed(earlier) if tlid in left), None)
+        self._mark_dirty("playback", after_event=False)
