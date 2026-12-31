@@ -132,10 +132,34 @@ describeTemplates("the queue is shown in order", (show) => {
     ]);
   });
 
+  test("a paused song is not called playing", async () => {
+    const { container } = await show();
+    const queue = songs(2);
+
+    live(queue, queue[0]!);
+    expect(groupOf(rows(container)[0]!)).toBe("Paused");
+    live(queue, queue[0]!, { playing: true });
+    expect(groupOf(rows(container)[0]!)).toBe("Playing now");
+  });
+
+  test("after the last song the page says that play begins anew", async () => {
+    const { container } = await show();
+    live(songs(2), null, { heard: 2 });
+
+    expect(screen.getByText("All songs were played")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Play all again" })).toBeTruthy();
+    expect(await findAxeViolations(container)).toEqual([]);
+
+    // One is left.
+    live(songs(3), null, { heard: 2 });
+    expect(screen.getByText("Nothing is playing")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
+  });
+
   test("the queue shows what was played and what comes next", async () => {
     const { container } = await show();
     const queue = songs(4);
-    live(queue, queue[1]!);
+    live(queue, queue[1]!, { playing: true });
 
     expect(listed(container)).toEqual([
       { tlid: 1, group: "Played", current: false, played: true },
@@ -265,7 +289,7 @@ describeTemplates("the queue changes in two steps", (show) => {
     });
     expect(document.activeElement).toBe(focused);
     expect(listed(container).map(({ group }) => group)).toEqual([
-      "Playing now",
+      "Paused",
       "Next",
       "Next",
       "Next",

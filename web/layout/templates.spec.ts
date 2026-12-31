@@ -175,7 +175,7 @@ async function expectAtCurrent(page: Page, tlid: number): Promise<void> {
   expect(below).toBeGreaterThanOrEqual(-1);
   expect(below).toBeLessThanOrEqual(40);
   // Where the heading of its group is shown, it is in sight too.
-  const heading = page.getByRole("heading", { name: "Playing now" });
+  const heading = page.getByRole("heading", { name: /^(Playing now|Paused)$/ });
   if ((await heading.boundingBox())!.height > 1) {
     await expect(heading).toBeInViewport({ ratio: 1 });
   }
@@ -287,6 +287,15 @@ for (const look of Object.keys(looks) as TemplateId[]) {
         const states = {
           "": playing(queue[0] ?? null, queue),
           "at the last": playing(queue.at(-1) ?? null, queue),
+          "after the last": playing(null, queue, {
+            playback: {
+              state: "stopped",
+              current: null,
+              heard: queue.at(-1)?.tlid,
+              positionMs: 0,
+              streamTitle: null,
+            },
+          }),
           "in random mode": playing(queue[0] ?? null, queue, {
             options: { ...random, consume: false },
           }),

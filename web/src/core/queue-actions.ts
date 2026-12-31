@@ -129,8 +129,9 @@ export function toggleMode(mode: Mode): void {
 /** The queue around the current entry, as the page shows it. */
 function arranged({ player, moves }: AppState) {
   if (!player) return null;
-  const queue = applyMoves(player.queue, moves);
-  return splitQueue(queue, player.playback, player.options.random);
+  const { random } = player.options;
+  const queue = applyMoves(player.queue, moves, player.playback, random);
+  return splitQueue(queue, player.playback, random);
 }
 
 /** The `tlid`s that can be moved, in the order in which the page shows them. */
@@ -177,6 +178,11 @@ export function setMove(
   after: number | null,
   held: boolean,
 ): void {
+  // It has started, or somebody has removed it, while it was dragged.
+  if (!held && !arrangeable(store.getState()).includes(tlid)) {
+    dropHeldMove();
+    return;
+  }
   let moves = store.getState().moves.filter(({ state }) => state !== "held");
   const last = moves.at(-1);
   // Only the last one: an earlier one may be what a later one is put behind.

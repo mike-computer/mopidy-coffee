@@ -1,11 +1,13 @@
 /** The title and by-line of the current track. */
 import { openDialog } from "../../core/dialog";
 import { usePage } from "../../core/page";
+import { useHasEnded } from "../../core/player";
 import { useAppState } from "../../core/store";
 import { byLine, titleSize } from "../../shared/music";
 import { MusicText } from "../../shared/MusicText";
 
 export function Song() {
+  const ended = useHasEnded();
   const known = useAppState(({ player }) => player !== null);
   const current = useAppState(({ player }) => player?.playback.current) ?? null;
   const streamTitle =
@@ -16,7 +18,11 @@ export function Song() {
     return (
       <div data-slot="song" className="pour-song">
         <div className="pour-title" data-size="m">
-          {known && <p className="pour-nothing">Nothing is playing</p>}
+          {known && (
+            <p className="pour-nothing">
+              {ended ? "All songs were played" : "Nothing is playing"}
+            </p>
+          )}
         </div>
       </div>
     );

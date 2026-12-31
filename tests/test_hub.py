@@ -789,3 +789,82 @@ async def test_a_change_of_songs_does_not_show_stopped(mopidy: FakeMopidy) -> No
     hub.on_core_event("track_playback_started")
     playback = (await client.until("playback"))["playback"]
     assert (playback["state"], playback["current"]["uri"]) == ("playing", "fake:next")
+
+
+@in_event_loop
+async def test_the_queue_and_the_playback_change_together(mopidy: FakeMopidy) -> None:
+    hub, client, _, _ = await play(mopidy)
+    mopidy.add("fake:next")
+    hub.on_core_event("tracklist_changed")
+    await client.until("queue")
+
+    # In consume mode, the song that has ended leaves the queue.
+    mopidy.core.playback.next().get(timeout=LIMIT)
+    mopidy.core.tracklist.remove({"uri": [Uri("fake:song")]}).get(timeout=LIMIT)
+    hub.on_core_event("tracklist_changed")
+
+    message = await client.until("queue")
+    assert [entry["uri"] for entry in message["queue"]] == ["fake:next"]
+    assert message["playback"]["current"]["uri"] == "fake:next"
+
+
+class Silent:
+    """A song that plays, although its stream has broken."""
+
+    def __init__(self, mopidy: FakeMopidy, length: int | None = 100_000) -> None:
+        self.mopidy = mopidy
+        self.now = 0.0
+        for name in ("fake:1", "fake:2"):
+            mopidy.controls.tracks[name] = Track(
+                uri=Uri(name), length=None if length is None else DurationMs(length)
+            )
+        mopidy.add("fake:1", "fake:2")
+        mopidy.play()
+        self.hub = start_hub(mopidy, period=0.01, silent=15, clock=lambda: self.now)
+
+    def current(self) -> str | None:
+        track = self.mopidy.core.playback.get_current_track().get(timeout=LIMIT)
+        return None if track is None else track.uri
+
+    async def wait(self, seconds: float) -> None:
+        await asyncio.sleep(0.1)  # Some periods, with the old time.
+        self.now += seconds
+        await asyncio.sleep(0.1)
+
+
+@pytest.mark.parametrize("watched", [False, True])
+@in_event_loop
+async def test_a_song_that_breaks_off_is_left(
+    mopidy: FakeMopidy, watched: bool
+) -> None:
+    silent = Silent(mopidy)
+    if watched:
+        Client(silent.hub)
+
+    await silent.wait(14)
+    assert silent.current() == "fake:1"
+    await silent.wait(2)
+    assert silent.current() == "fake:2"
+
+    # The last one as well: then the music has ended.
+    await silent.wait(16)
+    assert silent.current() is None
+
+
+@pytest.mark.parametrize("why", ["it is heard", "paused", "a live stream", "no answer"])
+@in_event_loop
+async def test_a_song_is_not_left_without_a_reason(
+    mopidy: FakeMopidy, why: str
+) -> None:
+    silent = Silent(mopidy, length=None if why == "a live stream" else 100_000)
+    if why == "it is heard":
+        mopidy.controls.position_ms = 7_000
+    elif why == "paused":
+        mopidy.core.playback.pause().get(timeout=LIMIT)
+    elif why == "no answer":
+        mopidy.controls.position_ms = -1
+
+    await silent.wait(16)
+    await silent.wait(16)
+
+    assert silent.current() == "fake:1"

@@ -145,7 +145,18 @@ export function dropPosition(): void {
   positionWish.drop();
 }
 
+/** Whether every song of the queue was heard, so that "Play" begins anew. */
+export const useHasEnded = () =>
+  useAppState(({ player }) => {
+    if (!player || player.options.random) return false;
+    const { current, heard } = player.playback;
+    return (
+      !current && heard !== undefined && player.queue.at(-1)?.tlid === heard
+    );
+  });
+
 export function useTransport() {
+  const ended = useHasEnded();
   const playing = useAppState(
     ({ player }) => player?.playback.state === "playing",
   );
@@ -164,7 +175,7 @@ export function useTransport() {
       onPress: previous,
     },
     play: {
-      label: playing ? "Pause" : "Play",
+      label: playing ? "Pause" : ended ? "Play all again" : "Play",
       playing,
       pending: pending.play,
       disabled: !playable,

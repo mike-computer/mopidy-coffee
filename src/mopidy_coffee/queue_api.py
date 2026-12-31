@@ -335,7 +335,10 @@ def undo(
 
             def move_on(_: Look) -> bool:
                 if step.heard is not None:
-                    bookmark.move_on(new_ids.get(step.heard, step.heard))
+                    # Each of them: the last may have been removed by a later step.
+                    end = step.before.index(step.heard) + 1
+                    for tlid in step.before[:end]:
+                        bookmark.move_on(new_ids.get(tlid, tlid))
                 return True
 
             return look(core, bookmark).map(move_on)

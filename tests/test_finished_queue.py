@@ -493,3 +493,39 @@ def test_a_damaged_file_is_as_if_nothing_was_heard(
 
     with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (_, server, ids):
         assert heard(server) == ids[-1]
+
+
+@pytest.mark.parametrize("second", ["remove", "clear", "clear played"])
+def test_steps_undone_in_another_order_keep_heard_songs_heard(
+    tmp_path: Path, second: str
+) -> None:
+    with heard_to_the_end(tmp_path, "fake:1", "fake:2") as (mopidy, server, ids):
+        mopidy.add("fake:9")
+
+        def step(path: str, body: dict[str, Any]) -> str:
+            return server.post(f"/api/queue/{path}", body).json()["undo"]
+
+        first = step("remove", {"tlid": ids[0]})
+        if second == "remove":
+            step("remove", {"tlid": ids[1]})
+        else:
+            step("clear", {"only": "played"} if second == "clear played" else {})
+
+        post(server, "queue/undo", {"undo": first})
+        mopidy.add("fake:10")
+        post(server, "playback/play", {})
+
+        assert current(mopidy) == ("fake:10" if second == "clear" else "fake:9")
+
+
+def test_a_single_song_plays_with_repeat_and_consume(tmp_path: Path) -> None:
+    with (
+        running_mopidy() as mopidy,
+        running_server(mopidy.core, tmp_path) as server,
+    ):
+        post(server, "options", {"repeat": True, "consume": True})
+        mopidy.add("fake:1")
+
+        post(server, "playback/play", {})
+
+        assert current(mopidy) == "fake:1"
