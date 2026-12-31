@@ -12,16 +12,13 @@ import {
 import {
   along,
   button,
-  closeSearch,
   open,
   openQueue,
   pause,
   play,
   playing,
-  popup,
   position,
   queued,
-  search,
   test,
   volume,
 } from "./page.ts";
@@ -103,11 +100,14 @@ test("Songs that were heard stay played after a restart", async ({
   await page.reload();
   await openQueue(page);
   await expect(button(page, "Clear played")).toBeVisible();
-  await expect(button(page, "Add to queue again: Tone C sharp")).toBeVisible();
 
-  await search(page, "tone");
-  await press(button(popup(page), "Add to queue: Tone E"));
-  await closeSearch(page);
-  await expect(playing(page, "Tone E")).toBeVisible();
-  await expect(queued(page)).toHaveText([/Tone A/, /Tone C sharp/, /Tone E/]);
+  // The music has ended, so a song that is added plays.
+  await press(button(page, "Add to queue again: Tone C sharp"));
+  await expect(pause(page)).toBeVisible();
+  await expect(playing(page, "Tone C sharp")).toBeVisible();
+  await expect(queued(page)).toHaveText([
+    /Tone A/,
+    /Tone C sharp/,
+    /Tone C sharp/,
+  ]);
 });
