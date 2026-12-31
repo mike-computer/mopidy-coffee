@@ -223,6 +223,27 @@ describeTemplates("the queue can be changed", (show) => {
     expect(sent()).toEqual([["queue/play", { tlid: 3 }]]);
   });
 
+  test.each(["Play c", "Move c"])(
+    "a control that goes gives the focus to its song: %s",
+    async (name) => {
+      document.documentElement.dataset["jumps"] = "next";
+      const { container } = await show();
+      const songs = queue.slice(0, 4);
+      serve(songs, songs[1], {}, { state: "stopped" });
+      press(name);
+      const row = rows(container)[2]!;
+      expect(row.contains(document.activeElement)).toBe(true);
+
+      // The song starts.
+      serve(songs, songs[2], {}, { state: "playing" });
+      expect(document.activeElement).toBe(row);
+
+      // Its move buttons do not come back by themselves.
+      serve(songs, songs[1], {}, { state: "stopped" });
+      expect(find("Move c")).not.toBeNull();
+    },
+  );
+
   test("a failed change of the queue is explained", async () => {
     const { container } = await show();
     serve(queue);

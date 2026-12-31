@@ -110,6 +110,21 @@ def test_the_songs_that_a_chosen_one_passes_still_wait(
     assert queued(mopidy) == "d b c e"
 
 
+@pytest.mark.parametrize("name", ["remove", "move"])
+def test_undo_after_another_song_was_chosen_puts_nobody_first(
+    mopidy: FakeMopidy, server: Server, name: str
+) -> None:
+    a, _, _, d, e = queue(mopidy, "a b c d e")
+    mopidy.play()
+    body = {"tlid": e} if name == "remove" else {"tlid": e, "after": a}
+    undo = step(server, name, body)
+    done(server, "play", {"tlid": d})
+
+    done(server, "undo", {"undo": undo})
+
+    assert queued(mopidy) == "a d b c e"
+
+
 @pytest.mark.parametrize("random_mode", [False, True])
 def test_going_back_to_a_played_song_moves_nothing(
     mopidy: FakeMopidy, server: Server, random_mode: bool

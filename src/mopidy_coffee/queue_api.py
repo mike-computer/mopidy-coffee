@@ -17,7 +17,7 @@ from mopidy.models import TlTrack, Track
 from mopidy.types import PlaybackState, TracklistId
 
 from .api import ApiError, CommandHandler, invalid
-from .bookmark import Bookmark, Look, look
+from .bookmark import Bookmark, Look, look, note_due
 from .bridge import MopidyFuture, in_turn, switched, then
 from .player_api import PlaceHandler, make_play, other_than, read_int
 
@@ -127,6 +127,7 @@ def add_again(
         def finish(added: list[TlTrack]) -> MopidyFuture[StepName] | StepName:
             name = history.keep(Step(seen.ids, added=added[0].tlid))
             if not seen.is_finished:
+                note_due(bookmark, seen, added[0].tlid)
                 return name
             change = core.playback.play(tlid=added[0].tlid)
             return switched(core, change, None).map(lambda _: name)
@@ -244,7 +245,9 @@ def put_back(
     behind = 0
     for index, tlid in enumerate(step.before):
         if tlid in at:
-            behind = at[tlid] + 1
+            # Not behind one that has been played since, before its turn.
+            if index < step.played or at[tlid] >= seen.waiting:
+                behind = at[tlid] + 1
         elif tlid in step.removed:
             # One that was still to come comes after the song that plays now.
             place = behind if index < step.played else max(behind, seen.waiting)
@@ -278,7 +281,9 @@ def move_back(
     core: CoreProxy, seen: Look, step: Step, moved: TracklistId
 ) -> MopidyFuture[None] | None:
     earlier = step.before[: step.before.index(moved)]
-    after = next((tlid for tlid in reversed(earlier) if tlid in seen.ids), None)
+    # Not behind one that has been played since, before its turn.
+    waiting = seen.ids[seen.waiting :]
+    after = next((tlid for tlid in reversed(earlier) if tlid in waiting), None)
     return shift(core, seen, moved, after)
 
 

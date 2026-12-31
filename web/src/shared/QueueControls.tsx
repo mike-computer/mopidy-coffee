@@ -50,8 +50,8 @@ export function PlayEntry({
   const tooltip = useTooltip();
   const command = useCommand(`play-${String(entry.tlid)}`);
   const again = addsAgain(state);
-  const offered = useCanPlay(state);
-  if (state === "current" || !offered) return children;
+  const offered = useCanPlay(state) && state !== "current";
+  if (!offered) return children;
   return (
     <ControlButton
       label={
@@ -67,8 +67,28 @@ export function PlayEntry({
     >
       {children}
       {badge}
+      <FocusToRow />
     </ControlButton>
   );
+}
+
+/**
+ * In a control that goes when its song starts or the music does: its row takes
+ * the focus, or the keys would begin at the top of the page again.
+ */
+function FocusToRow() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const control = ref.current!.parentElement!;
+    const row = control.closest("li");
+    // In the cleanup of a layout effect it is still in the document.
+    return () => {
+      if (control.contains(document.activeElement)) {
+        row?.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+  return <span ref={ref} hidden />;
 }
 
 export type RowIcons = Record<
@@ -152,6 +172,8 @@ export function RowActions({
   const row = useFocusHeir();
   const tooltip = useTooltip();
   const movable = state === "next" || state === "plain";
+  // Or the buttons would be there again when the song is.
+  if (moving && !movable) setMoving(false);
   const open = moving && movable;
 
   const turn = (to: boolean, focus: string) => {
@@ -240,6 +262,8 @@ function MoveButtons({
 
   return (
     <>
+      {/* First, or the button with the focus would be gone before it. */}
+      <FocusToRow />
       <ControlButton
         label={`Move ${title} to the front`}
         pending={false}
